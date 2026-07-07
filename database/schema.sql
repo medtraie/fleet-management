@@ -208,6 +208,7 @@ CREATE TABLE public.alerts (
     resolved BOOLEAN NOT NULL DEFAULT false,
     resolved_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     resolved_at TIMESTAMPTZ,
+    notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

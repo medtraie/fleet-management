@@ -9,6 +9,8 @@ import { QueueModule } from './queue/queue.module';
 import { DriversModule } from './drivers/drivers.module';
 import { GpsDevicesModule } from './gps-devices/gps-devices.module';
 import { AssignmentsModule } from './assignments/assignments.module';
+import { GeofencesModule } from './geofences/geofences.module';
+import { AlertsModule } from './alerts/alerts.module';
 
 @Module({
   imports: [
@@ -36,6 +38,8 @@ import { AssignmentsModule } from './assignments/assignments.module';
     DriversModule,
     GpsDevicesModule,
     AssignmentsModule,
+    GeofencesModule,
+    AlertsModule,
     TelemetryModule,
     QueueModule,
   ],

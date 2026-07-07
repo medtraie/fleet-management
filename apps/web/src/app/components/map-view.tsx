@@ -46,6 +46,41 @@ export default function MapView() {
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
           maxZoom: 20,
         }).addTo(mapRef.current);
+
+        // Charger et tracer les السياجات الجغرافية (Geofences)
+        try {
+          const token = localStorage.getItem('access_token');
+          const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+          const geoResponse = await fetch(`${apiUrl}/api/v1/geofences`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
+          if (geoResponse.ok) {
+            const geofences = await geoResponse.json();
+            geofences.forEach((geo: any) => {
+              if (geo.type === 'circle') {
+                const [lng, lat] = geo.geom.coordinates;
+                L.circle([lat, lng], {
+                  radius: parseFloat(geo.radius_meters),
+                  color: '#10b981',
+                  fillColor: '#10b981',
+                  fillOpacity: 0.15,
+                }).addTo(mapRef.current).bindPopup(`Zone circulaire : <strong>${geo.name}</strong>`);
+              } else if (geo.type === 'polygon') {
+                // Inverser les coordonnées [lng, lat] en [lat, lng] pour Leaflet
+                const latLngs = geo.geom.coordinates[0].map(([lng, lat]: [number, number]) => [lat, lng]);
+                L.polygon(latLngs, {
+                  color: '#10b981',
+                  fillColor: '#10b981',
+                  fillOpacity: 0.15,
+                }).addTo(mapRef.current).bindPopup(`Zone polygonale : <strong>${geo.name}</strong>`);
+              }
+            });
+          }
+        } catch (geoErr) {
+          console.error('Erreur lors du tracé des géofences sur la carte:', geoErr);
+        }
       }
     };
 

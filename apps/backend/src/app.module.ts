@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { QueueModule } from './queue/queue.module';
+import { DriversModule } from './drivers/drivers.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { QueueModule } from './queue/queue.module';
     SupabaseModule,
     AuthModule,
     VehiclesModule,
+    DriversModule,
     TelemetryModule,
     QueueModule,
   ],

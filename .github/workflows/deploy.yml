@@ -1,0 +1,53 @@
+name: CI/CD Fleet Management Platform
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  test:
+    name: Run Unit Tests & Type Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Monorepo dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Compile Shared Package
+        run: npm run build --workspace=@fleet/shared
+
+      - name: Compile and Test Backend
+        run: |
+          npm run build --workspace=backend
+          npm run test --workspace=backend --if-present
+
+      - name: Compile and Test Web App
+        run: |
+          npm run build --workspace=web
+          npm run test --workspace=web --if-present
+
+  deploy:
+    name: Deploy to Production (VPS Contabo)
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Trigger remote container update via SSH
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_SSH_PORT || 2222 }}
+          script: |
+            cd /opt/fleet-platform
+            git pull origin main
+            docker compose -f docker/prod.docker-compose.yml up -d --build

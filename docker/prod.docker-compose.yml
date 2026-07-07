@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ../
+      dockerfile: apps/backend/Dockerfile
+    container_name: fleet_backend_prod
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      - redis
+    restart: always
+
+  gps-server:
+    build:
+      context: ../
+      dockerfile: apps/gps-server/Dockerfile
+    container_name: fleet_gps_server_prod
+    environment:
+      NODE_ENV: production
+      GPS_TCP_PORT: 5001
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "5001:5001"
+    depends_on:
+      - redis
+    restart: always
+
+  web:
+    build:
+      context: ../
+      dockerfile: apps/web/Dockerfile
+    container_name: fleet_web_prod
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    restart: always
+
+  redis:
+    image: redis:7-alpine
+    container_name: fleet_redis_prod
+    command: redis-server --appendonly yes --maxmemory 2gb --maxmemory-policy volatile-lru
+    volumes:
+      - redisdata:/data
+    restart: always
+
+  nginx:
+    image: nginx:alpine
+    container_name: fleet_nginx_prod
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    depends_on:
+      - backend
+      - web
+    restart: always
+
+  certbot:
+    image: certbot/certbot
+    container_name: fleet_certbot_prod
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit 0; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+
+volumes:
+  redisdata:
+    driver: local

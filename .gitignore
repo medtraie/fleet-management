@@ -1,0 +1,64 @@
+# Dependency directories
+node_modules/
+jspm_packages/
+web_reach/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.docusaurus/
+.nuxt/
+.output/
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.*.local
+
+# IDEs and Editors
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.classpath
+.project
+.settings/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Docker / Local services data
+docker/data/
+docker/pgdata/
+docker/redisdata/
+
+# Flutter specific
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+ios/.symlinks/
+ios/Pods/
+ios/Flutter/.flutter-plugins*
+android/.gradle/
+android/local.properties
+*.keystore
+*.jks

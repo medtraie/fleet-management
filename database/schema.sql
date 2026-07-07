@@ -476,3 +476,39 @@ CREATE POLICY assignments_isolation_policy ON public.vehicle_assignments
 
 CREATE POLICY audits_isolation_policy ON public.audit_logs
     FOR SELECT USING (tenant_id = public.current_tenant_id());
+
+
+-- 11. FONCTIONS GÉOFENCING ET DÉTECTION
+CREATE OR REPLACE FUNCTION public.check_point_in_geofence(geofence_id UUID, lat NUMERIC, lon NUMERIC)
+RETURNS BOOLEAN AS $$
+DECLARE
+    g_geom geometry;
+    g_type public.geofence_type;
+    g_radius NUMERIC;
+    is_inside BOOLEAN;
+BEGIN
+    SELECT geom, type, radius_meters INTO g_geom, g_type, g_radius
+    FROM public.geofences
+    WHERE id = geofence_id AND deleted_at IS NULL;
+
+    IF NOT FOUND THEN
+        RETURN FALSE;
+    END IF;
+
+    IF g_type = 'circle' THEN
+        is_inside := ST_DWithin(
+            g_geom::geography,
+            ST_SetSRID(ST_Point(lon, lat), 4326)::geography,
+            g_radius
+        );
+    ELSE
+        is_inside := ST_Contains(
+            g_geom,
+            ST_SetSRID(ST_Point(lon, lat), 4326)
+        );
+    END IF;
+
+    RETURN is_inside;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+

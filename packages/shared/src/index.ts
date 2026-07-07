@@ -142,3 +142,23 @@ export const ResolveAlertSchema = z.object({
 });
 
 export type ResolveAlert = z.infer<typeof ResolveAlertSchema>;
+
+// GPS Devices
+export const CreateGpsDeviceSchema = z.object({
+  vehicle_id: z.string().uuid().optional().or(z.literal('')),
+  imei: z.string().min(15).max(20),
+  phone_number: z.string().max(30).optional(),
+  model: z.string().max(100).optional(),
+  status: z.string().default('offline'),
+});
+
+export type CreateGpsDevice = z.infer<typeof CreateGpsDeviceSchema>;
+
+// Vehicle Assignments
+export const CreateAssignmentSchema = z.object({
+  vehicle_id: z.string().uuid(),
+  driver_id: z.string().uuid(),
+});
+
+export type CreateAssignment = z.infer<typeof CreateAssignmentSchema>;
+

@@ -7,6 +7,8 @@ import { VehiclesModule } from './vehicles/vehicles.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { QueueModule } from './queue/queue.module';
 import { DriversModule } from './drivers/drivers.module';
+import { GpsDevicesModule } from './gps-devices/gps-devices.module';
+import { AssignmentsModule } from './assignments/assignments.module';
 
 @Module({
   imports: [
@@ -32,6 +34,8 @@ import { DriversModule } from './drivers/drivers.module';
     AuthModule,
     VehiclesModule,
     DriversModule,
+    GpsDevicesModule,
+    AssignmentsModule,
     TelemetryModule,
     QueueModule,
   ],

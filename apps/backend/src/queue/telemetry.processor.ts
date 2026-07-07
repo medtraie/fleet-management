@@ -28,7 +28,6 @@ export class TelemetryProcessor extends WorkerHost {
         .from('gps_devices')
         .select('vehicle_id, tenant_id')
         .eq('imei', payload.imei)
-        .eq('status', 'active')
         .maybeSingle();
 
       if (deviceError || !device || !device.vehicle_id) {
@@ -67,7 +66,88 @@ export class TelemetryProcessor extends WorkerHost {
         return;
       }
 
-      // 3. Diffuser la nouvelle position en temps réel via WebSocket aux clients connectés du Tenant
+      // 3. Traiter les السياجات الجغرافية (Geofence entry/exit check)
+      const { data: geofences } = await systemClient
+        .from('geofences')
+        .select('id, name')
+        .eq('tenant_id', tenantId)
+        .is('deleted_at', null);
+
+      if (geofences && geofences.length > 0) {
+        for (const geofence of geofences) {
+          // Appeler la fonction SQL PostGIS pour vérifier la présence du point dans le sillage
+          const { data: isInside, error: rpcError } = await systemClient.rpc('check_point_in_geofence', {
+            geofence_id: geofence.id,
+            lat: payload.latitude,
+            lon: payload.longitude,
+          });
+
+          if (rpcError) {
+            this.logger.error(`Erreur RPC PostGIS pour la géofence ${geofence.name}: ${rpcError.message}`);
+            continue;
+          }
+
+          if (isInside === false) {
+            // Sortie de zone : Vérifier s'il y a déjà une alerte active non résolue
+            const { data: activeAlert } = await systemClient
+              .from('alerts')
+              .select('id')
+              .eq('vehicle_id', vehicleId)
+              .eq('geofence_id', geofence.id)
+              .eq('type', 'geofence_exit')
+              .eq('resolved', false)
+              .maybeSingle();
+
+            if (!activeAlert) {
+              // Créer une nouvelle alerte de sortie de zone
+              const { error: alertError } = await systemClient
+                .from('alerts')
+                .insert({
+                  tenant_id: tenantId,
+                  vehicle_id: vehicleId,
+                  geofence_id: geofence.id,
+                  type: 'geofence_exit',
+                  severity: 'warning',
+                  message: `Le véhicule a franchi la limite et quitté la zone : ${geofence.name}`,
+                  timestamp: new Date(payload.timestamp).toISOString(),
+                  geom: geomPoint,
+                  resolved: false,
+                });
+
+              if (!alertError) {
+                this.logger.warn(`[Alerte] Véhicule ${vehicleId} sorti de la géofence ${geofence.name}`);
+                // Diffuser l'alerte en temps réel via WebSockets
+                this.telemetryGateway.broadcastAlert(tenantId, {
+                  vehicle_id: vehicleId,
+                  geofence_name: geofence.name,
+                  type: 'geofence_exit',
+                  message: `Le véhicule a quitté la zone : ${geofence.name}`,
+                  timestamp: payload.timestamp,
+                });
+              }
+            }
+          } else if (isInside === true) {
+            // Retour dans la zone : Résoudre automatiquement toute alerte de sortie active
+            const { data: resolvedAlert, error: resolveError } = await systemClient
+              .from('alerts')
+              .update({
+                resolved: true,
+                resolved_at: new Date().toISOString(),
+              })
+              .eq('vehicle_id', vehicleId)
+              .eq('geofence_id', geofence.id)
+              .eq('type', 'geofence_exit')
+              .eq('resolved', false)
+              .select();
+
+            if (!resolveError && resolvedAlert && resolvedAlert.length > 0) {
+              this.logger.log(`[Alerte Résolue] Véhicule ${vehicleId} est retourné dans la géofence ${geofence.name}`);
+            }
+          }
+        }
+      }
+
+      // 4. Diffuser la nouvelle position en temps réel via WebSocket aux clients connectés du Tenant
       this.telemetryGateway.broadcastTelemetry(tenantId, {
         vehicle_id: vehicleId,
         timestamp: payload.timestamp,

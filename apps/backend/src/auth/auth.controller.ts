@@ -1,7 +1,7 @@
 import { Controller, Post, Body, HttpCode, HttpStatus, Req, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import { LoginInputSchema } from '@fleet/shared';
+import { LoginInputSchema, RegisterTenantSchema } from '@fleet/shared';
 import { AuthGuard } from './guards/auth.guard';
 
 @ApiTags('Authentication')
@@ -36,5 +36,15 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Logged out successfully' })
   async logout(@Req() req: any) {
     return this.authService.logout(req.token);
+  }
+
+  @Post('register-tenant')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Register a new tenant company and its administrator account' })
+  @ApiResponse({ status: 201, description: 'Tenant registered successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid parameters or subdomain already in use' })
+  async registerTenant(@Body() body: any) {
+    const parsed = RegisterTenantSchema.parse(body);
+    return this.authService.registerTenant(parsed);
   }
 }

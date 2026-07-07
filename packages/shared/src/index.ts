@@ -74,6 +74,19 @@ export const LoginInputSchema = z.object({
 
 export type LoginInput = z.infer<typeof LoginInputSchema>;
 
+export const RegisterTenantSchema = z.object({
+  companyName: z.string().min(2).max(100),
+  subdomain: z.string().min(2).max(50).regex(/^[a-z0-9-]+$/, {
+    message: "Le sous-domaine ne doit contenir que des lettres minuscules, chiffres et tirets.",
+  }),
+  adminEmail: z.string().email(),
+  adminPassword: z.string().min(6),
+  firstName: z.string().min(2).max(100),
+  lastName: z.string().min(2).max(100),
+});
+
+export type RegisterTenant = z.infer<typeof RegisterTenantSchema>;
+
 // Vehicles CRUD
 export const CreateVehicleSchema = z.object({
   name: z.string().min(1).max(100),

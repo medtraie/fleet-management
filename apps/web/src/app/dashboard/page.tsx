@@ -3,6 +3,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -26,7 +27,6 @@ export default function DashboardPage() {
 
       if (!response.ok) {
         if (response.status === 401) {
-          // Access token expiré, redirection login
           localStorage.removeItem('access_token');
           router.push('/login');
         }
@@ -44,19 +44,85 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 p-6">
-      {/* Header */}
-      <header className="flex justify-between items-center mb-8 glass-panel p-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-100">Tableau de bord</h1>
-          <p className="text-sm text-slate-400">Suivi et contrôle de flotte GPS temps réel</p>
+    <div className="min-h-screen bg-slate-950 p-6 text-slate-100">
+      {/* Navigation & Header */}
+      <header className="glass-panel p-4 mb-8">
+        <div className="flex justify-between items-center border-b border-slate-800 pb-4 mb-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-100 tracking-wide">GpsFleet Console</h1>
+            <p className="text-sm text-slate-400">Plateforme Enterprise Multi-Tenant</p>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            Déconnexion
+          </button>
         </div>
-        <button
-          onClick={handleLogout}
-          className="rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer"
-        >
-          Déconnexion
-        </button>
+
+        {/* Menu de Navigation Horizontal */}
+        <nav className="flex flex-wrap gap-2 text-sm">
+          <Link
+            href="/dashboard"
+            className="rounded bg-emerald-600/20 text-emerald-400 border border-emerald-800/40 px-3 py-1.5 font-medium hover:bg-emerald-600/30 transition-colors"
+          >
+            🏠 Accueil
+          </Link>
+          <Link
+            href="/dashboard/tracking"
+            className="rounded bg-slate-900 border border-slate-800 px-3 py-1.5 font-medium hover:border-slate-700 transition-colors"
+          >
+            📍 Suivi Live
+          </Link>
+          <Link
+            href="/dashboard/vehicles"
+            className="rounded bg-slate-900 border border-slate-800 px-3 py-1.5 font-medium hover:border-slate-700 transition-colors"
+          >
+            🚚 Véhicules
+          </Link>
+          <Link
+            href="/dashboard/drivers"
+            className="rounded bg-slate-900 border border-slate-800 px-3 py-1.5 font-medium hover:border-slate-700 transition-colors"
+          >
+            👤 Chauffeurs
+          </Link>
+          <Link
+            href="/dashboard/devices"
+            className="rounded bg-slate-900 border border-slate-800 px-3 py-1.5 font-medium hover:border-slate-700 transition-colors"
+          >
+            📟 Traceurs GPS
+          </Link>
+          <Link
+            href="/dashboard/assignments"
+            className="rounded bg-slate-900 border border-slate-800 px-3 py-1.5 font-medium hover:border-slate-700 transition-colors"
+          >
+            🔗 Affectations
+          </Link>
+          <Link
+            href="/dashboard/maintenance"
+            className="rounded bg-slate-900 border border-slate-800 px-3 py-1.5 font-medium hover:border-slate-700 transition-colors"
+          >
+            🔧 Maintenance
+          </Link>
+          <Link
+            href="/dashboard/fuel"
+            className="rounded bg-slate-900 border border-slate-800 px-3 py-1.5 font-medium hover:border-slate-700 transition-colors"
+          >
+            ⛽ Carburant
+          </Link>
+          <Link
+            href="/dashboard/alerts"
+            className="rounded bg-slate-900 border border-slate-800 px-3 py-1.5 font-medium hover:border-slate-700 transition-colors"
+          >
+            ⚠️ Alertes
+          </Link>
+          <Link
+            href="/dashboard/settings"
+            className="rounded bg-slate-900 border border-slate-800 px-3 py-1.5 font-medium hover:border-slate-700 transition-colors"
+          >
+            ⚙️ Paramètres
+          </Link>
+        </nav>
       </header>
 
       {/* Grid des statistiques globales */}
@@ -103,7 +169,7 @@ export default function DashboardPage() {
                     <td className="py-3 px-4">{vehicle.license_plate}</td>
                     <td className="py-3 px-4 capitalize">{vehicle.type}</td>
                     <td className="py-3 px-4">
-                      <span className="inline-flex items-center rounded-full bg-emerald-950/50 px-2.5 py-0.5 text-xs font-medium text-emerald-300 border border-emerald-800">
+                      <span className="inline-flex items-center rounded-full bg-emerald-955/50 px-2.5 py-0.5 text-xs font-medium text-emerald-300 border border-emerald-800">
                         {vehicle.status}
                       </span>
                     </td>

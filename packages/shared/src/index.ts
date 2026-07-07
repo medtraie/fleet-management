@@ -162,3 +162,27 @@ export const CreateAssignmentSchema = z.object({
 
 export type CreateAssignment = z.infer<typeof CreateAssignmentSchema>;
 
+// Maintenance Logs
+export const CreateMaintenanceSchema = z.object({
+  vehicle_id: z.string().uuid(),
+  description: z.string().min(1).max(255),
+  scheduled_at: z.preprocess((val) => (typeof val === 'string' ? new Date(val) : val), z.date()),
+  completed_at: z.preprocess((val) => (typeof val === 'string' ? new Date(val) : val), z.date()).optional(),
+  cost: z.number().positive().optional(),
+  status: z.string().default('scheduled'),
+});
+
+export type CreateMaintenance = z.infer<typeof CreateMaintenanceSchema>;
+
+// Fuel Logs
+export const CreateFuelLogSchema = z.object({
+  vehicle_id: z.string().uuid(),
+  amount_liters: z.number().positive(),
+  cost: z.number().positive().optional(),
+  odometer: z.number().positive().optional(),
+  timestamp: z.preprocess((val) => (typeof val === 'string' ? new Date(val) : val), z.date()),
+});
+
+export type CreateFuelLog = z.infer<typeof CreateFuelLogSchema>;
+
+

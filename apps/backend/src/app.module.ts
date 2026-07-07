@@ -11,6 +11,9 @@ import { GpsDevicesModule } from './gps-devices/gps-devices.module';
 import { AssignmentsModule } from './assignments/assignments.module';
 import { GeofencesModule } from './geofences/geofences.module';
 import { AlertsModule } from './alerts/alerts.module';
+import { MaintenanceModule } from './maintenance/maintenance.module';
+import { FuelModule } from './fuel/fuel.module';
+import { TenantsModule } from './tenants/tenants.module';
 
 @Module({
   imports: [
@@ -40,6 +43,9 @@ import { AlertsModule } from './alerts/alerts.module';
     AssignmentsModule,
     GeofencesModule,
     AlertsModule,
+    MaintenanceModule,
+    FuelModule,
+    TenantsModule,
     TelemetryModule,
     QueueModule,
   ],

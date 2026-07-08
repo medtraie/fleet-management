@@ -177,7 +177,7 @@ export default function GpsDevicesPage() {
                   <tr key={device.id} className="hover:bg-slate-900/30 transition-colors">
                     <td className="py-3 px-4 font-medium text-slate-100">{device.imei}</td>
                     <td className="py-3 px-4">{device.model || 'Générique'}</td>
-                    <td className="py-3 px-4">{device.phone_number || 'Non renseigné'}</td>
+                    <td className="py-3 px-4">{device.sim_number || 'Non renseigné'}</td>
                     <td className="py-3 px-4">{getVehicleName(device.vehicle_id)}</td>
                     <td className="py-3 px-4">
                       <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium border ${
@@ -261,7 +261,7 @@ export default function GpsDevicesPage() {
                     type="text"
                     className="w-full rounded-md border border-slate-800 bg-slate-900 px-3 py-2 text-slate-100 sm:text-sm focus:border-emerald-500 focus:outline-none"
                     placeholder="+33 6 00 00 00 00"
-                    {...register('phone_number')}
+                    {...register('sim_number')}
                   />
                 </div>
 

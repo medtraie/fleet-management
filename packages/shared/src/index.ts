@@ -146,9 +146,9 @@ export type ResolveAlert = z.infer<typeof ResolveAlertSchema>;
 // GPS Devices
 export const CreateGpsDeviceSchema = z.object({
   vehicle_id: z.string().uuid().optional().or(z.literal('')),
-  imei: z.string().min(15).max(20),
-  phone_number: z.string().max(30).optional(),
+  imei: z.string().min(10).max(20),
   model: z.string().max(100).optional(),
+  sim_number: z.string().max(30).optional(),
   status: z.string().default('offline'),
 });
 

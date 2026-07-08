@@ -27,8 +27,7 @@ export default function RegisterPage() {
     setSuccessMsg(null);
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
-      const response = await fetch(`${apiUrl}/api/v1/auth/register-tenant`, {
+      const response = await fetch('/api/v1/auth/register-tenant', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

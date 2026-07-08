@@ -10,9 +10,9 @@ export class SupabaseService {
   private readonly systemClient: SupabaseClient;
 
   constructor(private readonly configService: ConfigService) {
-    this.supabaseUrl = this.configService.get<string>('SUPABASE_URL') || 'http://localhost:54321';
-    this.supabaseAnonKey = this.configService.get<string>('SUPABASE_ANON_KEY') || 'mock-anon-key';
-    this.supabaseServiceRoleKey = this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY') || 'mock-service-role-key';
+    this.supabaseUrl = (this.configService.get<string>('SUPABASE_URL') || 'http://localhost:54321').trim();
+    this.supabaseAnonKey = (this.configService.get<string>('SUPABASE_ANON_KEY') || 'mock-anon-key').trim();
+    this.supabaseServiceRoleKey = (this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY') || 'mock-service-role-key').trim();
 
     // Client système exécutant les requêtes en tant qu'admin (outrepasse RLS)
     this.systemClient = createClient(this.supabaseUrl, this.supabaseServiceRoleKey, {

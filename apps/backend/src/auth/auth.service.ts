@@ -7,7 +7,8 @@ export class AuthService {
   constructor(private readonly supabaseService: SupabaseService) {}
 
   async login(loginInput: LoginInput) {
-    const { data, error } = await this.supabaseService.getSystemClient().auth.signInWithPassword({
+    const authClient = this.supabaseService.getClientForUser('');
+    const { data, error } = await authClient.auth.signInWithPassword({
       email: loginInput.email,
       password: loginInput.password,
     });
@@ -28,7 +29,8 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string) {
-    const { data, error } = await this.supabaseService.getSystemClient().auth.refreshSession({
+    const authClient = this.supabaseService.getClientForUser('');
+    const { data, error } = await authClient.auth.refreshSession({
       refresh_token: refreshToken,
     });
 
@@ -85,14 +87,13 @@ export class AuthService {
     }
 
     // 3. Créer l'utilisateur dans Supabase Auth avec les claims personnalisés dans metadata
-    const { data: authData, error: authError } = await systemClient.auth.signUp({
+    const { data: authData, error: authError } = await systemClient.auth.admin.createUser({
       email: dto.adminEmail,
       password: dto.adminPassword,
-      options: {
-        data: {
-          tenant_id: tenant.id,
-          role: 'tenant_admin'
-        }
+      email_confirm: true,  // ← Auto-confirme l'email (pas besoin de cliquer sur le lien)
+      user_metadata: {
+        tenant_id: tenant.id,
+        role: 'tenant_admin'
       }
     });
 

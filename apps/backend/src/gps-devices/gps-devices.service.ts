@@ -41,18 +41,18 @@ export class GpsDevicesService {
     // Si vehicle_id est une chaîne vide, le définir sur null pour PostgreSQL
     const vehicleId = dto.vehicle_id === '' ? null : dto.vehicle_id;
 
-    const { data, error } = await client
-      .from('gps_devices')
-      .insert({
-        tenant_id: tenantId,
-        imei: dto.imei,
-        phone_number: dto.phone_number,
-        model: dto.model,
-        status: dto.status,
-        vehicle_id: vehicleId,
-      })
-      .select()
-      .single();
+      const { data, error } = await client
+        .from('gps_devices')
+        .insert({
+          tenant_id: tenantId,
+          vehicle_id: dto.vehicle_id || null,
+          imei: dto.imei,
+          model: dto.model,
+          sim_number: dto.sim_number,
+          status: dto.status || 'offline'
+        })
+        .select('*')
+        .single();
 
     if (error) {
       throw new BadRequestException(error.message);

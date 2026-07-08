@@ -61,4 +61,11 @@ ios/Flutter/.flutter-plugins*
 android/.gradle/
 android/local.properties
 *.keystore
-*.jks
+# Local test and credential files
+login_result.json
+test_login.json
+test_payload.json
+test_payload2.json
+token.txt
+run_sql.js
+simulate_device.js

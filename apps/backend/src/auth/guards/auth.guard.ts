@@ -8,52 +8,70 @@ export class AuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
     const token = this.extractTokenFromHeader(request);
+
     if (!token) {
       throw new UnauthorizedException('Jeton d authentification manquant.');
     }
 
+    // ① Décoder le JWT localement pour extraire sub (userId) et exp
+    let userId: string;
+    let tokenExp: number;
+    try {
+      const parts = token.split('.');
+      if (parts.length !== 3) throw new Error('Format JWT invalide');
+      const payload = JSON.parse(
+        Buffer.from(parts[1], 'base64url').toString('utf-8')
+      );
+      if (!payload.sub) throw new Error('sub absent du JWT');
+      userId = payload.sub as string;
+      tokenExp = payload.exp as number;
+    } catch {
+      throw new UnauthorizedException('Token JWT malformé ou invalide.');
+    }
+
+    // ② Vérifier que le token n'est pas expiré
+    const nowInSeconds = Math.floor(Date.now() / 1000);
+    if (tokenExp && tokenExp < nowInSeconds) {
+      throw new UnauthorizedException('Token expiré. Veuillez vous reconnecter.');
+    }
+
     try {
       const systemClient = this.supabaseService.getSystemClient();
-      
-      // Valider le jeton avec Supabase Auth
-      const { data: { user }, error } = await systemClient.auth.getUser(token);
-      if (error || !user) {
-        throw new UnauthorizedException('Jeton d authentification invalide ou expiré.');
-      }
-
-      // Charger le profil de l'utilisateur pour obtenir le rôle et le tenant_id
+      // ③ Charger le profil depuis la DB (service_role bypasse toute RLS)
       const { data: profile, error: profileError } = await systemClient
         .from('profiles')
         .select('tenant_id, role, first_name, last_name')
-        .eq('id', user.id)
-        .single();
+        .eq('id', userId)
+        .maybeSingle();
 
-      if (profileError || !profile) {
+      if (profileError) {
+        throw new UnauthorizedException(`Erreur profil : ${profileError.message}`);
+      }
+      if (!profile) {
         throw new UnauthorizedException('Profil utilisateur introuvable ou non configuré.');
       }
 
-      // Attacher les informations à la requête
+      // ④ Injecter l'identité dans la requête pour les contrôleurs
       request.user = {
-        id: user.id,
-        email: user.email,
+        id: userId,
         tenant_id: profile.tenant_id,
         role: profile.role,
         first_name: profile.first_name,
         last_name: profile.last_name,
       };
-      
-      // Stocker le token brut pour réutilisation (ex: initialisation du client supabase par requête)
       request.token = token;
       request.tenantId = profile.tenant_id;
 
       return true;
-    } catch (e) {
-      throw new UnauthorizedException('Échec de la validation de session.');
+    } catch (e: any) {
+      if (e instanceof UnauthorizedException) throw e;
+      throw new UnauthorizedException('Échec de la validation de session : ' + (e?.message || 'erreur inconnue'));
     }
   }
 
   private extractTokenFromHeader(request: any): string | undefined {
-    const [type, token] = request.headers.authorization?.split(' ') ?? [];
+    const authHeader: string = request.headers.authorization || '';
+    const [type, token] = authHeader.split(' ');
     return type === 'Bearer' ? token : undefined;
   }
 }

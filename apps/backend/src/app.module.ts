@@ -35,7 +35,8 @@ const queueModules = process.env.REDIS_HOST ? [
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: [
-        `${__dirname}/../../../.env`,          // dist/main → apps/backend/.env
+        `${__dirname}/../.env`,                // dist/main or src/main → apps/backend/.env
+        `${__dirname}/../../../.env`,          // dist/main → monorepo root .env
         `${__dirname}/../../../../apps/backend/.env`, // fallback monorepo root
         '.env',                                // CWD fallback
       ],

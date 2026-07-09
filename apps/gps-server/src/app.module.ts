@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { GpsGatewayService } from './gps-gateway.service';
+import { ProtocolRegistry } from './protocol-registry.service';
 
 @Module({
   imports: [
@@ -22,11 +23,12 @@ import { GpsGatewayService } from './gps-gateway.service';
       }),
     }),
 
-    // Enregistrement de la file d'attente "telemetry" pour pousser les paquets
+    // Enregistrement de la file d'attente "telemetry"
     BullModule.registerQueue({
       name: 'telemetry',
     }),
   ],
-  providers: [GpsGatewayService],
+  // ProtocolRegistry doit être déclaré AVANT GpsGatewayService (injection de dépendances)
+  providers: [ProtocolRegistry, GpsGatewayService],
 })
 export class AppModule {}

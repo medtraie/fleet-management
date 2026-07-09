@@ -3,17 +3,29 @@ import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import * as net from 'net';
-import { Tk103Parser } from './parsers/tk103.parser';
+import { ProtocolRegistry } from './protocol-registry.service';
 import { TelemetryPayloadSchema } from '@fleet/shared';
+import { Gt06Parser } from './parsers/gt06.parser';
+import { TeltonikaParser } from './parsers/teltonika.parser';
 
+/**
+ * GpsGatewayService - Serveur TCP multi-protocoles pour dispositifs GPS.
+ *
+ * Fonctionnalités:
+ *   - Accepte les connexions TCP des dispositifs GPS sur le port 5001
+ *   - Détecte automatiquement le protocole de chaque dispositif (TK103, GT06, Teltonika, etc.)
+ *   - Maintient une session par socket (IMEI, protocole, état)
+ *   - Envoie les ACK requis par chaque protocole
+ *   - Publie les payloads validés dans la file Redis (BullMQ)
+ */
 @Injectable()
 export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(GpsGatewayService.name);
   private tcpServer: net.Server;
-  private readonly tk103Parser = new Tk103Parser();
 
   constructor(
     private readonly configService: ConfigService,
+    private readonly protocolRegistry: ProtocolRegistry,
     @InjectQueue('telemetry') private readonly telemetryQueue: Queue,
   ) {}
 
@@ -24,71 +36,113 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
 
   onModuleDestroy() {
     if (this.tcpServer) {
-      this.tcpServer.close(() => {
-        this.logger.log('Serveur TCP GPS arrêté.');
-      });
+      this.tcpServer.close(() => this.logger.log('Serveur TCP GPS arrêté.'));
     }
   }
 
   private startTcpServer(port: number) {
     this.tcpServer = net.createServer((socket) => {
-      const clientAddress = `${socket.remoteAddress}:${socket.remotePort}`;
-      this.logger.log(`Nouvelle connexion TCP établie depuis ${clientAddress}`);
+      const socketId = `${socket.remoteAddress}:${socket.remotePort}`;
+      const session  = this.protocolRegistry.getOrCreateSession(socketId);
+      this.logger.log(`🔌 Nouvelle connexion depuis ${socketId}`);
 
-      // Timeout d'inactivité à 10 minutes pour libérer les descripteurs de fichiers
+      // Timeout d'inactivité: 10 minutes
       socket.setTimeout(10 * 60 * 1000);
 
-      socket.on('data', async (data) => {
+      socket.on('data', async (data: Buffer) => {
         try {
-          const rawMessage = data.toString('ascii');
-          this.logger.log(`Données brutes reçues : ${rawMessage.trim()}`);
+          session.packetsReceived++;
+          session.lastSeen = new Date();
 
-          // Décoder la trame réseau
-          const payloads = this.tk103Parser.parse(data);
+          // --- Détection automatique du protocole (seulement pour le 1er paquet) ---
+          if (!session.parser) {
+            const parser = this.protocolRegistry.detect(data);
+            if (!parser) {
+              this.logger.warn(`❓ Protocole inconnu depuis ${socketId}: ${data.toString('hex').slice(0, 40)}`);
+              return;
+            }
+            session.parser   = parser;
+            session.protocol = parser.protocolName;
+            this.logger.log(`📡 Protocole détecté pour ${socketId}: ${parser.protocolName}`);
+          }
+
+          const { parser } = session;
+
+          // --- Gestion spéciale du paquet IMEI initial (Teltonika) ---
+          if (parser.protocolName === 'Teltonika' && !session.imei) {
+            const teltonikaParser = parser as TeltonikaParser;
+            const imei = teltonikaParser.extractImei(data);
+            if (imei) {
+              session.imei = imei;
+              this.logger.log(`🆔 IMEI Teltonika enregistré: ${imei} pour ${socketId}`);
+            }
+          }
+
+          // --- Gestion spéciale du paquet LOGIN GT06 ---
+          if (parser.protocolName === 'GT06' && !session.imei && data[3] === 0x01) {
+            const gt06Parser = parser as Gt06Parser;
+            const imei = gt06Parser.extractImeiFromLogin(data);
+            if (imei) {
+              session.imei = imei;
+              this.logger.log(`🆔 IMEI GT06 enregistré: ${imei} pour ${socketId}`);
+            }
+          }
+
+          // --- Envoyer l'ACK requis par le protocole ---
+          if (parser.buildAck) {
+            const ack = parser.buildAck(data);
+            if (ack && !socket.destroyed) {
+              socket.write(ack);
+              this.logger.debug(`📨 ACK envoyé à ${socketId} (${ack.toString('hex')})`);
+            }
+          }
+
+          // --- Parser les données de position ---
+          const payloads = parser.parse(data);
 
           for (const payload of payloads) {
-            // Validation stricte du schéma Zod partagé
+            // Injecter l'IMEI de la session si le payload ne l'a pas
+            if (!payload.imei && session.imei) {
+              payload.imei = session.imei;
+            }
+
+            // Valider le payload avec le schéma Zod partagé
             const validated = TelemetryPayloadSchema.parse(payload);
 
-            // Publier le paquet validé dans Redis via BullMQ
+            // Publier dans la file Redis BullMQ
             await this.telemetryQueue.add('process', validated, {
               removeOnComplete: true,
               removeOnFail: 100,
             });
 
-            this.logger.log(`Position enfilée (BullMQ) pour l IMEI : ${validated.imei}`);
-          }
-
-          // Acquittement (ACK) spécifique au protocole TK103
-          // Lorsque l'appareil envoie (imeiBP05...), le serveur doit répondre par (imeiAP05) pour valider la session.
-          if (rawMessage.includes('BP05')) {
-            const startIdx = rawMessage.indexOf('(') + 1;
-            const imei = rawMessage.substring(startIdx, startIdx + 15);
-            socket.write(`(${imei}AP05)`);
-            this.logger.log(`Réponse de keep-alive (AP05) envoyée pour l IMEI : ${imei}`);
+            this.logger.log(`📍 Position reçue [${parser.protocolName}] IMEI: ${validated.imei} | ${validated.latitude.toFixed(5)}, ${validated.longitude.toFixed(5)} | ${validated.speed} km/h`);
           }
 
         } catch (err) {
-          this.logger.error(`Erreur de traitement des données de socket (${clientAddress}) : ${err.message}`);
+          this.logger.error(`❌ Erreur traitement données ${socketId}: ${err.message}`);
         }
       });
 
       socket.on('timeout', () => {
-        this.logger.warn(`Inactivité détectée (timeout), fermeture de la socket : ${clientAddress}`);
+        this.logger.warn(`⏱️ Timeout socket ${socketId}, fermeture.`);
         socket.destroy();
       });
 
       socket.on('error', (err) => {
-        this.logger.error(`Erreur sur la socket (${clientAddress}) : ${err.message}`);
+        this.logger.error(`⚠️ Erreur socket ${socketId}: ${err.message}`);
       });
 
       socket.on('close', () => {
-        this.logger.log(`Connexion fermée avec le client : ${clientAddress}`);
+        this.protocolRegistry.removeSession(socketId);
+        this.logger.log(`🔴 Connexion fermée: ${socketId}`);
+        const stats = this.protocolRegistry.getStats();
+        this.logger.log(`📊 Sessions actives: ${stats.total} | ${JSON.stringify(stats.byProtocol)}`);
       });
     });
 
-    this.tcpServer.listen(port, () => {
-      this.logger.log(`Le serveur TCP GPS écoute activement sur le port ${port}`);
+    this.tcpServer.listen(port, '0.0.0.0', () => {
+      this.logger.log(`🛰️  Serveur GPS TCP multi-protocoles écoute sur le port ${port}`);
+      this.logger.log(`   Protocoles supportés: TK103, GT06/Concox, Teltonika, Queclink, Meitrack`);
     });
   }
 }

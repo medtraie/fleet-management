@@ -179,6 +179,23 @@ export default function MapView() {
     setShowLayerPicker(false);
   };
 
+  const addressCacheRef = useRef<{ [key: string]: string }>({});
+
+  const buildPopupHtml = (vehicle: TelemetryUpdate, address?: string) => {
+    return `
+      <div style="font-family:sans-serif;padding:8px;min-width:200px;max-width:300px">
+        <h4 style="font-weight:700;font-size:13px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin-bottom:6px">${vehicle.name}</h4>
+        <p style="font-size:12px;margin:2px 0">🚀 Vitesse : <strong style="color:#10b981">${vehicle.speed.toFixed(1)} km/h</strong></p>
+        <p style="font-size:12px;margin:2px 0">🔑 Contact : <strong>${vehicle.ignition ? '🟢 Allumé' : '⚪ Éteint'}</strong></p>
+        <p style="font-size:11px;color:#cbd5e1;margin-top:6px;line-height:1.4">
+          🗺️ <strong>Adresse :</strong> ${address || '<span style="color:#94a3b8;font-style:italic">Recherche de l\'adresse...</span>'}
+        </p>
+        <p style="font-size:10px;color:#94a3b8;margin-top:4px">📍 ${vehicle.latitude.toFixed(5)}, ${vehicle.longitude.toFixed(5)}</p>
+        <p style="font-size:9px;color:#94a3b8">🕐 ${new Date(vehicle.timestamp).toLocaleTimeString()}</p>
+      </div>
+    `;
+  };
+
   // ─── Écoute des mises à jour de télémétrie ───────────────────────────────
   useEffect(() => {
     if (!socket) return;
@@ -204,15 +221,11 @@ export default function MapView() {
         const markerKey = parsedData.vehicleId;
         const position: [number, number] = [parsedData.latitude, parsedData.longitude];
 
-        const popupContent = `
-          <div style="font-family:sans-serif;padding:8px;min-width:180px">
-            <h4 style="font-weight:700;font-size:13px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin-bottom:6px">${parsedData.name}</h4>
-            <p style="font-size:12px;margin:2px 0">🚀 Vitesse : <strong style="color:#10b981">${parsedData.speed} km/h</strong></p>
-            <p style="font-size:12px;margin:2px 0">🔑 Contact : <strong>${parsedData.ignition ? '🟢 Allumé' : '⚪ Éteint'}</strong></p>
-            <p style="font-size:11px;color:#94a3b8;margin-top:6px">📍 ${parsedData.latitude.toFixed(5)}, ${parsedData.longitude.toFixed(5)}</p>
-            <p style="font-size:10px;color:#94a3b8">🕐 ${new Date(parsedData.timestamp).toLocaleTimeString()}</p>
-          </div>
-        `;
+        // Vérification dans le cache pour l'adresse
+        const cacheKey = `${parsedData.latitude.toFixed(4)},${parsedData.longitude.toFixed(4)}`;
+        const cachedAddress = addressCacheRef.current[cacheKey];
+
+        const popupContent = buildPopupHtml(parsedData, cachedAddress);
 
         if (markersRef.current[markerKey]) {
           markersRef.current[markerKey].setLatLng(position);
@@ -239,6 +252,28 @@ export default function MapView() {
             .bindPopup(popupContent);
 
           markersRef.current[markerKey] = marker;
+        }
+
+        // Si l'adresse n'est pas en cache, la récupérer de manière asynchrone
+        if (!cachedAddress) {
+          fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${parsedData.latitude}&lon=${parsedData.longitude}&zoom=18`, {
+            headers: {
+              'Accept-Language': 'fr,ar,en',
+              'User-Agent': 'FleetManagementSystem/1.0'
+            }
+          })
+            .then(res => res.json())
+            .then(addrData => {
+              const address = addrData.display_name || 'Adresse inconnue';
+              addressCacheRef.current[cacheKey] = address;
+              
+              // Mettre à jour la popup du marqueur si le marqueur existe toujours
+              const existingMarker = markersRef.current[markerKey];
+              if (existingMarker) {
+                existingMarker.setPopupContent(buildPopupHtml(parsedData, address));
+              }
+            })
+            .catch(err => console.error('Geocoding error:', err));
         }
       }
     };
@@ -378,7 +413,7 @@ export default function MapView() {
                   <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: vehicle.ignition ? '#10b981' : '#475569', display: 'inline-block' }} />
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '5px' }}>
-                  <span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>🚀 {vehicle.speed} km/h</span>
+                  <span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>🚀 {vehicle.speed.toFixed(1)} km/h</span>
                   <span style={{ fontSize: '10px', color: '#475569' }}>{new Date(vehicle.timestamp).toLocaleTimeString()}</span>
                 </div>
               </div>

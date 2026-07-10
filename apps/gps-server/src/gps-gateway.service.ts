@@ -7,6 +7,7 @@ import { ProtocolRegistry } from './protocol-registry.service';
 import { TelemetryPayloadSchema } from '@fleet/shared';
 import { Gt06Parser } from './parsers/gt06.parser';
 import { TeltonikaParser } from './parsers/teltonika.parser';
+import { H02Parser } from './parsers/h02.parser';
 
 /**
  * GpsGatewayService - Serveur TCP multi-protocoles pour dispositifs GPS.
@@ -58,8 +59,11 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
           if (!session.parser) {
             const parser = this.protocolRegistry.detect(data);
             if (!parser) {
-              this.logger.warn(`❓ Protocole inconnu depuis ${socketId}: ${data.toString('hex').slice(0, 40)}`);
-              return;
+              // Garder la connexion ouverte: certains appareils envoient
+              // des paquets de sécurité non-standard avant le vrai protocole
+              this.logger.warn(`❓ Protocole inconnu depuis ${socketId}: ${data.toString('hex').slice(0, 60)}`);
+              this.logger.warn(`   ASCII: ${data.toString('ascii').trim().slice(0, 60)}`);
+              return; // Ne pas fermer la connexion - attendre le prochain paquet
             }
             session.parser   = parser;
             session.protocol = parser.protocolName;
@@ -68,13 +72,23 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
 
           const { parser } = session;
 
+          // --- Gestion spéciale du paquet IMEI initial (H02 - Coban adminip) ---
+          if (parser.protocolName === 'H02' && !session.imei) {
+            const h02Parser = parser as H02Parser;
+            const imei = h02Parser.extractImei(data);
+            if (imei) {
+              session.imei = imei;
+              this.logger.log(`🇮🇩 IMEI H02/Coban enregistré: ${imei} pour ${socketId}`);
+            }
+          }
+
           // --- Gestion spéciale du paquet IMEI initial (Teltonika) ---
           if (parser.protocolName === 'Teltonika' && !session.imei) {
             const teltonikaParser = parser as TeltonikaParser;
             const imei = teltonikaParser.extractImei(data);
             if (imei) {
               session.imei = imei;
-              this.logger.log(`🆔 IMEI Teltonika enregistré: ${imei} pour ${socketId}`);
+              this.logger.log(`🔑 IMEI Teltonika enregistré: ${imei} pour ${socketId}`);
             }
           }
 
@@ -84,7 +98,7 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
             const imei = gt06Parser.extractImeiFromLogin(data);
             if (imei) {
               session.imei = imei;
-              this.logger.log(`🆔 IMEI GT06 enregistré: ${imei} pour ${socketId}`);
+              this.logger.log(`🔑 IMEI GT06 enregistré: ${imei} pour ${socketId}`);
             }
           }
 
@@ -141,8 +155,8 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
     });
 
     this.tcpServer.listen(port, '0.0.0.0', () => {
-      this.logger.log(`🛰️  Serveur GPS TCP multi-protocoles écoute sur le port ${port}`);
-      this.logger.log(`   Protocoles supportés: TK103, GT06/Concox, Teltonika, Queclink, Meitrack`);
+      this.logger.log(`🛣️  Serveur GPS TCP multi-protocoles écoute sur le port ${port}`);
+      this.logger.log(`   Protocoles supportés: H02/Coban ⭐, TK103, GT06/Concox, Teltonika, Queclink, Meitrack`);
     });
   }
 }

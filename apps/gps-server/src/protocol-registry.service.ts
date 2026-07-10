@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { IGpsParser, DeviceSession } from './parsers/gps-parser.interface';
+import { H02Parser } from './parsers/h02.parser';
 import { Tk103Parser } from './parsers/tk103.parser';
 import { Gt06Parser } from './parsers/gt06.parser';
 import { TeltonikaParser } from './parsers/teltonika.parser';
@@ -25,6 +26,7 @@ export class ProtocolRegistry {
 
   /** Liste ordonnée des parsers - l'ordre de détection est important */
   private readonly parsers: IGpsParser[] = [
+    new H02Parser(),         // ASCII ##,imei: / *HQ, - Coban TK103A/B après commande adminip ⭐
     new Gt06Parser(),        // Binary 0x78 0x78 - Concox, Coban GT06 - Le plus répandu au Maroc
     new TeltonikaParser(),   // Binary avec CRC32 - FMB series - Professionnel
     new QueclinkParser(),    // ASCII +RESP:GT - GV/GL series - Gouvernement
@@ -40,6 +42,7 @@ export class ProtocolRegistry {
     for (const parser of this.parsers) {
       this.logger.log(`   📡 ${parser.protocolName} (${parser.encoding})`);
     }
+    this.logger.log(`   ⭐ H02 en premier pour les appareils Coban (adminip)`);
   }
 
   /**

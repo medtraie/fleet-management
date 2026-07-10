@@ -47,23 +47,27 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
       const session  = this.protocolRegistry.getOrCreateSession(socketId);
       this.logger.log(`🔌 Nouvelle connexion depuis ${socketId}`);
 
-      // Timeout d'inactivité: 10 minutes
-      socket.setTimeout(10 * 60 * 1000);
+      // Timeout d'inactivité: 30 minutes
+      socket.setTimeout(30 * 60 * 1000);
 
       socket.on('data', async (data: Buffer) => {
         try {
           session.packetsReceived++;
           session.lastSeen = new Date();
 
-          // --- Détection automatique du protocole (seulement pour le 1er paquet) ---
+          // === LOG DE DIAGNOSTIC: afficher TOUS les paquets reçus ===
+          const rawHex   = data.toString('hex');
+          const rawAscii = data.toString('ascii').replace(/[^\x20-\x7E]/g, '?').trim();
+          this.logger.log(`📦 Paquet #${session.packetsReceived} depuis ${socketId} [${data.length} octets]`);
+          this.logger.log(`   HEX:   ${rawHex.slice(0, 80)}`);
+          this.logger.log(`   ASCII: ${rawAscii.slice(0, 80)}`);
+
+          // --- Détection automatique du protocole ---
           if (!session.parser) {
             const parser = this.protocolRegistry.detect(data);
             if (!parser) {
-              // Garder la connexion ouverte: certains appareils envoient
-              // des paquets de sécurité non-standard avant le vrai protocole
-              this.logger.warn(`❓ Protocole inconnu depuis ${socketId}: ${data.toString('hex').slice(0, 60)}`);
-              this.logger.warn(`   ASCII: ${data.toString('ascii').trim().slice(0, 60)}`);
-              return; // Ne pas fermer la connexion - attendre le prochain paquet
+              this.logger.warn(`❓ Protocole non reconnu depuis ${socketId} - connexion maintenue`);
+              return;
             }
             session.parser   = parser;
             session.protocol = parser.protocolName;
@@ -78,7 +82,7 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
             const imei = h02Parser.extractImei(data);
             if (imei) {
               session.imei = imei;
-              this.logger.log(`🇮🇩 IMEI H02/Coban enregistré: ${imei} pour ${socketId}`);
+              this.logger.log(`🆔 IMEI H02/Coban enregistré: ${imei} pour ${socketId}`);
             }
           }
 
@@ -107,29 +111,38 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
             const ack = parser.buildAck(data);
             if (ack && !socket.destroyed) {
               socket.write(ack);
-              this.logger.debug(`📨 ACK envoyé à ${socketId} (${ack.toString('hex')})`);
+              this.logger.log(`📨 ACK envoyé à ${socketId}: "${ack.toString('ascii')}" (${ack.toString('hex')})`);
             }
           }
 
           // --- Parser les données de position ---
-          const payloads = parser.parse(data);
+          let payloads: any[] = [];
+          try {
+            payloads = parser.parse(data);
+            this.logger.log(`   → Parse [${parser.protocolName}]: ${payloads.length} position(s) extraite(s)`);
+          } catch (parseErr) {
+            this.logger.warn(`   → Erreur parse [${parser.protocolName}]: ${parseErr.message}`);
+          }
 
           for (const payload of payloads) {
-            // Injecter l'IMEI de la session si le payload ne l'a pas
             if (!payload.imei && session.imei) {
               payload.imei = session.imei;
             }
-
-            // Valider le payload avec le schéma Zod partagé
-            const validated = TelemetryPayloadSchema.parse(payload);
-
-            // Publier dans la file Redis BullMQ
-            await this.telemetryQueue.add('process', validated, {
-              removeOnComplete: true,
-              removeOnFail: 100,
-            });
-
-            this.logger.log(`📍 Position reçue [${parser.protocolName}] IMEI: ${validated.imei} | ${validated.latitude.toFixed(5)}, ${validated.longitude.toFixed(5)} | ${validated.speed} km/h`);
+            if (!payload.imei) {
+              this.logger.warn(`   → IMEI manquant dans le payload, ignoré.`);
+              continue;
+            }
+            try {
+              const validated = TelemetryPayloadSchema.parse(payload);
+              await this.telemetryQueue.add('process', validated, {
+                removeOnComplete: true,
+                removeOnFail: 100,
+              });
+              this.logger.log(`📍 Position reçue [${parser.protocolName}] IMEI: ${validated.imei} | ${validated.latitude.toFixed(5)}, ${validated.longitude.toFixed(5)} | ${validated.speed.toFixed(1)} km/h`);
+            } catch (validErr) {
+              this.logger.error(`   → Erreur validation Zod: ${validErr.message}`);
+              this.logger.error(`   → Payload brut: ${JSON.stringify(payload)}`);
+            }
           }
 
         } catch (err) {

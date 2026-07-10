@@ -112,46 +112,27 @@ export class H02Parser implements IGpsParser {
       const imei = imeiMatch ? imeiMatch[1] : null;
       if (!imei) return [];
 
-      // field[1] = 'tracker'
-      // field[2] = HHMMSS (time UTC)
-      // field[3] = A/L (validity) ou DDMMYY (date) selon la version du firmware
-      // field[4] = A/L ou latitude
-      // ...
-
-      let timeStr = fields[2]?.trim() || '';
-      let validity = '';
-      let dateStr = '';
-      let latRaw = '';
-      let latHem = '';
-      let lonRaw = '';
-      let lonHem = '';
-      let speed = 0;
-      let course = 0;
-
-      // Détecter la variante: avec ou sans champ date explicite
-      // Variante A: imei,tracker,HHMMSS,DDMMYY,A/L,lat,N,lon,E,speed,course,...
-      // Variante B: imei,tracker,HHMMSS,A/L,lat,N,lon,E,speed,course,DDMMYY,...
-      if (fields[3] === 'A' || fields[3] === 'L' || fields[3] === 'V') {
-        // Variante B: pas de champ date entre time et validity
-        validity = fields[3].trim();
-        latRaw   = fields[4]?.trim() || '';
-        latHem   = fields[5]?.trim() || '';
-        lonRaw   = fields[6]?.trim() || '';
-        lonHem   = fields[7]?.trim() || '';
-        speed    = parseFloat(fields[8] || '0');
-        course   = parseFloat(fields[9] || '0');
-        dateStr  = fields[10]?.trim() || '';
-      } else {
-        // Variante A: le champ date est entre time et validity
-        dateStr  = fields[3]?.trim() || '';
-        validity = fields[4]?.trim() || '';
-        latRaw   = fields[5]?.trim() || '';
-        latHem   = fields[6]?.trim() || '';
-        lonRaw   = fields[7]?.trim() || '';
-        lonHem   = fields[8]?.trim() || '';
-        speed    = parseFloat(fields[9] || '0');
-        course   = parseFloat(fields[10] || '0');
+      // Trouver l'index de validité de manière dynamique
+      // On cherche 'A', 'V', ou 'L' qui est suivi par une latitude puis un hémisphère 'N'/'S'
+      let validityIdx = -1;
+      for (let i = 2; i < fields.length - 2; i++) {
+        const val = fields[i].trim();
+        const hem = fields[i + 2]?.trim();
+        if ((val === 'A' || val === 'V' || val === 'L') && (hem === 'N' || hem === 'S')) {
+          validityIdx = i;
+          break;
+        }
       }
+
+      if (validityIdx === -1) return [];
+
+      const validity = fields[validityIdx].trim();
+      const latRaw   = fields[validityIdx + 1]?.trim() || '';
+      const latHem   = fields[validityIdx + 2]?.trim() || '';
+      const lonRaw   = fields[validityIdx + 3]?.trim() || '';
+      const lonHem   = fields[validityIdx + 4]?.trim() || '';
+      const speed    = parseFloat(fields[validityIdx + 5] || '0');
+      const course   = parseFloat(fields[validityIdx + 6] || '0');
 
       // Pas de fix GPS → ignorer
       if (validity !== 'A') {
@@ -159,6 +140,31 @@ export class H02Parser implements IGpsParser {
       }
 
       if (!latRaw || !lonRaw) return [];
+
+      // Extraire date et heure
+      let timeStr = '';
+      let dateStr = '';
+      const twelveDigit = fields.find(f => /^\d{12}$/.test(f.trim()));
+      
+      if (twelveDigit) {
+        // Format YYMMDDHHMMSS détecté
+        dateStr = twelveDigit.substring(4, 6) + twelveDigit.substring(2, 4) + twelveDigit.substring(0, 2); // DDMMYY
+        timeStr = twelveDigit.substring(6, 12); // HHMMSS
+      } else {
+        // Recherche de deux blocs de 6 chiffres
+        const sixDigits = [];
+        for (let i = 2; i < validityIdx; i++) {
+          if (/^\d{6}$/.test(fields[i].trim())) {
+            sixDigits.push(fields[i].trim());
+          }
+        }
+        if (sixDigits.length >= 2) {
+          timeStr = sixDigits[0];
+          dateStr = sixDigits[1];
+        } else if (sixDigits.length === 1) {
+          timeStr = sixDigits[0];
+        }
+      }
 
       const latitude  = this.convertToDegrees(latRaw, latHem);
       const longitude = this.convertToDegrees(lonRaw, lonHem);

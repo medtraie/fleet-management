@@ -37,8 +37,8 @@ export class H02Parser implements IGpsParser {
 
   buildAck(data: Buffer): Buffer | null {
     const raw = data.toString('ascii').trim();
-    // ACK pour le paquet Login H02
-    if (raw.startsWith('##')) {
+    // ACK pour le paquet Login H02 (##,imei...), IMEI brut (15 chiffres), ou format login imei:IMEI
+    if (raw.startsWith('##') || /^\d{10,20}$/.test(raw) || /^imei:\d{10,20}$/i.test(raw)) {
       return Buffer.from('ON');
     }
     return null;

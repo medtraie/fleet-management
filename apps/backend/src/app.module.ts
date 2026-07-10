@@ -15,20 +15,6 @@ import { MaintenanceModule } from './maintenance/maintenance.module';
 import { FuelModule } from './fuel/fuel.module';
 import { TenantsModule } from './tenants/tenants.module';
 
-const queueModules = process.env.REDIS_HOST ? [
-  BullModule.forRootAsync({
-    imports: [ConfigModule],
-    inject: [ConfigService],
-    useFactory: (configService: ConfigService) => ({
-      connection: {
-        host: configService.get<string>('REDIS_HOST'),
-        port: parseInt(configService.get<string>('REDIS_PORT') || '6379', 10),
-      },
-    }),
-  }),
-  QueueModule,
-] : [];
-
 @Module({
   imports: [
     // Configuration globale des variables d'environnement (.env)
@@ -41,6 +27,19 @@ const queueModules = process.env.REDIS_HOST ? [
         '.env',                                // CWD fallback
       ],
     }),
+
+    // Connexion asynchrone globale à Redis pour BullMQ
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        connection: {
+          host: configService.get<string>('REDIS_HOST') || '127.0.0.1',
+          port: parseInt(configService.get<string>('REDIS_PORT') || '6379', 10),
+        },
+      }),
+    }),
+    QueueModule,
 
     // Modules d'infrastructure et métiers
     SupabaseModule,
@@ -55,7 +54,6 @@ const queueModules = process.env.REDIS_HOST ? [
     FuelModule,
     TenantsModule,
     TelemetryModule,
-    ...queueModules,
   ],
 })
 export class AppModule {}

@@ -26,7 +26,7 @@ export class TelemetryProcessor extends WorkerHost {
       // 1. Trouver le véhicule associé à l'IMEI du boîtier GPS
       const { data: device, error: deviceError } = await systemClient
         .from('gps_devices')
-        .select('vehicle_id, tenant_id')
+        .select('id, vehicle_id, tenant_id, status')
         .eq('imei', payload.imei)
         .maybeSingle();
 
@@ -37,6 +37,24 @@ export class TelemetryProcessor extends WorkerHost {
 
       const vehicleId = device.vehicle_id;
       const tenantId = device.tenant_id;
+
+      // Mettre à jour le statut du boîtier en 'online'
+      if (device.status !== 'online') {
+        await systemClient
+          .from('gps_devices')
+          .update({ status: 'online' })
+          .eq('id', device.id);
+        this.logger.log(`📱 Boîtier GPS IMEI ${payload.imei} est maintenant ONLINE`);
+      }
+
+      // Récupérer le nom du véhicule pour le diffuser en temps réel
+      const { data: vehicle } = await systemClient
+        .from('vehicles')
+        .select('name')
+        .eq('id', vehicleId)
+        .maybeSingle();
+
+      const vehicleName = vehicle?.name || 'Véhicule';
 
       // 2. Insérer les coordonnées de télémétrie dans PostgreSQL
       // Format PostGIS Well-Known Text (WKT) pour le type geography/geometry
@@ -149,7 +167,9 @@ export class TelemetryProcessor extends WorkerHost {
 
       // 4. Diffuser la nouvelle position en temps réel via WebSocket aux clients connectés du Tenant
       this.telemetryGateway.broadcastTelemetry(tenantId, {
-        vehicle_id: vehicleId,
+        vehicleId: vehicleId,      // Pour la compatibilité camelCase (utilisé par le frontend)
+        vehicle_id: vehicleId,     // Pour la compatibilité snake_case
+        name: vehicleName,
         timestamp: payload.timestamp,
         latitude: payload.latitude,
         longitude: payload.longitude,

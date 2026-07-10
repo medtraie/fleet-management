@@ -185,7 +185,7 @@ export default function MapView() {
 
     const handleTelemetryUpdate = (data: any) => {
       const parsedData: TelemetryUpdate = {
-        vehicleId: data.vehicleId,
+        vehicleId: data.vehicleId || data.vehicle_id,
         name: data.name || 'Véhicule',
         latitude: parseFloat(data.latitude),
         longitude: parseFloat(data.longitude),

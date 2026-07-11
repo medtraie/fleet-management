@@ -147,8 +147,80 @@ export default function MapView() {
               }
             });
           }
+
+          // Charger les dernières positions connues de la flotte (Initialisation)
+          const posResponse = await fetch(`${apiUrl}/api/v1/telemetry/latest`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (posResponse.ok) {
+            const latestPositions: TelemetryUpdate[] = await posResponse.json();
+            const initialVehicles: { [key: string]: TelemetryUpdate } = {};
+            
+            latestPositions.forEach(pos => {
+              initialVehicles[pos.vehicleId] = pos;
+
+              const position: [number, number] = [pos.latitude, pos.longitude];
+              const cacheKey = `${pos.latitude.toFixed(4)},${pos.longitude.toFixed(4)}`;
+              const cachedAddress = addressCacheRef.current[cacheKey];
+              const popupContent = buildPopupHtml(pos, cachedAddress);
+
+              // Créer le marqueur sur la carte
+              const icon = L.divIcon({
+                className: '',
+                html: `<div class="marker-car-glow" style="
+                  width: 38px; height: 38px; border-radius: 50%;
+                  background: ${pos.ignition ? 'rgba(16, 185, 129, 0.9)' : 'rgba(100, 116, 139, 0.9)'};
+                  border: 2px solid #ffffff;
+                  box-shadow: 0 0 15px ${pos.ignition ? 'rgba(16, 185, 129, 0.6)' : 'rgba(0,0,0,0.5)'};
+                  display: flex; align-items: center; justify-content: center;
+                  font-size: 18px; transition: all 0.3s ease;
+                  transform: rotate(${pos.course || 0}deg);
+                ">🚗</div>`,
+                iconSize: [38, 38],
+                iconAnchor: [19, 19],
+                popupAnchor: [0, -22],
+              });
+
+              const marker = L.marker(position, { icon })
+                .addTo(mapRef.current)
+                .bindPopup(popupContent);
+
+              marker.on('click', () => {
+                setSelectedVehicleId(pos.vehicleId);
+              });
+
+              markersRef.current[pos.vehicleId] = marker;
+
+              // Charger l'adresse en arrière-plan
+              if (!cachedAddress) {
+                fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${pos.latitude}&lon=${pos.longitude}&zoom=18`, {
+                  headers: {
+                    'Accept-Language': 'fr,ar,en',
+                    'User-Agent': 'FleetManagementSystem/1.0'
+                  }
+                })
+                  .then(res => res.json())
+                  .then(addrData => {
+                    const address = addrData.display_name || 'Adresse inconnue';
+                    addressCacheRef.current[cacheKey] = address;
+                    if (markersRef.current[pos.vehicleId]) {
+                      markersRef.current[pos.vehicleId].setPopupContent(buildPopupHtml(pos, address));
+                    }
+                  })
+                  .catch(err => console.error('Geocoding error:', err));
+              }
+            });
+
+            setActiveVehicles(initialVehicles);
+
+            // Ajuster le niveau de zoom pour inclure tous les véhicules
+            if (latestPositions.length > 0) {
+              const bounds = latestPositions.map(pos => [pos.latitude, pos.longitude] as [number, number]);
+              mapRef.current.fitBounds(bounds, { maxZoom: 14, padding: [50, 50] });
+            }
+          }
         } catch (err) {
-          console.error('Erreur chargement géofences:', err);
+          console.error('Erreur chargement initialisations:', err);
         }
       }
     };

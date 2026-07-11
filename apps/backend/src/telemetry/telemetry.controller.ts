@@ -1,4 +1,4 @@
-import { Controller, Post, Body, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Get, Body, Headers, NotFoundException, BadRequestException } from '@nestjs/common';
 import { SupabaseService } from '../supabase/supabase.service';
 import { TelemetryGateway } from './telemetry.gateway';
 
@@ -17,6 +17,61 @@ export class TelemetryController {
     private readonly supabaseService: SupabaseService,
     private readonly telemetryGateway: TelemetryGateway,
   ) {}
+
+  @Get('latest')
+  async getLatestPositions(@Headers('authorization') authHeader: string) {
+    const token = authHeader?.split(' ')[1];
+    if (!token) throw new BadRequestException('Jeton d\'authentification manquant.');
+
+    const client = this.supabaseService.getClientForUser(token);
+
+    // 1. Récupérer tous les véhicules actifs du tenant (RLS s'applique)
+    const { data: vehicles, error: vError } = await client
+      .from('vehicles')
+      .select('id, name')
+      .is('deleted_at', null);
+
+    if (vError) {
+      throw new BadRequestException(vError.message);
+    }
+
+    if (!vehicles || vehicles.length === 0) return [];
+
+    const vehicleIds = vehicles.map(v => v.id);
+
+    // 2. Récupérer l'historique de télémétrie ordonné par date
+    const { data: telemetry, error: tError } = await client
+      .from('gps_telemetry')
+      .select('*')
+      .in('vehicle_id', vehicleIds)
+      .order('timestamp', { ascending: false });
+
+    if (tError) {
+      throw new BadRequestException(tError.message);
+    }
+
+    // 3. Ne conserver que la dernière trame reçue pour chaque véhicule
+    const latestMap: { [key: string]: any } = {};
+    if (telemetry) {
+      for (const row of telemetry) {
+        if (!latestMap[row.vehicle_id]) {
+          const vehicle = vehicles.find(v => v.id === row.vehicle_id);
+          latestMap[row.vehicle_id] = {
+            vehicleId: row.vehicle_id,
+            name: vehicle?.name || 'Véhicule',
+            latitude: row.latitude,
+            longitude: row.longitude,
+            speed: row.speed,
+            course: row.course,
+            ignition: row.ignition,
+            timestamp: row.timestamp,
+          };
+        }
+      }
+    }
+
+    return Object.values(latestMap);
+  }
 
   @Post('simulate')
   async simulate(@Body() dto: SimulateTelemetryDto) {

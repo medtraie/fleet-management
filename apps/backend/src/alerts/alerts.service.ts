@@ -7,10 +7,21 @@ export class AlertsService {
   constructor(private readonly supabaseService: SupabaseService) {}
 
   async findAll(token: string) {
-    const client = this.supabaseService.getClientForUser(token);
-    const { data, error } = await client
+    // ── Extraire tenant_id depuis le payload JWT (sans vérif signature — Supabase le fait en amont)
+    let tenantId: string;
+    try {
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+      tenantId = payload?.user_metadata?.tenant_id || payload?.app_metadata?.tenant_id;
+      if (!tenantId) throw new Error();
+    } catch {
+      throw new BadRequestException('Token JWT invalide ou tenant_id manquant.');
+    }
+
+    const systemClient = this.supabaseService.getSystemClient();
+    const { data, error } = await systemClient
       .from('alerts')
       .select('*, vehicles(name, license_plate), geofences(name)')
+      .eq('tenant_id', tenantId)
       .order('timestamp', { ascending: false });
 
     if (error) {
@@ -20,9 +31,19 @@ export class AlertsService {
   }
 
   async resolve(token: string, userId: string, id: string, dto: ResolveAlert) {
-    const client = this.supabaseService.getClientForUser(token);
+    // ── Extraire tenant_id depuis le payload JWT
+    let tenantId: string;
+    try {
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+      tenantId = payload?.user_metadata?.tenant_id || payload?.app_metadata?.tenant_id;
+      if (!tenantId) throw new Error();
+    } catch {
+      throw new BadRequestException('Token JWT invalide ou tenant_id manquant.');
+    }
 
-    const { data, error } = await client
+    const systemClient = this.supabaseService.getSystemClient();
+
+    const { data, error } = await systemClient
       .from('alerts')
       .update({
         resolved: true,
@@ -31,6 +52,7 @@ export class AlertsService {
         notes: dto.notes,
       })
       .eq('id', id)
+      .eq('tenant_id', tenantId)
       .select()
       .single();
 

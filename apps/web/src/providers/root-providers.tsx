@@ -30,7 +30,13 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
     const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
     if (!token) return;
 
-    const socketUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+    const getSocketUrl = () => {
+      if (typeof window !== 'undefined') {
+        return window.location.origin;
+      }
+      return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+    };
+    const socketUrl = getSocketUrl();
     const socketInstance = io(socketUrl, {
       auth: { token },
       transports: ['websocket'],

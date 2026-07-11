@@ -55,6 +55,13 @@ const MAP_LAYERS = [
 
 type MapLayerId = typeof MAP_LAYERS[number]['id'];
 
+const getApiUrl = () => {
+  if (typeof window !== 'undefined') {
+    return window.location.origin;
+  }
+  return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+};
+
 export default function MapView() {
   const socket = useSocket();
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -147,7 +154,7 @@ export default function MapView() {
   const loadAlerts = async () => {
     try {
       const token = localStorage.getItem('access_token');
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+      const apiUrl = getApiUrl();
       const res = await fetch(`${apiUrl}/api/v1/alerts`, {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -183,7 +190,7 @@ export default function MapView() {
 
     try {
       const token = localStorage.getItem('access_token');
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+      const apiUrl = getApiUrl();
       const res = await fetch(
         `${apiUrl}/api/v1/telemetry/${vehicleId}/history?start=${start.toISOString()}&end=${end.toISOString()}`,
         { headers: { Authorization: `Bearer ${token}` } }
@@ -281,7 +288,7 @@ export default function MapView() {
         // Charger les géofences & les dernières positions connues
         try {
           const token = localStorage.getItem('access_token');
-          const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+          const apiUrl = getApiUrl();
           
           // 1. Géofences
           const geoResponse = await fetch(`${apiUrl}/api/v1/geofences`, {

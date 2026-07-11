@@ -14,35 +14,42 @@ interface TelemetryUpdate {
   timestamp: string;
 }
 
-// ─── Définition des couches de tuiles disponibles ────────────────────────────
+// ─── Définition des couches de tuiles disponibles (Intégration Google Maps) ──
 const MAP_LAYERS = [
+  {
+    id: 'google_roadmap',
+    name: '🗺️ Google Maps (Plan)',
+    url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&key=AIzaSyANl_xzJcEYaItw6TNeqTJ-CRHeuYjLjp8',
+    attribution: '© Google',
+    maxZoom: 20,
+  },
+  {
+    id: 'google_satellite',
+    name: '🛰️ Google Maps (Satellite)',
+    url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}&key=AIzaSyANl_xzJcEYaItw6TNeqTJ-CRHeuYjLjp8',
+    attribution: '© Google',
+    maxZoom: 20,
+  },
+  {
+    id: 'google_hybrid',
+    name: '🌐 Google Maps (Hybride)',
+    url: 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&key=AIzaSyANl_xzJcEYaItw6TNeqTJ-CRHeuYjLjp8',
+    attribution: '© Google',
+    maxZoom: 20,
+  },
+  {
+    id: 'google_terrain',
+    name: '⛰️ Google Maps (Terrain)',
+    url: 'https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}&key=AIzaSyANl_xzJcEYaItw6TNeqTJ-CRHeuYjLjp8',
+    attribution: '© Google',
+    maxZoom: 20,
+  },
   {
     id: 'dark',
     name: '🌑 Sombre (Carto)',
     url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
     attribution: '© OpenStreetMap contributors © CARTO',
     maxZoom: 20,
-  },
-  {
-    id: 'osm',
-    name: '🗺️ Standard',
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '© OpenStreetMap contributors',
-    maxZoom: 19,
-  },
-  {
-    id: 'satellite',
-    name: '🛰️ Satellite',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: 'Tiles © Esri',
-    maxZoom: 19,
-  },
-  {
-    id: 'topo',
-    name: '⛰️ Topographie',
-    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
-    attribution: '© OpenStreetMap contributors, SRTM',
-    maxZoom: 17,
   },
 ] as const;
 
@@ -56,21 +63,28 @@ export default function MapView() {
   const LRef = useRef<any>(null);
   const tileLayerRef = useRef<any>(null);
 
-  // Équivalents states
+  // States principaux
   const [activeVehicles, setActiveVehicles] = useState<{ [key: string]: TelemetryUpdate }>({});
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'objects' | 'events' | 'history'>('objects');
-  const [activeLayerId, setActiveLayerId] = useState<MapLayerId>('dark');
+  const [activeLayerId, setActiveLayerId] = useState<MapLayerId>('google_roadmap'); // Google Maps par défaut
   const [showLayerPicker, setShowLayerPicker] = useState(false);
 
-  // Commandes de simulation
+  // Historique & Alertes
+  const [alerts, setAlerts] = useState<any[]>([]);
+  const [historyRange, setHistoryRange] = useState('today');
+  const [historyPathLength, setHistoryPathLength] = useState(0);
+  const historyPolylineRef = useRef<any>(null);
+  const historyMarkersRef = useRef<any[]>([]);
+
+  // Simulation
   const [commandSentStatus, setCommandSentStatus] = useState<string | null>(null);
 
-  // Cache d'adresses pour la géolocalisation inverse
+  // Cache d'adresses
   const addressCacheRef = useRef<{ [key: string]: string }>({});
 
-  // ─── Template Popups (style moderne avec verre dépoli) ──────────────────────
+  // ─── Template Popups (style moderne) ────────────────────────────────────────
   const buildPopupHtml = (vehicle: TelemetryUpdate, address?: string) => {
     return `
       <div style="font-family:sans-serif;padding:6px;min-width:200px;max-width:300px">
@@ -86,14 +100,159 @@ export default function MapView() {
     `;
   };
 
-  // ─── Initialisation de la carte Leaflet ─────────────────────────────────────
+  // ─── Assistant Icône Voiture 3D Directive (Traceur) ──────────────────────────
+  const buildCarIcon = (L: any, ignition: boolean, course?: number) => {
+    return L.divIcon({
+      className: '',
+      html: `
+        <div style="position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;">
+          <!-- Pulse Wave (effet d'animation) -->
+          <div style="
+            position: absolute; width: 34px; height: 34px; border-radius: 50%;
+            background: ${ignition ? 'rgba(16, 185, 129, 0.4)' : 'rgba(100, 116, 139, 0.3)'};
+            animation: marker-pulse 2s infinite ease-in-out;
+          "></div>
+          <!-- 3D Wrapper avec rotation de la course -->
+          <div style="
+            position: relative; width: 32px; height: 32px; border-radius: 10px;
+            background: ${ignition ? 'linear-gradient(135deg, #10b981, #047857)' : 'linear-gradient(135deg, #64748b, #475569)'};
+            border: 2px solid #ffffff;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3), inset 0 2px 4px rgba(255,255,255,0.4);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px; transition: transform 0.3s ease;
+            transform: rotate(${course || 0}deg) perspective(100px) rotateX(15deg);
+          ">
+            <!-- Flèche de direction 3D pointant vers le haut de l'icône -->
+            <div style="
+              position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+              width: 0; height: 0;
+              border-left: 5px solid transparent;
+              border-right: 5px solid transparent;
+              border-bottom: 8px solid #ffffff;
+              filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+            "></div>
+            🚗
+          </div>
+        </div>
+      `,
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+      popupAnchor: [0, -22],
+    });
+  };
+
+  // ─── Charger les Alertes (Evénements) ───────────────────────────────────────
+  const loadAlerts = async () => {
+    try {
+      const token = localStorage.getItem('access_token');
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+      const res = await fetch(`${apiUrl}/api/v1/alerts`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAlerts(data);
+      }
+    } catch (err) {
+      console.error('Erreur chargement alertes:', err);
+    }
+  };
+
+  // ─── Tracer l'historique sur la carte ────────────────────────────────────────
+  const drawHistory = async (vehicleId: string, range: string) => {
+    clearHistory();
+
+    const L = LRef.current;
+    if (!L || !mapRef.current) return;
+
+    let start = new Date();
+    let end = new Date();
+
+    if (range === 'today') {
+      start.setHours(0, 0, 0, 0);
+    } else if (range === 'yesterday') {
+      start.setDate(start.getDate() - 1);
+      start.setHours(0, 0, 0, 0);
+      end.setDate(end.getDate() - 1);
+      end.setHours(23, 59, 59, 999);
+    } else if (range === '24h') {
+      start.setDate(start.getDate() - 1);
+    }
+
+    try {
+      const token = localStorage.getItem('access_token');
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+      const res = await fetch(
+        `${apiUrl}/api/v1/telemetry/${vehicleId}/history?start=${start.toISOString()}&end=${end.toISOString()}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      if (res.ok) {
+        const telemetryPoints = await res.json();
+        if (!telemetryPoints || telemetryPoints.length === 0) {
+          alert("Aucun historique de trajet trouvé pour cette période.");
+          return;
+        }
+
+        const latLngs = telemetryPoints.map((pt: any) => [pt.latitude, pt.longitude] as [number, number]);
+
+        // Tracer la ligne brisée en pointillés
+        const polyline = L.polyline(latLngs, {
+          color: '#10b981',
+          weight: 4,
+          opacity: 0.85,
+          dashArray: '8, 12',
+        }).addTo(mapRef.current);
+
+        historyPolylineRef.current = polyline;
+        setHistoryPathLength(latLngs.length);
+
+        // Point de départ (Vert)
+        const startMarker = L.circleMarker(latLngs[0], {
+          radius: 8,
+          color: '#10b981',
+          fillColor: '#10b981',
+          fillOpacity: 1,
+          weight: 2,
+        }).addTo(mapRef.current).bindPopup("🏁 <strong>Départ de l'itinéraire</strong>");
+
+        // Point d'arrivée (Rouge)
+        const endMarker = L.circleMarker(latLngs[latLngs.length - 1], {
+          radius: 8,
+          color: '#ef4444',
+          fillColor: '#ef4444',
+          fillOpacity: 1,
+          weight: 2,
+        }).addTo(mapRef.current).bindPopup("🛑 <strong>Arrivée de l'itinéraire</strong>");
+
+        historyMarkersRef.current.push(startMarker, endMarker);
+
+        // Zoomer sur l'itinéraire complet
+        mapRef.current.fitBounds(polyline.getBounds(), { padding: [50, 50] });
+      }
+    } catch (err) {
+      console.error('Erreur dessin historique:', err);
+    }
+  };
+
+  const clearHistory = () => {
+    if (historyPolylineRef.current) {
+      mapRef.current.removeLayer(historyPolylineRef.current);
+      historyPolylineRef.current = null;
+    }
+    historyMarkersRef.current.forEach(m => mapRef.current.removeLayer(m));
+    historyMarkersRef.current = [];
+    setHistoryPathLength(0);
+  };
+
+  // ─── Initialisation Carte & Données ─────────────────────────────────────────
   useEffect(() => {
     const initLeaflet = async () => {
       const L = await import('leaflet');
       import('leaflet/dist/leaflet.css');
       LRef.current = L;
 
-      // Fix icônes par défaut Leaflet
+      // Fix icônes Leaflet
       delete (L.Icon.Default.prototype as any)._getIconUrl;
       L.Icon.Default.mergeOptions({
         iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png',
@@ -102,25 +261,27 @@ export default function MapView() {
       });
 
       if (mapContainerRef.current && !mapRef.current) {
-        // Initialiser la carte sans contrôles de zoom à gauche (pour éviter l'overlap)
+        // Initialiser la carte sans contrôles de zoom à gauche
         mapRef.current = L.map(mapContainerRef.current, {
           zoomControl: false,
         }).setView([31.7917, -7.0926], 6);
 
-        // Ajouter le zoom à droite (Style Pro GPSWOX)
+        // Ajouter le zoom à droite
         L.control.zoom({ position: 'topright' }).addTo(mapRef.current);
 
-        // Couche de tuile par défaut: Sombre
-        const defaultLayer = MAP_LAYERS.find(l => l.id === 'dark')!;
+        // Couche par défaut: Google Maps Roadmap
+        const defaultLayer = MAP_LAYERS.find(l => l.id === 'google_roadmap')!;
         tileLayerRef.current = L.tileLayer(defaultLayer.url, {
           attribution: defaultLayer.attribution,
           maxZoom: defaultLayer.maxZoom,
         }).addTo(mapRef.current);
 
-        // Charger les géofences depuis la base de données
+        // Charger les géofences & les dernières positions connues
         try {
           const token = localStorage.getItem('access_token');
           const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+          
+          // 1. Géofences
           const geoResponse = await fetch(`${apiUrl}/api/v1/geofences`, {
             headers: { Authorization: `Bearer ${token}` },
           });
@@ -148,7 +309,7 @@ export default function MapView() {
             });
           }
 
-          // Charger les dernières positions connues de la flotte (Initialisation)
+          // 2. Dernières positions (Initialisation)
           const posResponse = await fetch(`${apiUrl}/api/v1/telemetry/latest`, {
             headers: { Authorization: `Bearer ${token}` },
           });
@@ -164,22 +325,8 @@ export default function MapView() {
               const cachedAddress = addressCacheRef.current[cacheKey];
               const popupContent = buildPopupHtml(pos, cachedAddress);
 
-              // Créer le marqueur sur la carte
-              const icon = L.divIcon({
-                className: '',
-                html: `<div class="marker-car-glow" style="
-                  width: 38px; height: 38px; border-radius: 50%;
-                  background: ${pos.ignition ? 'rgba(16, 185, 129, 0.9)' : 'rgba(100, 116, 139, 0.9)'};
-                  border: 2px solid #ffffff;
-                  box-shadow: 0 0 15px ${pos.ignition ? 'rgba(16, 185, 129, 0.6)' : 'rgba(0,0,0,0.5)'};
-                  display: flex; align-items: center; justify-content: center;
-                  font-size: 18px; transition: all 0.3s ease;
-                  transform: rotate(${pos.course || 0}deg);
-                ">🚗</div>`,
-                iconSize: [38, 38],
-                iconAnchor: [19, 19],
-                popupAnchor: [0, -22],
-              });
+              // Créer le marqueur 3D directionnel
+              const icon = buildCarIcon(L, pos.ignition, pos.course);
 
               const marker = L.marker(position, { icon })
                 .addTo(mapRef.current)
@@ -191,7 +338,7 @@ export default function MapView() {
 
               markersRef.current[pos.vehicleId] = marker;
 
-              // Charger l'adresse en arrière-plan
+              // Charger l'adresse Nominatim en arrière-plan
               if (!cachedAddress) {
                 fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${pos.latitude}&lon=${pos.longitude}&zoom=18`, {
                   headers: {
@@ -213,7 +360,7 @@ export default function MapView() {
 
             setActiveVehicles(initialVehicles);
 
-            // Ajuster le niveau de zoom pour inclure tous les véhicules
+            // Ajuster zoom
             if (latestPositions.length > 0) {
               const bounds = latestPositions.map(pos => [pos.latitude, pos.longitude] as [number, number]);
               mapRef.current.fitBounds(bounds, { maxZoom: 14, padding: [50, 50] });
@@ -226,16 +373,25 @@ export default function MapView() {
     };
 
     initLeaflet();
+    loadAlerts();
+
+    // Rafraîchir les alertes toutes les 15 secondes
+    const alertInterval = setInterval(loadAlerts, 15000);
 
     return () => {
+      clearInterval(alertInterval);
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
       }
+      if (historyPolylineRef.current) {
+        historyPolylineRef.current = null;
+      }
+      historyMarkersRef.current = [];
     };
   }, []);
 
-  // ─── Changement de couche de tuiles ──────────────────────────────────────────
+  // ─── Couches de cartes changeur ──────────────────────────────────────────────
   const changeLayer = (layerId: MapLayerId) => {
     const L = LRef.current;
     const map = mapRef.current;
@@ -258,7 +414,7 @@ export default function MapView() {
     setShowLayerPicker(false);
   };
 
-  // ─── Écoute des mises à jour de télémétrie ───────────────────────────────────
+  // ─── Bruit / Mises à jour en direct WebSockets ──────────────────────────────
   useEffect(() => {
     if (!socket) return;
 
@@ -283,7 +439,6 @@ export default function MapView() {
         const markerKey = parsedData.vehicleId;
         const position: [number, number] = [parsedData.latitude, parsedData.longitude];
 
-        // Vérification du cache pour l'adresse
         const cacheKey = `${parsedData.latitude.toFixed(4)},${parsedData.longitude.toFixed(4)}`;
         const cachedAddress = addressCacheRef.current[cacheKey];
 
@@ -292,29 +447,16 @@ export default function MapView() {
         if (markersRef.current[markerKey]) {
           markersRef.current[markerKey].setLatLng(position);
           markersRef.current[markerKey].setPopupContent(popupContent);
+          // Mettre à jour l'icône 3D directionnelle
+          markersRef.current[markerKey].setIcon(buildCarIcon(L, parsedData.ignition, parsedData.course));
         } else {
-          // Icône voiture animée directionnelle ou standard
-          const icon = L.divIcon({
-            className: '',
-            html: `<div class="marker-car-glow" style="
-              width: 38px; height: 38px; border-radius: 50%;
-              background: ${parsedData.ignition ? 'rgba(16, 185, 129, 0.9)' : 'rgba(100, 116, 139, 0.9)'};
-              border: 2px solid #ffffff;
-              box-shadow: 0 0 15px ${parsedData.ignition ? 'rgba(16, 185, 129, 0.6)' : 'rgba(0,0,0,0.5)'};
-              display: flex; align-items: center; justify-content: center;
-              font-size: 18px; transition: all 0.3s ease;
-              transform: rotate(${parsedData.course || 0}deg);
-            ">🚗</div>`,
-            iconSize: [38, 38],
-            iconAnchor: [19, 19],
-            popupAnchor: [0, -22],
-          });
+          // Créer l'icône voiture 3D
+          const icon = buildCarIcon(L, parsedData.ignition, parsedData.course);
 
           const marker = L.marker(position, { icon })
             .addTo(map)
             .bindPopup(popupContent);
 
-          // Sélectionner au clic sur le marqueur
           marker.on('click', () => {
             setSelectedVehicleId(parsedData.vehicleId);
           });
@@ -322,7 +464,7 @@ export default function MapView() {
           markersRef.current[markerKey] = marker;
         }
 
-        // Si l'adresse n'est pas en cache, la récupérer via Nominatim
+        // Géocodage asynchrone Nominatim
         if (!cachedAddress) {
           fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${parsedData.latitude}&lon=${parsedData.longitude}&zoom=18`, {
             headers: {
@@ -339,11 +481,6 @@ export default function MapView() {
               if (existingMarker) {
                 existingMarker.setPopupContent(buildPopupHtml(parsedData, address));
               }
-              // Mettre à jour l'affichage dynamique
-              if (selectedVehicleId === parsedData.vehicleId) {
-                // Forcer la mise à jour visuelle
-                setActiveVehicles(prev => ({ ...prev }));
-              }
             })
             .catch(err => console.error('Geocoding error:', err));
         }
@@ -352,37 +489,42 @@ export default function MapView() {
 
     socket.on('telemetry:update', handleTelemetryUpdate);
     return () => { socket.off('telemetry:update', handleTelemetryUpdate); };
-  }, [socket, selectedVehicleId]);
+  }, [socket]);
 
-  const activeLayer = MAP_LAYERS.find(l => l.id === activeLayerId)!;
-
-  // Filtrer la liste des véhicules selon la recherche
+  // Filtrage
   const filteredVehicles = Object.values(activeVehicles).filter(vehicle =>
     vehicle.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // Véhicule sélectionné
   const selectedVehicle = selectedVehicleId ? activeVehicles[selectedVehicleId] : null;
   const selectedCacheKey = selectedVehicle ? `${selectedVehicle.latitude.toFixed(4)},${selectedVehicle.longitude.toFixed(4)}` : '';
   const selectedAddress = selectedVehicle ? addressCacheRef.current[selectedCacheKey] || 'Recherche de l\'adresse...' : '';
 
-  // Simulation d'envoi de commandes
   const handleSendCommand = (cmdName: string) => {
     setCommandSentStatus(`Envoi de la commande [${cmdName}]...`);
     setTimeout(() => {
-      setCommandSentStatus(`✅ Commande [${cmdName}] transmise et acquittée par le boîtier GPS !`);
+      setCommandSentStatus(`✅ Commande [${cmdName}] exécutée et acquittée avec succès !`);
       setTimeout(() => setCommandSentStatus(null), 4000);
     }, 1500);
   };
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-slate-950">
-      {/* Conteneur de la carte Leaflet */}
+      {/* Styles des animations de pulsations CSS 3D */}
+      <style>{`
+        @keyframes marker-pulse {
+          0% { transform: scale(0.7); opacity: 0.9; }
+          50% { transform: scale(1.4); opacity: 0; }
+          100% { transform: scale(0.7); opacity: 0; }
+        }
+      `}</style>
+
+      {/* Conteneur Map */}
       <div ref={mapContainerRef} className="w-full h-full z-0 relative" />
 
-      {/* ─── Panneau Flottant Gauche (Style Liste GPSWOX) ────────────────────────── */}
+      {/* ─── Panneau Flottant Gauche (Style Liste GPSWOX) ─── */}
       <div className="absolute top-4 left-4 z-[1000] w-80 bg-slate-900/90 backdrop-blur-md border border-slate-800/80 rounded-xl shadow-2xl flex flex-col max-h-[calc(100vh-140px)] overflow-hidden">
-        {/* En-tête du panneau */}
+        {/* Tabs En-tête */}
         <div className="p-4 border-b border-slate-800 bg-slate-950/40">
           <div className="flex gap-2 mb-3">
             <button
@@ -417,7 +559,7 @@ export default function MapView() {
             </button>
           </div>
 
-          {/* Barre de recherche (Seulement pour Objets) */}
+          {/* Recherche */}
           {activeTab === 'objects' && (
             <div className="relative">
               <input
@@ -432,7 +574,7 @@ export default function MapView() {
           )}
         </div>
 
-        {/* Corps du Panneau - Tab: Objets */}
+        {/* Tab 1: Objets */}
         {activeTab === 'objects' && (
           <div className="flex-1 overflow-y-auto p-3 space-y-2 max-h-[400px]">
             {filteredVehicles.length === 0 ? (
@@ -480,32 +622,97 @@ export default function MapView() {
           </div>
         )}
 
-        {/* Corps du Panneau - Tab: Événements */}
+        {/* Tab 2: Evénements (Alertes chargées de la DB) */}
         {activeTab === 'events' && (
-          <div className="flex-1 overflow-y-auto p-4 text-center text-slate-500 text-xs py-12 space-y-2">
-            <span className="text-2xl block">🔔</span>
-            <span>Aucun événement récent détecté.</span>
+          <div className="flex-1 overflow-y-auto p-3 space-y-2 max-h-[400px]">
+            {alerts.length === 0 ? (
+              <div className="text-center py-8 text-slate-500 text-xs py-12 space-y-2">
+                <span className="text-2xl block">🔔</span>
+                <span>Aucun événement récent détecté.</span>
+              </div>
+            ) : (
+              alerts.map((alert: any) => (
+                <div
+                  key={alert.id}
+                  onClick={() => {
+                    const vehicle = activeVehicles[alert.vehicle_id];
+                    if (vehicle && mapRef.current) {
+                      mapRef.current.setView([vehicle.latitude, vehicle.longitude], 16);
+                      markersRef.current[vehicle.vehicleId]?.openPopup();
+                      setSelectedVehicleId(vehicle.vehicleId);
+                    } else {
+                      alert("Le véhicule lié à cette alerte n'est pas actif.");
+                    }
+                  }}
+                  className="p-3 bg-slate-950/40 border border-slate-800 hover:bg-slate-800/20 rounded-lg cursor-pointer transition-all flex flex-col gap-1.5"
+                >
+                  <div className="flex justify-between items-start">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-500">
+                      ⚠️ {alert.type === 'geofence_exit' ? 'Geofence Exit' : 'Alerte'}
+                    </span>
+                    <span className="text-[9px] text-slate-500">
+                      {new Date(alert.timestamp).toLocaleTimeString()}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-normal">{alert.message}</p>
+                  <span className="text-[9px] text-slate-500">
+                    Véhicule: {alert.vehicles?.name || 'Inconnu'}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         )}
 
-        {/* Corps du Panneau - Tab: Historique */}
+        {/* Tab 3: Historique (Itinéraires interactifs) */}
         {activeTab === 'history' && (
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            <div className="space-y-2 text-xs">
-              <label className="text-slate-400 block">Période :</label>
-              <select className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-slate-200">
-                <option>Aujourd'hui</option>
-                <option>Hier</option>
-                <option>Dernières 24 heures</option>
-                <option>Personnalisé...</option>
-              </select>
-            </div>
-            <button
-              onClick={() => alert("Simulation du tracé historique...")}
-              className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2 rounded-lg text-xs transition-all"
-            >
-              🗺️ Tracer l'itinéraire
-            </button>
+            {!selectedVehicleId ? (
+              <div className="text-center py-8 text-slate-500 text-xs">
+                ⚠️ Veuillez d'abord sélectionner un véhicule sur la carte pour afficher son historique.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
+                  <span className="text-[10px] text-slate-500 block">Véhicule Sélectionné :</span>
+                  <span className="text-xs font-semibold text-slate-200">{activeVehicles[selectedVehicleId]?.name}</span>
+                </div>
+                
+                <div className="space-y-2 text-xs">
+                  <label className="text-slate-400 block">Période :</label>
+                  <select 
+                    value={historyRange} 
+                    onChange={e => setHistoryRange(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-slate-200 focus:border-emerald-500 focus:outline-none"
+                  >
+                    <option value="today">Aujourd'hui</option>
+                    <option value="yesterday">Hier</option>
+                    <option value="24h">Dernières 24 heures</option>
+                  </select>
+                </div>
+                
+                <button
+                  onClick={() => drawHistory(selectedVehicleId, historyRange)}
+                  className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2 rounded-lg text-xs transition-all cursor-pointer shadow-md shadow-emerald-900/20"
+                >
+                  🗺️ Tracer l'itinéraire
+                </button>
+
+                {historyPathLength > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-[10px] text-slate-400 text-center">
+                      📍 {historyPathLength} points tracés
+                    </div>
+                    <button
+                      onClick={clearHistory}
+                      className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2 rounded-lg text-xs transition-all cursor-pointer border border-slate-750"
+                    >
+                      🗑️ Effacer le tracé
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -521,7 +728,7 @@ export default function MapView() {
         </button>
 
         {showLayerPicker && (
-          <div className="absolute top-10 right-0 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl overflow-hidden shadow-2xl min-w-[170px] mt-1.5">
+          <div className="absolute top-10 right-0 bg-slate-900/95 backdrop-blur-md border border-slate-800 rounded-xl overflow-hidden shadow-2xl min-w-[200px] mt-1.5">
             {MAP_LAYERS.map(layer => (
               <button
                 key={layer.id}
@@ -539,18 +746,21 @@ export default function MapView() {
         )}
       </div>
 
-      {/* ─── Panneau d'attributs bas (Style Détails GPSWOX) ───────────────────────── */}
+      {/* ─── Panneau d'attributs bas (Style Détails GPSWOX) ─── */}
       {selectedVehicle && (
         <div className="absolute bottom-4 left-4 right-4 z-[1000] bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-xl shadow-2xl p-5 flex flex-col lg:flex-row gap-6 transition-all duration-300 transform translate-y-0 max-h-[300px] overflow-y-auto">
-          {/* Header & Fermer */}
+          {/* Fermer */}
           <button
-            onClick={() => setSelectedVehicleId(null)}
-            className="absolute top-3 right-3 text-slate-400 hover:text-slate-100 text-xs p-1"
+            onClick={() => {
+              setSelectedVehicleId(null);
+              clearHistory();
+            }}
+            className="absolute top-3 right-3 text-slate-400 hover:text-slate-100 text-xs p-1 cursor-pointer"
           >
             ✕
           </button>
 
-          {/* Section 1: Informations Générales */}
+          {/* Section 1: Général */}
           <div className="flex-1 space-y-3 min-w-[200px]">
             <div className="flex items-center gap-2">
               <span className="text-xl">🚗</span>
@@ -575,7 +785,7 @@ export default function MapView() {
             </div>
           </div>
 
-          {/* Section 2: Localisation / Adresse */}
+          {/* Section 2: Localisation */}
           <div className="flex-1 min-w-[260px] space-y-2 border-t lg:border-t-0 lg:border-l border-slate-800/80 lg:pl-6 pt-4 lg:pt-0">
             <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">🗺️ Localisation & Adresse</h4>
             <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-800/80 min-h-[60px] flex items-center">
@@ -589,7 +799,7 @@ export default function MapView() {
             </div>
           </div>
 
-          {/* Section 3: Panneau de Commandes interactif (Exclusif 2026) */}
+          {/* Section 3: GPRS Commands */}
           <div className="flex-1 min-w-[240px] space-y-2 border-t lg:border-t-0 lg:border-l border-slate-800/80 lg:pl-6 pt-4 lg:pt-0">
             <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">⚡ Commandes GPRS du Boîtier</h4>
             

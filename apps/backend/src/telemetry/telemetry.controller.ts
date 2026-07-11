@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Headers, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Get, Body, Headers, Param, Query, NotFoundException, BadRequestException } from '@nestjs/common';
 import { SupabaseService } from '../supabase/supabase.service';
 import { TelemetryGateway } from './telemetry.gateway';
 
@@ -17,6 +17,38 @@ export class TelemetryController {
     private readonly supabaseService: SupabaseService,
     private readonly telemetryGateway: TelemetryGateway,
   ) {}
+
+  @Get(':vehicleId/history')
+  async getHistory(
+    @Headers('authorization') authHeader: string,
+    @Param('vehicleId') vehicleId: string,
+    @Query('start') start?: string,
+    @Query('end') end?: string,
+  ) {
+    const token = authHeader?.split(' ')[1];
+    if (!token) throw new BadRequestException('Jeton d\'authentification manquant.');
+
+    const client = this.supabaseService.getClientForUser(token);
+
+    let query = client
+      .from('gps_telemetry')
+      .select('*')
+      .eq('vehicle_id', vehicleId)
+      .order('timestamp', { ascending: true });
+
+    if (start) {
+      query = query.gte('timestamp', new Date(start).toISOString());
+    }
+    if (end) {
+      query = query.lte('timestamp', new Date(end).toISOString());
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      throw new BadRequestException(error.message);
+    }
+    return data;
+  }
 
   @Get('latest')
   async getLatestPositions(@Headers('authorization') authHeader: string) {

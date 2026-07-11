@@ -21,7 +21,8 @@ const MapView = dynamic(() => import('../../components/map-view'), {
 export default function TrackingPage() {
   const pathname = usePathname();
   const router = useRouter();
-  const [showSidebar, setShowSidebar] = useState(true);
+  // Sidebar CACHÉE par défaut — s'ouvre au clic sur le bouton pulsant
+  const [showSidebar, setShowSidebar] = useState(false);
 
   const handleLogout = () => {
     localStorage.removeItem('access_token');
@@ -43,10 +44,38 @@ export default function TrackingPage() {
   ];
 
   return (
-    <div className="flex h-screen w-screen bg-slate-950 overflow-hidden text-slate-100">
-      {/* Sidebar de navigation verticale (Style GPSWOX) */}
+    <div className="flex h-screen w-screen bg-slate-950 overflow-hidden text-slate-100 relative">
+
+      {/* ─── Bouton Bascule Flottant sur le bord gauche ─────────────────────── */}
+      {/* FIXED position : complètement indépendant de la disposition flex.     */}
+      {/* z-[9999] garantit visibilité au-dessus du panel MapView (z-[1000]).   */}
+      <button
+        onClick={() => setShowSidebar(prev => !prev)}
+        className="fixed top-1/2 -translate-y-1/2 z-[9999] cursor-pointer group"
+        title={showSidebar ? 'Masquer la navigation' : 'Afficher la navigation'}
+        style={{ left: showSidebar ? '256px' : '0px', transition: 'left 0.3s ease' }}
+      >
+        <div className="relative flex flex-col items-center justify-center w-8 h-20 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 border-l-0 rounded-r-xl shadow-2xl hover:bg-slate-800 hover:border-emerald-500/60 transition-all duration-300">
+          {/* Point de pulsation GPS en haut */}
+          <span className="absolute right-1 top-2.5 w-2.5 h-2.5 rounded-full bg-emerald-500 opacity-70 animate-ping"></span>
+          <span className="absolute right-1 top-2.5 w-2 h-2 rounded-full bg-emerald-400"></span>
+          {/* Icône */}
+          <span className="text-slate-300 group-hover:text-emerald-400 transition-colors text-base font-bold select-none">
+            {showSidebar ? '◀' : '▶'}
+          </span>
+          {/* Label vertical MENU */}
+          <span
+            className="absolute bottom-2 text-[8px] font-bold text-slate-500 group-hover:text-emerald-500 transition-colors select-none tracking-widest"
+            style={{ writingMode: 'vertical-rl', textOrientation: 'mixed', transform: 'rotate(180deg)' }}
+          >
+            MENU
+          </span>
+        </div>
+      </button>
+
+      {/* ─── Sidebar Navigation ─── */}
       {showSidebar && (
-        <aside className="w-64 h-full bg-slate-900/50 backdrop-blur-md border-r border-slate-800/80 flex flex-col justify-between z-20 shrink-0">
+        <aside className="w-64 h-full bg-slate-900/95 backdrop-blur-md border-r border-slate-800/80 flex flex-col justify-between z-[9998] shrink-0 shadow-2xl">
           <div>
             {/* Logo Brand */}
             <div className="p-6 border-b border-slate-800/80">
@@ -99,22 +128,6 @@ export default function TrackingPage() {
 
       {/* Zone Cartographique Full Screen */}
       <main className="flex-1 h-full relative overflow-hidden bg-slate-950">
-        {/* Bouton de bascule de la barre latérale avec effet de pulsation (Style 2026) */}
-        <button
-          onClick={() => setShowSidebar(prev => !prev)}
-          className="absolute top-4 left-4 z-[999] bg-slate-900/90 backdrop-blur-md border border-slate-850 text-slate-200 hover:text-emerald-400 hover:border-emerald-500/60 p-2.5 rounded-xl cursor-pointer shadow-2xl transition-all duration-300 flex items-center justify-center group animate-pulse"
-          style={{ animationDuration: '3s' }}
-          title={showSidebar ? "Masquer la navigation" : "Afficher la navigation"}
-        >
-          <div className="relative w-5 h-5 flex items-center justify-center">
-            {/* Flashing Ring & Core */}
-            <span className="absolute w-6 h-6 rounded-full bg-emerald-500/20 animate-ping group-hover:bg-emerald-500/30"></span>
-            <span className="absolute w-4 h-4 rounded-full bg-emerald-500/40 animate-pulse group-hover:bg-emerald-500/50"></span>
-            <span className="relative z-10 text-xs font-semibold select-none transition-transform duration-300 group-hover:scale-110">
-              {showSidebar ? "◀" : "☰"}
-            </span>
-          </div>
-        </button>
         <MapView />
       </main>
     </div>

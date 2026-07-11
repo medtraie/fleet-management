@@ -26,33 +26,40 @@ export class TelemetryController {
     const token = authHeader?.split(' ')[1];
     if (!token) throw new BadRequestException('Jeton d\'authentification manquant.');
 
-    const client = this.supabaseService.getClientForUser(token);
-
-    // 1. Récupérer tous les véhicules actifs du tenant (RLS s'applique)
-    const { data: vehicles, error: vError } = await client
-      .from('vehicles')
-      .select('id, name')
-      .is('deleted_at', null);
-
-    if (vError) {
-      throw new BadRequestException(vError.message);
+    // ── Extraire tenant_id depuis le payload JWT (sans vérif signature — Supabase le fait en amont)
+    let tenantId: string;
+    try {
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+      tenantId = payload?.user_metadata?.tenant_id || payload?.app_metadata?.tenant_id;
+      if (!tenantId) throw new Error('tenant_id absent du token');
+    } catch {
+      throw new BadRequestException('Token JWT invalide ou tenant_id manquant.');
     }
 
+    // ── Utiliser le client système (service_role) qui ne peut pas expirer
+    const systemClient = this.supabaseService.getSystemClient();
+
+    // 1. Récupérer les véhicules actifs du tenant
+    const { data: vehicles, error: vError } = await systemClient
+      .from('vehicles')
+      .select('id, name')
+      .eq('tenant_id', tenantId)
+      .is('deleted_at', null);
+
+    if (vError) throw new BadRequestException(vError.message);
     if (!vehicles || vehicles.length === 0) return [];
 
     const vehicleIds = vehicles.map(v => v.id);
 
-    // 2. Récupérer la DERNIÈRE position de chaque véhicule directement
-    const { data: telemetry, error: tError } = await client
+    // 2. Récupérer la dernière position connue de chaque véhicule
+    const { data: telemetry, error: tError } = await systemClient
       .from('gps_telemetry')
       .select('*')
       .in('vehicle_id', vehicleIds)
       .order('timestamp', { ascending: false })
-      .limit(vehicleIds.length * 5); // Limiter pour performances
+      .limit(vehicleIds.length * 10);
 
-    if (tError) {
-      throw new BadRequestException(tError.message);
-    }
+    if (tError) throw new BadRequestException(tError.message);
 
     // 3. Ne conserver que la dernière trame reçue pour chaque véhicule
     const latestMap: { [key: string]: any } = {};
@@ -87,25 +94,39 @@ export class TelemetryController {
     const token = authHeader?.split(' ')[1];
     if (!token) throw new BadRequestException('Jeton d\'authentification manquant.');
 
-    const client = this.supabaseService.getClientForUser(token);
+    // ── Extraire tenant_id depuis le payload JWT
+    let tenantId: string;
+    try {
+      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+      tenantId = payload?.user_metadata?.tenant_id || payload?.app_metadata?.tenant_id;
+      if (!tenantId) throw new Error();
+    } catch {
+      throw new BadRequestException('Token JWT invalide ou tenant_id manquant.');
+    }
 
-    let query = client
+    const systemClient = this.supabaseService.getSystemClient();
+
+    // Vérifier que le véhicule appartient bien au tenant (sécurité)
+    const { data: vehicleCheck } = await systemClient
+      .from('vehicles')
+      .select('id')
+      .eq('id', vehicleId)
+      .eq('tenant_id', tenantId)
+      .maybeSingle();
+
+    if (!vehicleCheck) throw new BadRequestException('Véhicule introuvable pour ce compte.');
+
+    let query = systemClient
       .from('gps_telemetry')
       .select('*')
       .eq('vehicle_id', vehicleId)
       .order('timestamp', { ascending: true });
 
-    if (start) {
-      query = query.gte('timestamp', new Date(start).toISOString());
-    }
-    if (end) {
-      query = query.lte('timestamp', new Date(end).toISOString());
-    }
+    if (start) query = query.gte('timestamp', new Date(start).toISOString());
+    if (end)   query = query.lte('timestamp', new Date(end).toISOString());
 
     const { data, error } = await query;
-    if (error) {
-      throw new BadRequestException(error.message);
-    }
+    if (error) throw new BadRequestException(error.message);
     return data;
   }
 

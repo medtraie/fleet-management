@@ -80,7 +80,7 @@ export default function MapView() {
   const [activeVehicles, setActiveVehicles] = useState<{ [key: string]: TelemetryUpdate }>({});
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'objects' | 'events' | 'history'>('objects');
+  const [activeTab, setActiveTab] = useState<'objects' | 'events' | 'history' | null>('objects');
   const [activeLayerId, setActiveLayerId] = useState<MapLayerId>('google_roadmap'); // Google Maps par défaut
   const [showLayerPicker, setShowLayerPicker] = useState(false);
 
@@ -617,330 +617,350 @@ export default function MapView() {
         }
       `}</style>
 
-      {/* ─── Bouton de Restauration du Panneau de Suivi (si masqué) ─── */}
-      {!showSidebar && (
-        <button
-          onClick={() => setShowSidebar(true)}
-          className="fixed left-0 top-1/2 -translate-y-1/2 z-[1999] cursor-pointer group"
-          title="Afficher le panneau de suivi"
-        >
-          <div className="relative flex flex-col items-center justify-center w-8 h-20 bg-slate-900/95 backdrop-blur-md border border-slate-700/80 border-l-0 rounded-r-xl shadow-2xl hover:bg-slate-800 hover:border-emerald-500/60 transition-all duration-300">
-            {/* Pulsing signal dot */}
-            <span className="absolute right-1 top-2.5 w-2.5 h-2.5 rounded-full bg-emerald-500 opacity-70 animate-ping"></span>
-            <span className="absolute right-1 top-2.5 w-2 h-2 rounded-full bg-emerald-400"></span>
-            {/* Arrow icon */}
-            <span className="text-slate-300 group-hover:text-emerald-400 transition-colors text-base font-bold select-none">
-              ▶
-            </span>
-            <span
-              className="absolute bottom-2 text-[8px] font-bold text-slate-500 group-hover:text-emerald-500 transition-colors select-none tracking-widest"
-              style={{ writingMode: 'vertical-rl', textOrientation: 'mixed', transform: 'rotate(180deg)' }}
-            >
-              SUIVI
-            </span>
-          </div>
-        </button>
-      )}
+      {/* ─── Barre Latérale Verticale (Dock Menu) ─── */}
+      <div className="w-16 h-full bg-slate-950 border-r border-slate-800/80 flex flex-col justify-between items-center py-4 z-30 shrink-0 relative">
+        
+        {/* En-haut : Logo & Trigger Menu Navigation */}
+        <div className="relative">
+          <button 
+            onClick={() => setShowNavDropdown(prev => !prev)}
+            className="w-12 h-12 rounded-xl bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800/80 hover:border-emerald-500/40 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-all duration-300 group relative"
+            title="Menu Principal"
+          >
+            <span className="absolute w-2 h-2 rounded-full bg-emerald-500 right-1 top-1 animate-pulse"></span>
+            <span className="text-xl group-hover:scale-110 transition-transform">🌐</span>
+            <span className="text-[7px] text-slate-500 font-bold uppercase group-hover:text-emerald-400">Menu</span>
+          </button>
 
-      {/* ─── Sidebar Gauche de Suivi (Objets, Événements, Historique) ─── */}
-      {showSidebar && (
-        <div className="w-80 h-full bg-slate-900 border-r border-slate-800/80 flex flex-col z-10 shrink-0 shadow-2xl relative">
-          
-          {/* Header avec bouton dropdown navigation */}
-          <div className="p-4 border-b border-slate-800 bg-slate-950/40 relative">
-            <div className="flex items-center justify-between">
-              {/* Trigger Dropdown */}
-              <button 
-                onClick={() => setShowNavDropdown(prev => !prev)}
-                className="flex items-center gap-2 text-left group cursor-pointer hover:bg-slate-800/40 p-1.5 rounded-lg transition-all"
-              >
-                <div className="relative flex items-center justify-center">
-                  <span className="absolute w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse right-[-2px] top-[-2px]"></span>
-                  <span className="text-xl group-hover:scale-110 transition-transform">🌐</span>
-                </div>
-                <div>
-                  <h1 className="text-sm font-bold text-slate-100 flex items-center gap-1">
-                    GpsFleet
-                    <span className="text-[10px] text-slate-400 group-hover:text-slate-200 transition-colors">▼</span>
-                  </h1>
-                  <p className="text-[9px] text-emerald-400 uppercase font-semibold tracking-widest">Platform</p>
-                </div>
-              </button>
-
-              {/* Action Masquer */}
-              <button
-                onClick={() => setShowSidebar(false)}
-                className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg transition-colors cursor-pointer text-xs"
-                title="Masquer le panneau"
-              >
-                ◀ Masquer
-              </button>
-            </div>
-
-            {/* Dropdown Navigation Links */}
-            {showNavDropdown && (
-              <div className="absolute top-[60px] left-4 right-4 z-50 bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-xl shadow-2xl p-2.5 space-y-1">
-                <div className="text-[10px] font-bold text-slate-500 px-3 py-1 uppercase tracking-wider">
-                  Menu Principal
-                </div>
-                <div className="grid grid-cols-2 gap-1 max-h-[250px] overflow-y-auto custom-scrollbar">
-                  {navLinks.map((link) => {
-                    const isActive = pathname === link.href;
-                    return (
-                      <Link
-                        key={link.href}
-                        href={link.href}
-                        onClick={() => setShowNavDropdown(false)}
-                        className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium transition-all ${
-                          isActive
-                            ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/20'
-                            : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
-                        }`}
-                      >
-                        <span>{link.icon}</span>
-                        <span className="truncate">{link.label}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-                <div className="border-t border-slate-800/80 pt-2 mt-2">
-                  <button
-                    onClick={handleLogout}
-                    className="w-full flex items-center justify-center gap-2 rounded-lg bg-rose-950/20 border border-rose-900/30 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-900/20 hover:text-rose-300 transition-all cursor-pointer"
-                  >
-                    🚪 Déconnexion
-                  </button>
-                </div>
+          {/* Navigation Dropdown List */}
+          {showNavDropdown && (
+            <div className="absolute top-0 left-14 z-[999] bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-xl shadow-2xl p-3 min-w-[240px] space-y-2">
+              <div className="text-[9px] font-bold text-slate-500 px-2.5 uppercase tracking-wider">
+                GpsFleet Navigation
               </div>
-            )}
-          </div>
-
-          {/* Onglets Objets / Événements / Historique */}
-          <div className="p-3 border-b border-slate-800 bg-slate-950/20">
-            <div className="flex gap-1">
-              <button
-                onClick={() => setActiveTab('objects')}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
-                  activeTab === 'objects'
-                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/20'
-                    : 'text-slate-400 hover:text-slate-200 bg-slate-800/30'
-                }`}
-              >
-                🚗 Objets
-              </button>
-              <button
-                onClick={() => setActiveTab('events')}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
-                  activeTab === 'events'
-                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/20'
-                    : 'text-slate-400 hover:text-slate-200 bg-slate-800/30'
-                }`}
-              >
-                🔔 Événements
-              </button>
-              <button
-                onClick={() => setActiveTab('history')}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
-                  activeTab === 'history'
-                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/20'
-                    : 'text-slate-400 hover:text-slate-200 bg-slate-800/30'
-                }`}
-              >
-                📅 Historique
-              </button>
-            </div>
-
-            {/* Barre de Recherche uniquement sous Objets */}
-            {activeTab === 'objects' && (
-              <div className="relative mt-2">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="Rechercher un véhicule..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                />
-                <span className="absolute left-2.5 top-2 text-slate-500 text-xs">🔍</span>
-              </div>
-            )}
-          </div>
-
-          {/* Onglet 1 : Liste des Objets */}
-          {activeTab === 'objects' && (
-            <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5 max-h-[calc(100vh-140px)] custom-scrollbar">
-              {filteredVehicles.length === 0 ? (
-                <div className="text-center py-8 text-slate-500 text-xs">
-                  Aucun véhicule actif trouvé.
-                </div>
-              ) : (
-                filteredVehicles.map(vehicle => {
-                  const isSelected = selectedVehicleId === vehicle.vehicleId;
+              <div className="grid grid-cols-1 gap-1 max-h-[300px] overflow-y-auto custom-scrollbar">
+                {navLinks.map((link) => {
+                  const isActive = pathname === link.href;
                   return (
-                    <div
-                      key={vehicle.vehicleId}
-                      onClick={() => {
-                        setSelectedVehicleId(vehicle.vehicleId);
-                        if (mapRef.current) {
-                          mapRef.current.setView([vehicle.latitude, vehicle.longitude], 16);
-                          markersRef.current[vehicle.vehicleId]?.openPopup();
-                        }
-                      }}
-                      className={`group p-2.5 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-between ${
-                        isSelected
-                          ? 'bg-emerald-600/10 border-emerald-500/50 shadow-lg shadow-emerald-950/20'
-                          : 'bg-slate-950/40 border-slate-800/60 hover:bg-slate-800/20 hover:border-slate-700'
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      onClick={() => setShowNavDropdown(false)}
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all ${
+                        isActive
+                          ? 'bg-emerald-600/15 text-emerald-400 border border-emerald-500/20'
+                          : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${vehicle.ignition ? 'bg-emerald-500 animate-pulse' : 'bg-slate-500'}`} />
-                        <div className="min-w-0">
-                          <h4 className="text-xs font-bold text-slate-200 truncate group-hover:text-slate-100">{vehicle.name}</h4>
-                          <span className="text-[9px] text-slate-500 font-medium block mt-0.5">
-                            Mis à jour: {new Date(vehicle.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <span className="text-[10px] font-bold text-emerald-400 block">{vehicle.speed.toFixed(1)} km/h</span>
-                        <span className="text-[9px] text-slate-500 uppercase font-semibold">ACC</span>
-                      </div>
-                    </div>
+                      <span className="text-sm">{link.icon}</span>
+                      <span>{link.label}</span>
+                    </Link>
                   );
-                })
-              )}
-            </div>
-          )}
-
-          {/* Onglet 2 : Événements */}
-          {activeTab === 'events' && (
-            <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5 max-h-[calc(100vh-140px)] custom-scrollbar">
-              {alerts.length === 0 ? (
-                <div className="text-center py-12 text-slate-500 text-xs space-y-2">
-                  <span className="text-3xl block animate-pulse">🔔</span>
-                  <span>Aucun événement récent détecté.</span>
-                </div>
-              ) : (
-                alerts.map((alert: any) => {
-                  let icon = '🔔';
-                  let colorClass = 'text-amber-500 bg-amber-500/10 border-amber-500/20';
-                  if (alert.type === 'overspeed') {
-                    icon = '⚡';
-                    colorClass = 'text-rose-500 bg-rose-500/10 border-rose-500/20';
-                  } else if (alert.type === 'geofence_exit') {
-                    icon = '🚧';
-                    colorClass = 'text-red-500 bg-red-500/10 border-red-500/20';
-                  } else if (alert.type === 'geofence_enter') {
-                    icon = '📥';
-                    colorClass = 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20';
-                  } else if (alert.type === 'ignition_on') {
-                    icon = '🔑';
-                    colorClass = 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20';
-                  } else if (alert.type === 'ignition_off') {
-                    icon = '🔌';
-                    colorClass = 'text-slate-400 bg-slate-400/10 border-slate-400/20';
-                  }
-
-                  return (
-                    <div
-                      key={alert.id}
-                      onClick={() => {
-                        const vehicle = activeVehicles[alert.vehicle_id];
-                        if (vehicle && mapRef.current) {
-                          mapRef.current.setView([vehicle.latitude, vehicle.longitude], 16);
-                          markersRef.current[vehicle.vehicleId]?.openPopup();
-                          setSelectedVehicleId(vehicle.vehicleId);
-                        } else {
-                          if (alert.latitude && alert.longitude && mapRef.current) {
-                            mapRef.current.setView([alert.latitude, alert.longitude], 15);
-                          } else {
-                            window.alert("Le véhicule lié à cette alerte n'est pas actif actuellement.");
-                          }
-                        }
-                      }}
-                      className="group p-2.5 bg-slate-950/40 hover:bg-slate-800/30 border border-slate-800/60 rounded-xl cursor-pointer transition-all duration-200 flex items-start gap-2.5 hover:border-slate-700"
-                    >
-                      <div className={`w-8 h-8 rounded-lg border text-sm flex items-center justify-center shrink-0 ${colorClass}`}>
-                        {icon}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex justify-between items-start gap-2 mb-0.5">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider group-hover:text-slate-300">
-                            {alert.vehicles?.name || 'Véhicule'}
-                          </span>
-                          <span className="text-[9px] text-slate-500 font-medium shrink-0">
-                            {new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-200 leading-snug font-medium line-clamp-2">
-                          {alert.message}
-                        </p>
-                        {alert.geofences?.name && (
-                          <div className="text-[9px] text-emerald-400 mt-1 flex items-center gap-1 font-semibold">
-                            <span>📍 Geofence:</span>
-                            <span className="underline">{alert.geofences.name}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          )}
-
-          {/* Onglet 3 : Historique */}
-          {activeTab === 'history' && (
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 max-h-[calc(100vh-140px)] custom-scrollbar">
-              {!selectedVehicleId ? (
-                <div className="text-center py-8 text-slate-500 text-xs">
-                  ⚠️ Veuillez d'abord sélectionner un véhicule sur la carte pour afficher son historique.
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
-                    <span className="text-[10px] text-slate-500 block">Véhicule Sélectionné :</span>
-                    <span className="text-xs font-semibold text-slate-200">{activeVehicles[selectedVehicleId]?.name}</span>
-                  </div>
-                  
-                  <div className="space-y-2 text-xs">
-                    <label className="text-slate-400 block">Période :</label>
-                    <select 
-                      value={historyRange} 
-                      onChange={e => setHistoryRange(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-slate-200 focus:border-emerald-500 focus:outline-none"
-                    >
-                      <option value="today">Aujourd'hui</option>
-                      <option value="yesterday">Hier</option>
-                      <option value="24h">Dernières 24 heures</option>
-                    </select>
-                  </div>
-                  
-                  <button
-                    onClick={() => drawHistory(selectedVehicleId, historyRange)}
-                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-lg text-xs transition-all cursor-pointer shadow-md shadow-emerald-900/20"
-                  >
-                    🗺️ Tracer l'itinéraire
-                  </button>
-
-                  {historyPathLength > 0 && (
-                    <div className="space-y-2">
-                      <div className="text-[10px] text-slate-400 text-center">
-                        📍 {historyPathLength} points tracés
-                      </div>
-                      <button
-                        onClick={clearHistory}
-                        className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2 rounded-lg text-xs transition-all cursor-pointer border border-slate-750"
-                      >
-                        🗑️ Effacer le tracé
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+                })}
+              </div>
+              <div className="border-t border-slate-850 pt-2 mt-1">
+                <button
+                  onClick={handleLogout}
+                  className="w-full flex items-center justify-center gap-2 rounded-lg bg-rose-950/20 border border-rose-900/30 py-2 text-xs font-semibold text-rose-400 hover:bg-rose-900/30 hover:text-rose-300 transition-all cursor-pointer"
+                >
+                  🚪 Déconnexion
+                </button>
+              </div>
             </div>
           )}
         </div>
-      )}
+
+        {/* Au milieu : Boutons d'activation des Drawers (Objets, Événements, Historique) */}
+        <div className="flex flex-col gap-3.5 w-full items-center">
+          
+          {/* Objets (🚗) */}
+          <button
+            onClick={() => setActiveTab(prev => prev === 'objects' ? null : 'objects')}
+            className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer transition-all duration-300 group relative border ${
+              activeTab === 'objects'
+                ? 'bg-emerald-600/15 border-emerald-500/50 text-emerald-400 shadow-lg shadow-emerald-950/40'
+                : 'bg-slate-900/20 border-transparent text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+            }`}
+            title="Objets"
+          >
+            <span className="text-lg group-hover:scale-115 transition-transform">🚗</span>
+            <span className="text-[8px] font-bold uppercase tracking-wider">Objets</span>
+          </button>
+
+          {/* Événements (🔔) */}
+          <button
+            onClick={() => setActiveTab(prev => prev === 'events' ? null : 'events')}
+            className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer transition-all duration-300 group relative border ${
+              activeTab === 'events'
+                ? 'bg-emerald-600/15 border-emerald-500/50 text-emerald-400 shadow-lg shadow-emerald-950/40'
+                : 'bg-slate-900/20 border-transparent text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+            }`}
+            title="Événements"
+          >
+            {/* Event notifications badge */}
+            {alerts.length > 0 && (
+              <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-[8px] font-bold px-1 py-0.5 rounded-full min-w-[14px] text-center border border-slate-950">
+                {alerts.length}
+              </span>
+            )}
+            <span className="text-lg group-hover:scale-115 transition-transform">🔔</span>
+            <span className="text-[8px] font-bold uppercase tracking-wider">Events</span>
+          </button>
+
+          {/* Historique (📅) */}
+          <button
+            onClick={() => setActiveTab(prev => prev === 'history' ? null : 'history')}
+            className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer transition-all duration-300 group relative border ${
+              activeTab === 'history'
+                ? 'bg-emerald-600/15 border-emerald-500/50 text-emerald-400 shadow-lg shadow-emerald-950/40'
+                : 'bg-slate-900/20 border-transparent text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
+            }`}
+            title="Historique"
+          >
+            <span className="text-lg group-hover:scale-115 transition-transform">📅</span>
+            <span className="text-[8px] font-bold uppercase tracking-wider">History</span>
+          </button>
+        </div>
+
+        {/* En-bas : Bouton de déconnexion rapide */}
+        <button
+          onClick={handleLogout}
+          className="w-10 h-10 rounded-xl bg-slate-900/40 hover:bg-rose-950/20 border border-slate-800/80 hover:border-rose-900/40 flex items-center justify-center text-slate-400 hover:text-rose-400 cursor-pointer transition-all"
+          title="Déconnexion"
+        >
+          🚪
+        </button>
+      </div>
+
+      {/* ─── Tiroir Coulissant / Drawer (Contenu de l'onglet actif) ─── */}
+      <div 
+        className="h-full bg-slate-900 border-r border-slate-800/80 flex flex-col z-20 shrink-0 shadow-2xl relative transition-all duration-300 ease-in-out overflow-hidden"
+        style={{ width: activeTab ? '320px' : '0px', borderRightWidth: activeTab ? '1px' : '0px' }}
+      >
+        {activeTab && (
+          <div className="w-[320px] h-full flex flex-col">
+            
+            {/* Header du tiroir */}
+            <div className="p-4 border-b border-slate-800 bg-slate-950/40 flex justify-between items-center shrink-0">
+              <h2 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                {activeTab === 'objects' && (
+                  <>
+                    <span>🚗</span> Liste des Objets
+                  </>
+                )}
+                {activeTab === 'events' && (
+                  <>
+                    <span>🔔</span> Événements Récents
+                  </>
+                )}
+                {activeTab === 'history' && (
+                  <>
+                    <span>📅</span> Suivi Historique
+                  </>
+                )}
+              </h2>
+              <button
+                onClick={() => setActiveTab(null)}
+                className="text-slate-400 hover:text-rose-500 text-sm p-1.5 cursor-pointer"
+                title="Fermer le panneau"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Barre de recherche (uniquement pour Objets) */}
+            {activeTab === 'objects' && (
+              <div className="p-3 border-b border-slate-850 bg-slate-950/20 shrink-0">
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    placeholder="Rechercher un véhicule..."
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  />
+                  <span className="absolute left-2.5 top-2 text-slate-500 text-xs">🔍</span>
+                </div>
+              </div>
+            )}
+
+            {/* Contenu de l'onglet 1 : Objets */}
+            {activeTab === 'objects' && (
+              <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+                {filteredVehicles.length === 0 ? (
+                  <div className="text-center py-8 text-slate-500 text-xs">
+                    Aucun véhicule actif trouvé.
+                  </div>
+                ) : (
+                  filteredVehicles.map(vehicle => {
+                    const isSelected = selectedVehicleId === vehicle.vehicleId;
+                    return (
+                      <div
+                        key={vehicle.vehicleId}
+                        onClick={() => {
+                          setSelectedVehicleId(vehicle.vehicleId);
+                          if (mapRef.current) {
+                            mapRef.current.setView([vehicle.latitude, vehicle.longitude], 16);
+                            markersRef.current[vehicle.vehicleId]?.openPopup();
+                          }
+                        }}
+                        className={`group p-3 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-between ${
+                          isSelected
+                            ? 'bg-emerald-600/10 border-emerald-500/50 shadow-lg shadow-emerald-950/20'
+                            : 'bg-slate-950/40 border-slate-800/60 hover:bg-slate-800/20 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${vehicle.ignition ? 'bg-emerald-500 animate-pulse' : 'bg-slate-500'}`} />
+                          <div className="min-w-0">
+                            <h4 className="text-xs font-bold text-slate-200 truncate group-hover:text-slate-100">{vehicle.name}</h4>
+                            <span className="text-[9px] text-slate-500 font-medium block mt-0.5">
+                              Mis à jour: {new Date(vehicle.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] font-bold text-emerald-400 block">{vehicle.speed.toFixed(1)} km/h</span>
+                          <span className="text-[9px] text-slate-500 uppercase font-semibold">ACC</span>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* Contenu de l'onglet 2 : Événements */}
+            {activeTab === 'events' && (
+              <div className="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+                {alerts.length === 0 ? (
+                  <div className="text-center py-12 text-slate-500 text-xs space-y-2">
+                    <span className="text-3xl block animate-pulse">🔔</span>
+                    <span>Aucun événement récent détecté.</span>
+                  </div>
+                ) : (
+                  alerts.map((alert: any) => {
+                    let icon = '🔔';
+                    let colorClass = 'text-amber-500 bg-amber-500/10 border-amber-500/20';
+                    if (alert.type === 'overspeed') {
+                      icon = '⚡';
+                      colorClass = 'text-rose-500 bg-rose-500/10 border-rose-500/20';
+                    } else if (alert.type === 'geofence_exit') {
+                      icon = '🚧';
+                      colorClass = 'text-red-500 bg-red-500/10 border-red-500/20';
+                    } else if (alert.type === 'geofence_enter') {
+                      icon = '📥';
+                      colorClass = 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20';
+                    } else if (alert.type === 'ignition_on') {
+                      icon = '🔑';
+                      colorClass = 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20';
+                    } else if (alert.type === 'ignition_off') {
+                      icon = '🔌';
+                      colorClass = 'text-slate-400 bg-slate-400/10 border-slate-400/20';
+                    }
+
+                    return (
+                      <div
+                        key={alert.id}
+                        onClick={() => {
+                          const vehicle = activeVehicles[alert.vehicle_id];
+                          if (vehicle && mapRef.current) {
+                            mapRef.current.setView([vehicle.latitude, vehicle.longitude], 16);
+                            markersRef.current[vehicle.vehicleId]?.openPopup();
+                            setSelectedVehicleId(vehicle.vehicleId);
+                          } else {
+                            if (alert.latitude && alert.longitude && mapRef.current) {
+                              mapRef.current.setView([alert.latitude, alert.longitude], 15);
+                            } else {
+                              window.alert("Le véhicule lié à cette alerte n'est pas actif actuellement.");
+                            }
+                          }
+                        }}
+                        className="group p-2.5 bg-slate-950/40 hover:bg-slate-800/30 border border-slate-800/60 rounded-xl cursor-pointer transition-all duration-200 flex items-start gap-2.5 hover:border-slate-700"
+                      >
+                        <div className={`w-8 h-8 rounded-lg border text-sm flex items-center justify-center shrink-0 ${colorClass}`}>
+                          {icon}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex justify-between items-start gap-2 mb-0.5">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider group-hover:text-slate-300">
+                              {alert.vehicles?.name || 'Véhicule'}
+                            </span>
+                            <span className="text-[9px] text-slate-500 font-medium shrink-0">
+                              {new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-200 leading-snug font-medium line-clamp-2">
+                            {alert.message}
+                          </p>
+                          {alert.geofences?.name && (
+                            <div className="text-[9px] text-emerald-400 mt-1 flex items-center gap-1 font-semibold">
+                              <span>📍 Geofence:</span>
+                              <span className="underline">{alert.geofences.name}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* Contenu de l'onglet 3 : Historique */}
+            {activeTab === 'history' && (
+              <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+                {!selectedVehicleId ? (
+                  <div className="text-center py-8 text-slate-500 text-xs">
+                    ⚠️ Veuillez d'abord sélectionner un véhicule sur la carte pour afficher son historique.
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
+                      <span className="text-[10px] text-slate-500 block">Véhicule Sélectionné :</span>
+                      <span className="text-xs font-semibold text-slate-200">{activeVehicles[selectedVehicleId]?.name}</span>
+                    </div>
+                    
+                    <div className="space-y-2 text-xs">
+                      <label className="text-slate-400 block">Période :</label>
+                      <select 
+                        value={historyRange} 
+                        onChange={e => setHistoryRange(e.target.value)}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg p-2 text-slate-200 focus:border-emerald-500 focus:outline-none"
+                      >
+                        <option value="today">Aujourd'hui</option>
+                        <option value="yesterday">Hier</option>
+                        <option value="24h">Dernières 24 heures</option>
+                      </select>
+                    </div>
+                    
+                    <button
+                      onClick={() => drawHistory(selectedVehicleId, historyRange)}
+                      className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2.5 rounded-lg text-xs transition-all cursor-pointer shadow-md shadow-emerald-900/20"
+                    >
+                      🗺️ Tracer l'itinéraire
+                    </button>
+
+                    {historyPathLength > 0 && (
+                      <div className="space-y-2">
+                        <div className="text-[10px] text-slate-400 text-center">
+                          📍 {historyPathLength} points tracés
+                        </div>
+                        <button
+                          onClick={clearHistory}
+                          className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2 rounded-lg text-xs transition-all cursor-pointer border border-slate-750"
+                        >
+                          🗑️ Effacer le tracé
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* ─── Conteneur de la Carte Leaflet et de ses Panneaux Flottants ─── */}
       <div className="flex-1 h-full relative z-0">

@@ -222,6 +222,8 @@ export default function MapView() {
 
     if (range === 'today') {
       start.setHours(0, 0, 0, 0);
+      // Set to the end of today to prevent clock drift issues from hiding recent points
+      end.setHours(23, 59, 59, 999);
     } else if (range === 'yesterday') {
       start.setDate(start.getDate() - 1);
       start.setHours(0, 0, 0, 0);
@@ -229,6 +231,8 @@ export default function MapView() {
       end.setHours(23, 59, 59, 999);
     } else if (range === '24h') {
       start.setDate(start.getDate() - 1);
+      // Set to the end of today to prevent clock drift issues from hiding recent points
+      end.setHours(23, 59, 59, 999);
     }
 
     try {

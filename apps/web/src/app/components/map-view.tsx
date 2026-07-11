@@ -103,41 +103,43 @@ export default function MapView() {
   // ─── Assistant Icône Voiture 3D Directive (Traceur) ──────────────────────────
   const buildCarIcon = (L: any, ignition: boolean, course?: number) => {
     return L.divIcon({
-      className: '',
+      className: 'custom-3d-marker',
       html: `
-        <div style="position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;">
+        <div style="position: relative; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; overflow: visible;">
           <!-- Pulse Wave (effet d'animation) -->
           <div style="
-            position: absolute; width: 34px; height: 34px; border-radius: 50%;
+            position: absolute; width: 44px; height: 44px; border-radius: 50%;
             background: ${ignition ? 'rgba(16, 185, 129, 0.4)' : 'rgba(100, 116, 139, 0.3)'};
             animation: marker-pulse 2s infinite ease-in-out;
+            pointer-events: none;
           "></div>
           <!-- 3D Wrapper avec rotation de la course -->
           <div style="
-            position: relative; width: 32px; height: 32px; border-radius: 10px;
-            background: ${ignition ? 'linear-gradient(135deg, #10b981, #047857)' : 'linear-gradient(135deg, #64748b, #475569)'};
-            border: 2px solid #ffffff;
-            box-shadow: 0 10px 20px rgba(0,0,0,0.3), inset 0 2px 4px rgba(255,255,255,0.4);
+            position: relative; width: 36px; height: 36px; border-radius: 12px;
+            background: ${ignition ? 'linear-gradient(135deg, #10b981, #059669)' : 'linear-gradient(135deg, #64748b, #475569)'};
+            border: 2px.5 solid #ffffff;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.4), inset 0 2px 4px rgba(255,255,255,0.4);
             display: flex; align-items: center; justify-content: center;
-            font-size: 16px; transition: transform 0.3s ease;
-            transform: rotate(${course || 0}deg) perspective(100px) rotateX(15deg);
+            font-size: 18px; transition: transform 0.3s ease;
+            transform: rotate(${course || 0}deg) perspective(100px) rotateX(25deg);
+            transform-style: preserve-3d;
           ">
             <!-- Flèche de direction 3D pointant vers le haut de l'icône -->
             <div style="
-              position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+              position: absolute; top: -12px; left: 50%; transform: translateX(-50%) translateZ(10px);
               width: 0; height: 0;
-              border-left: 5px solid transparent;
-              border-right: 5px solid transparent;
-              border-bottom: 8px solid #ffffff;
-              filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+              border-left: 6px solid transparent;
+              border-right: 6px solid transparent;
+              border-bottom: 12px solid #ffffff;
+              filter: drop-shadow(0 3px 5px rgba(0,0,0,0.4));
             "></div>
             🚗
           </div>
         </div>
       `,
-      iconSize: [44, 44],
-      iconAnchor: [22, 22],
-      popupAnchor: [0, -22],
+      iconSize: [60, 60],
+      iconAnchor: [30, 30],
+      popupAnchor: [0, -30],
     });
   };
 
@@ -512,6 +514,18 @@ export default function MapView() {
     <div className="relative w-full h-full overflow-hidden bg-slate-950">
       {/* Styles des animations de pulsations CSS 3D */}
       <style>{`
+        .leaflet-div-icon {
+          background: transparent !important;
+          border: none !important;
+        }
+        .custom-3d-marker {
+          background: transparent !important;
+          border: none !important;
+          overflow: visible !important;
+        }
+        .leaflet-marker-icon {
+          overflow: visible !important;
+        }
         @keyframes marker-pulse {
           0% { transform: scale(0.7); opacity: 0.9; }
           50% { transform: scale(1.4); opacity: 0; }

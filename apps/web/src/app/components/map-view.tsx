@@ -107,46 +107,89 @@ export default function MapView() {
     `;
   };
 
-  // ─── Assistant Icône Voiture 3D Directive (Traceur) ──────────────────────────
+  // ─── Icône Voiture SVG 3D avec animation de pulsation (Traceur) ──────────────
   const buildCarIcon = (L: any, ignition: boolean, course?: number) => {
+    const color = ignition ? '#10b981' : '#64748b';
+    const glowColor = ignition ? 'rgba(16,185,129,0.5)' : 'rgba(100,116,139,0.3)';
+    const rotation = course || 0;
+    const uid = `marker-${Math.random().toString(36).substr(2, 6)}`;
+
     return L.divIcon({
       className: 'custom-3d-marker',
       html: `
-        <div style="position: relative; width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; overflow: visible;">
-          <!-- Pulse Wave (effet d'animation) -->
+        <div style="position:relative;width:64px;height:64px;display:flex;align-items:center;justify-content:center;overflow:visible;">
+          <style>
+            @keyframes ${uid}-pulse {
+              0%   { transform:scale(0.8); opacity:0.8; }
+              50%  { transform:scale(1.6); opacity:0.0; }
+              100% { transform:scale(0.8); opacity:0.0; }
+            }
+            @keyframes ${uid}-pulse2 {
+              0%   { transform:scale(1.0); opacity:0.5; }
+              50%  { transform:scale(2.0); opacity:0.0; }
+              100% { transform:scale(1.0); opacity:0.0; }
+            }
+          </style>
+          <!-- Anneau de pulsation externe (lent) -->
           <div style="
-            position: absolute; width: 44px; height: 44px; border-radius: 50%;
-            background: ${ignition ? 'rgba(16, 185, 129, 0.4)' : 'rgba(100, 116, 139, 0.3)'};
-            animation: marker-pulse 2s infinite ease-in-out;
-            pointer-events: none;
+            position:absolute; width:48px; height:48px; border-radius:50%;
+            background:${glowColor};
+            animation:${uid}-pulse2 2.5s infinite ease-out;
+            pointer-events:none;
           "></div>
-          <!-- 3D Wrapper avec rotation de la course -->
+          <!-- Anneau de pulsation interne (rapide) -->
           <div style="
-            position: relative; width: 36px; height: 36px; border-radius: 12px;
-            background: ${ignition ? 'linear-gradient(135deg, #10b981, #059669)' : 'linear-gradient(135deg, #64748b, #475569)'};
-            border: 2px.5 solid #ffffff;
-            box-shadow: 0 10px 20px rgba(0,0,0,0.4), inset 0 2px 4px rgba(255,255,255,0.4);
-            display: flex; align-items: center; justify-content: center;
-            font-size: 18px; transition: transform 0.3s ease;
-            transform: rotate(${course || 0}deg) perspective(100px) rotateX(25deg);
-            transform-style: preserve-3d;
+            position:absolute; width:36px; height:36px; border-radius:50%;
+            background:${glowColor};
+            animation:${uid}-pulse 1.8s infinite ease-out;
+            pointer-events:none;
+          "></div>
+          <!-- Corps principal de l'icône avec rotation directionnelle -->
+          <div style="
+            position:relative; z-index:10;
+            transform:rotate(${rotation}deg);
+            display:flex; flex-direction:column; align-items:center;
           ">
-            <!-- Flèche de direction 3D pointant vers le haut de l'icône -->
+            <!-- Flèche de direction -->
             <div style="
-              position: absolute; top: -12px; left: 50%; transform: translateX(-50%) translateZ(10px);
-              width: 0; height: 0;
-              border-left: 6px solid transparent;
-              border-right: 6px solid transparent;
-              border-bottom: 12px solid #ffffff;
-              filter: drop-shadow(0 3px 5px rgba(0,0,0,0.4));
+              width:0; height:0;
+              border-left:6px solid transparent;
+              border-right:6px solid transparent;
+              border-bottom:10px solid ${color};
+              filter:drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+              margin-bottom:1px;
             "></div>
-            🚗
+            <!-- Corps SVG de la voiture -->
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64" style="filter:drop-shadow(0 4px 8px rgba(0,0,0,0.5));">
+              <!-- Ombre portée -->
+              <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.3)"/>
+              <!-- Corps principal -->
+              <rect x="8" y="28" width="48" height="22" rx="6" fill="${color}"/>
+              <!-- Toit de la voiture -->
+              <rect x="16" y="16" width="32" height="16" rx="5" fill="${ignition ? '#34d399' : '#94a3b8'}"/>
+              <!-- Pare-brise avant -->
+              <rect x="18" y="17" width="28" height="12" rx="3" fill="rgba(147,210,248,0.8)" stroke="${color}" stroke-width="1"/>
+              <!-- Roues -->
+              <circle cx="16" cy="50" r="7" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+              <circle cx="48" cy="50" r="7" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>
+              <circle cx="16" cy="50" r="3" fill="#64748b"/>
+              <circle cx="48" cy="50" r="3" fill="#64748b"/>
+              <!-- Phares avant (allumés si ignition) -->
+              ${ignition ? `
+              <circle cx="52" cy="34" r="4" fill="#fef08a" opacity="0.95"/>
+              <circle cx="52" cy="34" r="6" fill="rgba(254,240,138,0.3)"/>
+              ` : `<circle cx="52" cy="34" r="4" fill="#374151"/>`}
+              <!-- Feux arrière -->
+              <circle cx="12" cy="34" r="3" fill="${ignition ? '#ef4444' : '#374151'}"/>
+              <!-- Badge central (indicateur de vitesse/statut) -->
+              <circle cx="32" cy="39" r="5" fill="rgba(0,0,0,0.4)" stroke="rgba(255,255,255,0.3)" stroke-width="1"/>
+            </svg>
           </div>
         </div>
       `,
-      iconSize: [60, 60],
-      iconAnchor: [30, 30],
-      popupAnchor: [0, -30],
+      iconSize: [64, 64],
+      iconAnchor: [32, 32],
+      popupAnchor: [0, -35],
     });
   };
 

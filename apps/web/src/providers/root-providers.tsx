@@ -30,24 +30,36 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
     const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
     if (!token) return;
 
+    // WebSocket DOIT se connecter directement au backend (port 3001)
+    // car Next.js ne proxy pas les connexions WebSocket via rewrites()
     const getSocketUrl = () => {
       if (typeof window !== 'undefined') {
-        return window.location.origin;
+        const protocol = window.location.protocol; // http: ou https:
+        const hostname = window.location.hostname;  // 212.56.41.133
+        // Le backend NestJS écoute sur le port 3001 directement
+        return `${protocol}//${hostname}:3001`;
       }
-      return process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+      return 'http://localhost:3001';
     };
     const socketUrl = getSocketUrl();
     const socketInstance = io(socketUrl, {
       auth: { token },
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 10,
+      reconnectionDelay: 2000,
     });
 
     socketInstance.on('connect', () => {
-      console.log('WebSocket de télémétrie connecté.');
+      console.log('✅ WebSocket de télémétrie connecté :', socketUrl);
     });
 
-    socketInstance.on('disconnect', () => {
-      console.log('WebSocket de télémétrie déconnecté.');
+    socketInstance.on('connect_error', (err) => {
+      console.error('❌ Erreur connexion WebSocket:', err.message, '→ URL:', socketUrl);
+    });
+
+    socketInstance.on('disconnect', (reason) => {
+      console.log('⚠️ WebSocket déconnecté :', reason);
     });
 
     setSocket(socketInstance);

@@ -6,6 +6,21 @@ import { CreateGpsDevice } from '@fleet/shared';
 export class GpsDevicesService {
   constructor(private readonly supabaseService: SupabaseService) {}
 
+  getServerInfo() {
+    return {
+      server_ip: process.env.GPS_SERVER_IP || '212.56.41.133',
+      domain: 'gps.motwakilin.ma',
+      protocols: [
+        { id: 'tk103', name: 'TK103 / Coban', port: 5001, transport: 'TCP' },
+        { id: 'gt06', name: 'GT06 / Concox / Sinotrack', port: 5002, transport: 'TCP' },
+        { id: 'teltonika', name: 'Teltonika (FMB920/FMC130)', port: 5027, transport: 'TCP' },
+        { id: 'queclink', name: 'Queclink (GV300)', port: 5004, transport: 'TCP' },
+        { id: 'h02', name: 'H02 / Tianqin', port: 5013, transport: 'TCP' },
+        { id: 'generic_http', name: 'HTTP Webhook / Mobile App', port: 3000, transport: 'HTTP' }
+      ]
+    };
+  }
+
   async findAll(token: string) {
     const client = this.supabaseService.getClientForUser(token);
     const { data, error } = await client

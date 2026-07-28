@@ -13,6 +13,13 @@ import { UserRole, CreateGpsDeviceSchema } from '@fleet/shared';
 export class GpsDevicesController {
   constructor(private readonly gpsDevicesService: GpsDevicesService) {}
 
+  @Get('server-info')
+  @Roles(UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER, UserRole.SUPERVISOR, UserRole.VIEWER)
+  @ApiOperation({ summary: 'Get GPS server IP, domain, and protocol ports mapping' })
+  async getServerInfo() {
+    return this.gpsDevicesService.getServerInfo();
+  }
+
   @Get()
   @Roles(UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER, UserRole.SUPERVISOR, UserRole.VIEWER)
   @ApiOperation({ summary: 'Retrieve all GPS devices for the authenticated tenant' })

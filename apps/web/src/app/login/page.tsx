@@ -43,8 +43,8 @@ export default function LoginPage() {
       localStorage.setItem('access_token', result.accessToken);
       localStorage.setItem('refresh_token', result.refreshToken);
 
-      // Rediriger vers l'espace du tableau de bord
-      router.push('/dashboard');
+      // Rediriger vers l'espace principal SFTMGPS
+      router.push('/dashboard/tracking');
     } catch (err: any) {
       setErrorMsg(err.message || 'Une erreur de connexion est survenue.');
     } finally {
@@ -57,7 +57,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md space-y-8 glass-panel p-8 glass-card-hover">
         <div>
           <h2 className="mt-6 text-center text-3xl font-extrabold text-slate-100 tracking-tight">
-            GpsFleet SaaS
+            SFTMGPS
           </h2>
           <p className="mt-2 text-center text-sm text-slate-400">
             Connectez-vous à votre espace gestionnaire

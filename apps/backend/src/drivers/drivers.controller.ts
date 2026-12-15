@@ -1,5 +1,22 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Req, UseGuards, HttpStatus, HttpCode } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Req,
+  UseGuards,
+  HttpStatus,
+  HttpCode,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { DriversService } from './drivers.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -14,20 +31,32 @@ export class DriversController {
   constructor(private readonly driversService: DriversService) {}
 
   @Get()
-  @Roles(UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER, UserRole.SUPERVISOR, UserRole.VIEWER)
+  @Roles(
+    UserRole.TENANT_ADMIN,
+    UserRole.MANAGER,
+    UserRole.DISPATCHER,
+    UserRole.SUPERVISOR,
+    UserRole.VIEWER,
+  )
   @ApiOperation({ summary: 'Retrieve all drivers for the authenticated tenant' })
   @ApiResponse({ status: 200, description: 'List of drivers' })
   async findAll(@Req() req: any) {
-    return this.driversService.findAll(req.token);
+    return this.driversService.findAll(req.user.tenant_id);
   }
 
   @Get(':id')
-  @Roles(UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER, UserRole.SUPERVISOR, UserRole.VIEWER)
+  @Roles(
+    UserRole.TENANT_ADMIN,
+    UserRole.MANAGER,
+    UserRole.DISPATCHER,
+    UserRole.SUPERVISOR,
+    UserRole.VIEWER,
+  )
   @ApiOperation({ summary: 'Retrieve a specific driver by their ID' })
   @ApiResponse({ status: 200, description: 'Driver details' })
   @ApiResponse({ status: 404, description: 'Driver not found' })
   async findOne(@Req() req: any, @Param('id') id: string) {
-    return this.driversService.findOne(req.token, id);
+    return this.driversService.findOne(req.user.tenant_id, id);
   }
 
   @Post()
@@ -37,7 +66,7 @@ export class DriversController {
   @ApiResponse({ status: 201, description: 'Driver registered successfully' })
   async create(@Req() req: any, @Body() body: any) {
     const parsed = CreateDriverSchema.parse(body);
-    return this.driversService.create(req.token, req.user.tenant_id, parsed);
+    return this.driversService.create(req.user.tenant_id, parsed);
   }
 
   @Put(':id')
@@ -46,7 +75,7 @@ export class DriversController {
   @ApiResponse({ status: 200, description: 'Driver updated successfully' })
   async update(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     const parsed = CreateDriverSchema.partial().parse(body);
-    return this.driversService.update(req.token, id, parsed);
+    return this.driversService.update(req.user.tenant_id, id, parsed);
   }
 
   @Delete(':id')
@@ -54,6 +83,6 @@ export class DriversController {
   @ApiOperation({ summary: 'Perform a soft delete on a driver' })
   @ApiResponse({ status: 200, description: 'Driver deleted successfully' })
   async remove(@Req() req: any, @Param('id') id: string) {
-    return this.driversService.remove(req.token, id);
+    return this.driversService.remove(req.user.tenant_id, id);
   }
 }

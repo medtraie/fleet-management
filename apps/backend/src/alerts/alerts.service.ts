@@ -1,64 +1,49 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
-import { SupabaseService } from '../supabase/supabase.service';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
 import { ResolveAlert } from '@fleet/shared';
 
 @Injectable()
 export class AlertsService {
-  constructor(private readonly supabaseService: SupabaseService) {}
+  constructor(private readonly db: DatabaseService) {}
 
-  async findAll(token: string) {
-    // ── Extraire tenant_id depuis le payload JWT (sans vérif signature — Supabase le fait en amont)
-    let tenantId: string;
-    try {
-      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
-      tenantId = payload?.user_metadata?.tenant_id || payload?.app_metadata?.tenant_id;
-      if (!tenantId) throw new Error();
-    } catch {
-      throw new BadRequestException('Token JWT invalide ou tenant_id manquant.');
-    }
-
-    const systemClient = this.supabaseService.getSystemClient();
-    const { data, error } = await systemClient
-      .from('alerts')
-      .select('*, vehicles(name, license_plate), geofences(name)')
-      .eq('tenant_id', tenantId)
-      .order('timestamp', { ascending: false });
-
-    if (error) {
-      throw new BadRequestException(error.message);
-    }
-    return data;
+  async findAll(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT a.*,
+              CASE WHEN v.id IS NOT NULL
+                THEN json_build_object('name', v.name, 'license_plate', v.license_plate)
+                ELSE NULL
+              END AS vehicles,
+              CASE WHEN g.id IS NOT NULL
+                THEN json_build_object('name', g.name)
+                ELSE NULL
+              END AS geofences
+       FROM public.alerts a
+       LEFT JOIN public.vehicles v ON v.id = a.vehicle_id
+       LEFT JOIN public.geofences g ON g.id = a.geofence_id
+       WHERE a.tenant_id = $1
+       ORDER BY a.timestamp DESC`,
+      [tenantId],
+    );
+    return rows;
   }
 
-  async resolve(token: string, userId: string, id: string, dto: ResolveAlert) {
-    // ── Extraire tenant_id depuis le payload JWT
-    let tenantId: string;
-    try {
-      const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
-      tenantId = payload?.user_metadata?.tenant_id || payload?.app_metadata?.tenant_id;
-      if (!tenantId) throw new Error();
-    } catch {
-      throw new BadRequestException('Token JWT invalide ou tenant_id manquant.');
-    }
+  async resolve(
+    tenantId: string,
+    userId: string,
+    id: string,
+    dto: ResolveAlert,
+  ) {
+    const data = await this.db.queryOne(
+      `UPDATE public.alerts
+       SET resolved = true,
+           resolved_at = now(),
+           resolved_by = $1,
+           notes = $2
+       WHERE id = $3 AND tenant_id = $4
+       RETURNING *`,
+      [userId, dto.notes, id, tenantId],
+    );
 
-    const systemClient = this.supabaseService.getSystemClient();
-
-    const { data, error } = await systemClient
-      .from('alerts')
-      .update({
-        resolved: true,
-        resolved_at: new Date().toISOString(),
-        resolved_by: userId,
-        notes: dto.notes,
-      })
-      .eq('id', id)
-      .eq('tenant_id', tenantId)
-      .select()
-      .single();
-
-    if (error) {
-      throw new BadRequestException(error.message);
-    }
     if (!data) {
       throw new NotFoundException('Alerte introuvable ou déjà supprimée.');
     }

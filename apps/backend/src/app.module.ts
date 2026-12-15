@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
-import { SupabaseModule } from './supabase/supabase.module';
+import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './auth/auth.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
@@ -42,7 +42,7 @@ import { TenantsModule } from './tenants/tenants.module';
     QueueModule,
 
     // Modules d'infrastructure et métiers
-    SupabaseModule,
+    DatabaseModule,
     AuthModule,
     VehiclesModule,
     DriversModule,

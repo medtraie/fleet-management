@@ -1,7 +1,7 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Injectable, Logger } from '@nestjs/common';
-import { SupabaseService } from '../supabase/supabase.service';
+import { DatabaseService } from '../database/database.service';
 import { TelemetryGateway } from '../telemetry/telemetry.gateway';
 import { TelemetryPayload } from '@fleet/shared';
 
@@ -11,7 +11,7 @@ export class TelemetryProcessor extends WorkerHost {
   private readonly logger = new Logger(TelemetryProcessor.name);
 
   constructor(
-    private readonly supabaseService: SupabaseService,
+    private readonly db: DatabaseService,
     private readonly telemetryGateway: TelemetryGateway,
   ) {
     super();
@@ -21,17 +21,24 @@ export class TelemetryProcessor extends WorkerHost {
     const payload = job.data;
 
     try {
-      const systemClient = this.supabaseService.getSystemClient();
-
       // 1. Trouver le véhicule associé à l'IMEI du boîtier GPS
-      const { data: device, error: deviceError } = await systemClient
-        .from('gps_devices')
-        .select('id, vehicle_id, tenant_id, status')
-        .eq('imei', payload.imei)
-        .maybeSingle();
+      const device = await this.db.queryOne<{
+        id: string;
+        vehicle_id: string | null;
+        tenant_id: string;
+        status: string;
+      }>(
+        `SELECT id, vehicle_id, tenant_id, status
+         FROM public.gps_devices
+         WHERE imei = $1 AND deleted_at IS NULL
+         LIMIT 1`,
+        [payload.imei],
+      );
 
-      if (deviceError || !device || !device.vehicle_id) {
-        this.logger.warn(`Paquet GPS ignoré : Aucun véhicule actif associé à l IMEI ${payload.imei}`);
+      if (!device || !device.vehicle_id) {
+        this.logger.warn(
+          `Paquet GPS ignoré : Aucun véhicule actif associé à l'IMEI ${payload.imei}`,
+        );
         return;
       }
 
@@ -40,126 +47,112 @@ export class TelemetryProcessor extends WorkerHost {
 
       // Mettre à jour le statut du boîtier en 'online'
       if (device.status !== 'online') {
-        await systemClient
-          .from('gps_devices')
-          .update({ status: 'online' })
-          .eq('id', device.id);
-        this.logger.log(`📱 Boîtier GPS IMEI ${payload.imei} est maintenant ONLINE`);
+        await this.db.query(
+          `UPDATE public.gps_devices SET status = 'online' WHERE id = $1`,
+          [device.id],
+        );
+        this.logger.log(
+          `📱 Boîtier GPS IMEI ${payload.imei} est maintenant ONLINE`,
+        );
       }
 
-      // Récupérer le nom du véhicule pour le diffuser en temps réel
-      const { data: vehicle } = await systemClient
-        .from('vehicles')
-        .select('name')
-        .eq('id', vehicleId)
-        .maybeSingle();
-
+      const vehicle = await this.db.queryOne<{ name: string }>(
+        `SELECT name FROM public.vehicles WHERE id = $1 LIMIT 1`,
+        [vehicleId],
+      );
       const vehicleName = vehicle?.name || 'Véhicule';
 
-      // 2. Insérer les coordonnées de télémétrie dans PostgreSQL
-      // Format PostGIS Well-Known Text (WKT) pour le type geography/geometry
-      const geomPoint = `POINT(${payload.longitude} ${payload.latitude})`;
+      // 2. Insérer les coordonnées de télémétrie dans PostgreSQL (Contabo)
+      const wktPoint = `SRID=4326;POINT(${payload.longitude} ${payload.latitude})`;
+      const isoTimestamp = new Date(payload.timestamp).toISOString();
 
-      const { error: insertError } = await systemClient
-        .from('gps_telemetry')
-        .insert({
-          vehicle_id: vehicleId,
-          imei: payload.imei,
-          timestamp: new Date(payload.timestamp).toISOString(),
-          latitude: payload.latitude,
-          longitude: payload.longitude,
-          speed: payload.speed,
-          course: payload.course || 0,
-          altitude: payload.altitude || 0,
-          satellites: payload.satellites || 0,
-          ignition: payload.ignition,
-          fuel_level: payload.fuel_level || 0,
-          odometer: payload.odometer || 0,
-          geom: geomPoint,
-          attributes: payload.attributes || {},
-        });
+      await this.db.query(
+        `INSERT INTO public.gps_telemetry
+           (vehicle_id, imei, timestamp, latitude, longitude, speed, course, altitude, satellites, ignition, fuel_level, odometer, geom, attributes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, ST_GeogFromText($13), $14)`,
+        [
+          vehicleId,
+          payload.imei,
+          isoTimestamp,
+          payload.latitude,
+          payload.longitude,
+          payload.speed,
+          payload.course || 0,
+          payload.altitude || 0,
+          payload.satellites || 0,
+          payload.ignition,
+          payload.fuel_level || 0,
+          payload.odometer || 0,
+          wktPoint,
+          JSON.stringify(payload.attributes || {}),
+        ],
+      );
 
-      if (insertError) {
-        this.logger.error(`Erreur d écriture PostgreSQL pour l IMEI ${payload.imei}: ${insertError.message}`);
-        return;
-      }
+      // 3. Traiter les géofences (Geofence entry/exit check)
+      const { rows: geofences } = await this.db.query<{
+        id: string;
+        name: string;
+      }>(
+        `SELECT id, name FROM public.geofences WHERE tenant_id = $1 AND deleted_at IS NULL`,
+        [tenantId],
+      );
 
-      // 3. Traiter les السياجات الجغرافية (Geofence entry/exit check)
-      const { data: geofences } = await systemClient
-        .from('geofences')
-        .select('id, name')
-        .eq('tenant_id', tenantId)
-        .is('deleted_at', null);
-
-      if (geofences && geofences.length > 0) {
+      if (geofences.length > 0) {
         for (const geofence of geofences) {
-          // Appeler la fonction SQL PostGIS pour vérifier la présence du point dans le sillage
-          const { data: isInside, error: rpcError } = await systemClient.rpc('check_point_in_geofence', {
-            geofence_id: geofence.id,
-            lat: payload.latitude,
-            lon: payload.longitude,
-          });
+          const checkRes = await this.db.queryOne<{ is_inside: boolean }>(
+            `SELECT public.check_point_in_geofence($1::uuid, $2::numeric, $3::numeric) AS is_inside`,
+            [geofence.id, payload.latitude, payload.longitude],
+          );
 
-          if (rpcError) {
-            this.logger.error(`Erreur RPC PostGIS pour la géofence ${geofence.name}: ${rpcError.message}`);
-            continue;
-          }
+          const isInside = checkRes?.is_inside;
 
           if (isInside === false) {
-            // Sortie de zone : Vérifier s'il y a déjà une alerte active non résolue
-            const { data: activeAlert } = await systemClient
-              .from('alerts')
-              .select('id')
-              .eq('vehicle_id', vehicleId)
-              .eq('geofence_id', geofence.id)
-              .eq('type', 'geofence_exit')
-              .eq('resolved', false)
-              .maybeSingle();
+            const activeAlert = await this.db.queryOne<{ id: string }>(
+              `SELECT id FROM public.alerts
+               WHERE vehicle_id = $1 AND geofence_id = $2 AND type = 'geofence_exit' AND resolved = false
+               LIMIT 1`,
+              [vehicleId, geofence.id],
+            );
 
             if (!activeAlert) {
-              // Créer une nouvelle alerte de sortie de zone
-              const { error: alertError } = await systemClient
-                .from('alerts')
-                .insert({
-                  tenant_id: tenantId,
-                  vehicle_id: vehicleId,
-                  geofence_id: geofence.id,
-                  type: 'geofence_exit',
-                  severity: 'warning',
-                  message: `Le véhicule a franchi la limite et quitté la zone : ${geofence.name}`,
-                  timestamp: new Date(payload.timestamp).toISOString(),
-                  geom: geomPoint,
-                  resolved: false,
-                });
+              await this.db.query(
+                `INSERT INTO public.alerts
+                   (tenant_id, vehicle_id, geofence_id, type, severity, message, timestamp, geom, resolved)
+                 VALUES ($1, $2, $3, 'geofence_exit', 'warning', $4, $5, ST_GeogFromText($6), false)`,
+                [
+                  tenantId,
+                  vehicleId,
+                  geofence.id,
+                  `Le véhicule a franchi la limite et quitté la zone : ${geofence.name}`,
+                  isoTimestamp,
+                  wktPoint,
+                ],
+              );
 
-              if (!alertError) {
-                this.logger.warn(`[Alerte] Véhicule ${vehicleId} sorti de la géofence ${geofence.name}`);
-                // Diffuser l'alerte en temps réel via WebSockets
-                this.telemetryGateway.broadcastAlert(tenantId, {
-                  vehicle_id: vehicleId,
-                  geofence_name: geofence.name,
-                  type: 'geofence_exit',
-                  message: `Le véhicule a quitté la zone : ${geofence.name}`,
-                  timestamp: payload.timestamp,
-                });
-              }
+              this.logger.warn(
+                `[Alerte] Véhicule ${vehicleId} sorti de la géofence ${geofence.name}`,
+              );
+              this.telemetryGateway.broadcastAlert(tenantId, {
+                vehicle_id: vehicleId,
+                geofence_name: geofence.name,
+                type: 'geofence_exit',
+                message: `Le véhicule a quitté la zone : ${geofence.name}`,
+                timestamp: payload.timestamp,
+              });
             }
           } else if (isInside === true) {
-            // Retour dans la zone : Résoudre automatiquement toute alerte de sortie active
-            const { data: resolvedAlert, error: resolveError } = await systemClient
-              .from('alerts')
-              .update({
-                resolved: true,
-                resolved_at: new Date().toISOString(),
-              })
-              .eq('vehicle_id', vehicleId)
-              .eq('geofence_id', geofence.id)
-              .eq('type', 'geofence_exit')
-              .eq('resolved', false)
-              .select();
+            const resolvedRes = await this.db.query(
+              `UPDATE public.alerts
+               SET resolved = true, resolved_at = now()
+               WHERE vehicle_id = $1 AND geofence_id = $2 AND type = 'geofence_exit' AND resolved = false
+               RETURNING id`,
+              [vehicleId, geofence.id],
+            );
 
-            if (!resolveError && resolvedAlert && resolvedAlert.length > 0) {
-              this.logger.log(`[Alerte Résolue] Véhicule ${vehicleId} est retourné dans la géofence ${geofence.name}`);
+            if (resolvedRes.rows.length > 0) {
+              this.logger.log(
+                `[Alerte Résolue] Véhicule ${vehicleId} est retourné dans la géofence ${geofence.name}`,
+              );
             }
           }
         }
@@ -167,8 +160,8 @@ export class TelemetryProcessor extends WorkerHost {
 
       // 4. Diffuser la nouvelle position en temps réel via WebSocket aux clients connectés du Tenant
       this.telemetryGateway.broadcastTelemetry(tenantId, {
-        vehicleId: vehicleId,      // Pour la compatibilité camelCase (utilisé par le frontend)
-        vehicle_id: vehicleId,     // Pour la compatibilité snake_case
+        vehicleId,
+        vehicle_id: vehicleId,
         name: vehicleName,
         timestamp: payload.timestamp,
         latitude: payload.latitude,
@@ -178,9 +171,10 @@ export class TelemetryProcessor extends WorkerHost {
         ignition: payload.ignition,
         fuel_level: payload.fuel_level,
       });
-
-    } catch (err) {
-      this.logger.error(`Échec du traitement de la tâche de télémétrie ${job.id}: ${err.message}`);
+    } catch (err: any) {
+      this.logger.error(
+        `Échec du traitement de la tâche de télémétrie ${job.id}: ${err.message}`,
+      );
     }
   }
 }

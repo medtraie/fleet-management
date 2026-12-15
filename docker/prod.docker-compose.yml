@@ -1,6 +1,20 @@
 version: '3.8'
 
 services:
+  postgres:
+    image: postgis/postgis:15-3.3-alpine
+    container_name: fleet_postgres_prod
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fleet_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fleet_password}
+      POSTGRES_DB: ${POSTGRES_DB:-fleet_db}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../database/contabo_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    restart: always
+
   backend:
     build:
       context: ../
@@ -9,12 +23,12 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      SUPABASE_URL: ${SUPABASE_URL}
-      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-fleet_user}:${POSTGRES_PASSWORD:-fleet_password}@postgres:5432/${POSTGRES_DB:-fleet_db}
+      JWT_SECRET: ${JWT_SECRET:-change-this-contabo-jwt-secret}
       REDIS_HOST: redis
       REDIS_PORT: 6379
     depends_on:
+      - postgres
       - redis
     restart: always
 
@@ -77,5 +91,7 @@ services:
     entrypoint: "/bin/sh -c 'trap exit 0; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
 
 volumes:
+  pgdata:
+    driver: local
   redisdata:
     driver: local

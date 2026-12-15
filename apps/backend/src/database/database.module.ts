@@ -1,11 +1,11 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { SupabaseService } from './supabase.service';
+import { DatabaseService } from './database.service';
 
 @Global()
 @Module({
   imports: [ConfigModule],
-  providers: [SupabaseService],
-  exports: [SupabaseService],
+  providers: [DatabaseService],
+  exports: [DatabaseService],
 })
-export class SupabaseModule {}
+export class DatabaseModule {}

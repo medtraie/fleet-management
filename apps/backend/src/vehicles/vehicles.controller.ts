@@ -1,5 +1,22 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Req, UseGuards, HttpStatus, HttpCode } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Req,
+  UseGuards,
+  HttpStatus,
+  HttpCode,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { VehiclesService } from './vehicles.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -14,20 +31,32 @@ export class VehiclesController {
   constructor(private readonly vehiclesService: VehiclesService) {}
 
   @Get()
-  @Roles(UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER, UserRole.SUPERVISOR, UserRole.VIEWER)
+  @Roles(
+    UserRole.TENANT_ADMIN,
+    UserRole.MANAGER,
+    UserRole.DISPATCHER,
+    UserRole.SUPERVISOR,
+    UserRole.VIEWER,
+  )
   @ApiOperation({ summary: 'Retrieve all vehicles for the authenticated tenant' })
   @ApiResponse({ status: 200, description: 'List of vehicles' })
   async findAll(@Req() req: any) {
-    return this.vehiclesService.findAll(req.token);
+    return this.vehiclesService.findAll(req.user.tenant_id);
   }
 
   @Get(':id')
-  @Roles(UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER, UserRole.SUPERVISOR, UserRole.VIEWER)
+  @Roles(
+    UserRole.TENANT_ADMIN,
+    UserRole.MANAGER,
+    UserRole.DISPATCHER,
+    UserRole.SUPERVISOR,
+    UserRole.VIEWER,
+  )
   @ApiOperation({ summary: 'Retrieve a specific vehicle by its ID' })
   @ApiResponse({ status: 200, description: 'Vehicle details' })
   @ApiResponse({ status: 404, description: 'Vehicle not found' })
   async findOne(@Req() req: any, @Param('id') id: string) {
-    return this.vehiclesService.findOne(req.token, id);
+    return this.vehiclesService.findOne(req.user.tenant_id, id);
   }
 
   @Post()
@@ -37,7 +66,7 @@ export class VehiclesController {
   @ApiResponse({ status: 201, description: 'Vehicle registered successfully' })
   async create(@Req() req: any, @Body() body: any) {
     const parsed = CreateVehicleSchema.parse(body);
-    return this.vehiclesService.create(req.token, req.user.tenant_id, parsed);
+    return this.vehiclesService.create(req.user.tenant_id, parsed);
   }
 
   @Put(':id')
@@ -46,7 +75,7 @@ export class VehiclesController {
   @ApiResponse({ status: 200, description: 'Vehicle updated successfully' })
   async update(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     const parsed = CreateVehicleSchema.partial().parse(body);
-    return this.vehiclesService.update(req.token, id, parsed);
+    return this.vehiclesService.update(req.user.tenant_id, id, parsed);
   }
 
   @Delete(':id')
@@ -54,6 +83,6 @@ export class VehiclesController {
   @ApiOperation({ summary: 'Perform a soft delete on a vehicle' })
   @ApiResponse({ status: 200, description: 'Vehicle deleted successfully' })
   async remove(@Req() req: any, @Param('id') id: string) {
-    return this.vehiclesService.remove(req.token, id);
+    return this.vehiclesService.remove(req.user.tenant_id, id);
   }
 }

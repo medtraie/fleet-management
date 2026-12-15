@@ -1,71 +1,71 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
-import { SupabaseService } from '../supabase/supabase.service';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
 import { CreateAssignment } from '@fleet/shared';
 
 @Injectable()
 export class AssignmentsService {
-  constructor(private readonly supabaseService: SupabaseService) {}
+  constructor(private readonly db: DatabaseService) {}
 
-  async findAll(token: string) {
-    const client = this.supabaseService.getClientForUser(token);
-    const { data, error } = await client
-      .from('vehicle_assignments')
-      .select('*, vehicles(name, license_plate), drivers(license_number, phone)')
-      .is('released_at', null);
-
-    if (error) {
-      throw new BadRequestException(error.message);
-    }
-    return data;
+  async findAll(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT va.*,
+              CASE WHEN v.id IS NOT NULL
+                THEN json_build_object('name', v.name, 'license_plate', v.license_plate)
+                ELSE NULL
+              END AS vehicles,
+              CASE WHEN d.id IS NOT NULL
+                THEN json_build_object('license_number', d.license_number, 'phone', d.phone)
+                ELSE NULL
+              END AS drivers
+       FROM public.vehicle_assignments va
+       LEFT JOIN public.vehicles v ON v.id = va.vehicle_id
+       LEFT JOIN public.drivers d ON d.id = va.driver_id
+       WHERE va.tenant_id = $1 AND va.released_at IS NULL
+       ORDER BY va.assigned_at DESC`,
+      [tenantId],
+    );
+    return rows;
   }
 
-  async create(token: string, tenantId: string, dto: CreateAssignment) {
-    const client = this.supabaseService.getClientForUser(token);
-    const now = new Date().toISOString();
+  async create(tenantId: string, dto: CreateAssignment) {
+    return this.db.transaction(async (client) => {
+      const now = new Date().toISOString();
 
-    // 1. Libérer l'ancienne affectation de ce véhicule s'il y en a une active
-    await client
-      .from('vehicle_assignments')
-      .update({ released_at: now })
-      .eq('vehicle_id', dto.vehicle_id)
-      .is('released_at', null);
+      await client.query(
+        `UPDATE public.vehicle_assignments
+         SET released_at = $1
+         WHERE tenant_id = $2 AND vehicle_id = $3 AND released_at IS NULL`,
+        [now, tenantId, dto.vehicle_id],
+      );
 
-    // 2. Libérer l'ancienne affectation de ce chauffeur s'il y en a une active
-    await client
-      .from('vehicle_assignments')
-      .update({ released_at: now })
-      .eq('driver_id', dto.driver_id)
-      .is('released_at', null);
+      await client.query(
+        `UPDATE public.vehicle_assignments
+         SET released_at = $1
+         WHERE tenant_id = $2 AND driver_id = $3 AND released_at IS NULL`,
+        [now, tenantId, dto.driver_id],
+      );
 
-    // 3. Créer la nouvelle affectation active
-    const { data, error } = await client
-      .from('vehicle_assignments')
-      .insert({
-        tenant_id: tenantId,
-        vehicle_id: dto.vehicle_id,
-        driver_id: dto.driver_id,
-        assigned_at: now,
-      })
-      .select()
-      .single();
+      const res = await client.query(
+        `INSERT INTO public.vehicle_assignments (tenant_id, vehicle_id, driver_id, assigned_at)
+         VALUES ($1, $2, $3, $4)
+         RETURNING *`,
+        [tenantId, dto.vehicle_id, dto.driver_id, now],
+      );
 
-    if (error) {
-      throw new BadRequestException(error.message);
-    }
-    return data;
+      return res.rows[0];
+    });
   }
 
-  async release(token: string, id: string) {
-    const client = this.supabaseService.getClientForUser(token);
-    const { data, error } = await client
-      .from('vehicle_assignments')
-      .update({ released_at: new Date().toISOString() })
-      .eq('id', id)
-      .select()
-      .single();
-
-    if (error) {
-      throw new BadRequestException(error.message);
+  async release(tenantId: string, id: string) {
+    const data = await this.db.queryOne(
+      `UPDATE public.vehicle_assignments
+       SET released_at = now()
+       WHERE id = $1 AND tenant_id = $2 AND released_at IS NULL
+       RETURNING id`,
+      [id, tenantId],
+    );
+    if (!data) {
+      throw new NotFoundException('Affectation introuvable ou déjà clôturée.');
     }
     return { message: 'Affectation clôturée avec succès.', id };
   }

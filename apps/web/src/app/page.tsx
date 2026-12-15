@@ -6,7 +6,7 @@ export default function Home() {
     <div className="flex flex-col min-h-screen bg-slate-950 text-slate-50">
       {/* Navigation */}
       <nav className="flex justify-between items-center px-8 py-6 glass-panel mx-6 mt-6">
-        <span className="text-xl font-bold tracking-wider text-emerald-400">GpsFleet</span>
+        <span className="text-xl font-bold tracking-wider text-emerald-400">SFTMGPS</span>
         <div className="flex gap-4">
           <Link
             href="/login"
@@ -81,7 +81,7 @@ export default function Home() {
 
       {/* Footer */}
       <footer className="py-8 text-center text-xs text-slate-600 border-t border-slate-900 mt-12">
-        &copy; {new Date().getFullYear()} GpsFleet. Tous droits réservés. Plateforme de Classe Enterprise.
+        &copy; {new Date().getFullYear()} SFTMGPS. Tous droits réservés. Plateforme de Classe Enterprise.
       </footer>
     </div>
   );

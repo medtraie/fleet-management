@@ -49,7 +49,7 @@ export default function DashboardPage() {
       <header className="glass-panel p-4 mb-8">
         <div className="flex justify-between items-center border-b border-slate-800 pb-4 mb-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-100 tracking-wide">GpsFleet Console</h1>
+            <h1 className="text-2xl font-bold text-slate-100 tracking-wide">SFTMGPS Console</h1>
             <p className="text-sm text-slate-400">Plateforme Enterprise Multi-Tenant</p>
           </div>
           <button

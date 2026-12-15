@@ -158,6 +158,44 @@ export class TelemetryProcessor extends WorkerHost {
         }
       }
 
+      // 3b. Évaluer les règles d'alertes personnalisées (survitesse, etc.)
+      const { rows: rules } = await this.db.query<{
+        name: string;
+        type: string;
+        threshold: number | null;
+        severity: string;
+      }>(
+        `SELECT name, type, threshold::float AS threshold, severity
+         FROM public.alert_rules
+         WHERE tenant_id = $1 AND is_active = true`,
+        [tenantId],
+      );
+
+      for (const rule of rules) {
+        if (rule.type === 'overspeed' && payload.speed > (rule.threshold || 100)) {
+          const created = await this.db.queryOne(
+            `INSERT INTO public.alerts
+               (tenant_id, vehicle_id, type, severity, message, timestamp, geom, resolved)
+             VALUES ($1, $2, 'overspeed', $3, $4, $5, ST_GeogFromText($6), false)
+             RETURNING *`,
+            [
+              tenantId,
+              vehicleId,
+              rule.severity || 'critical',
+              `${rule.name} : ${vehicleName} roule à ${payload.speed} km/h (limite ${rule.threshold || 100} km/h)`,
+              isoTimestamp,
+              wktPoint,
+            ],
+          );
+          if (created) {
+            this.telemetryGateway.broadcastAlert(tenantId, {
+              ...created,
+              vehicles: { name: vehicleName },
+            });
+          }
+        }
+      }
+
       // 4. Diffuser la nouvelle position en temps réel via WebSocket aux clients connectés du Tenant
       this.telemetryGateway.broadcastTelemetry(tenantId, {
         vehicleId,

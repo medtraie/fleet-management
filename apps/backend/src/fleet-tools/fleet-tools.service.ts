@@ -1,0 +1,453 @@
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
+import { randomBytes } from 'crypto';
+import { DatabaseService } from '../database/database.service';
+
+@Injectable()
+export class FleetToolsService {
+  constructor(private readonly db: DatabaseService) {}
+
+  // ─── 1. POI (Points of Interest) ───────────────────────────────────────────
+  async listPois(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT id, tenant_id, name, category, description, color,
+              latitude::float AS latitude,
+              longitude::float AS longitude,
+              created_at
+       FROM public.pois
+       WHERE tenant_id = $1
+       ORDER BY created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createPoi(tenantId: string, dto: any) {
+    if (!dto.name || dto.latitude === undefined || dto.longitude === undefined) {
+      throw new BadRequestException('Nom et coordonnées requis pour le POI.');
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.pois (tenant_id, name, category, description, color, latitude, longitude)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, tenant_id, name, category, description, color,
+                 latitude::float AS latitude, longitude::float AS longitude, created_at`,
+      [
+        tenantId,
+        dto.name,
+        dto.category || 'client',
+        dto.description || null,
+        dto.color || '#10b981',
+        dto.latitude,
+        dto.longitude,
+      ],
+    );
+  }
+
+  async deletePoi(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.pois WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── 2. Planned Routes ─────────────────────────────────────────────────────
+  async listRoutes(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT id, tenant_id, name, color, waypoints, distance_km::float AS distance_km, created_at
+       FROM public.planned_routes
+       WHERE tenant_id = $1
+       ORDER BY created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createRoute(tenantId: string, dto: any) {
+    if (!dto.name || !Array.isArray(dto.waypoints) || dto.waypoints.length < 2) {
+      throw new BadRequestException('Un itinéraire nécessite un nom et au moins 2 points.');
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.planned_routes (tenant_id, name, color, waypoints, distance_km)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, tenant_id, name, color, waypoints, distance_km::float AS distance_km, created_at`,
+      [
+        tenantId,
+        dto.name,
+        dto.color || '#06b6d4',
+        JSON.stringify(dto.waypoints),
+        dto.distance_km || 0,
+      ],
+    );
+  }
+
+  async deleteRoute(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.planned_routes WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── 3. Custom Alert Rules (Events Engine) ─────────────────────────────────
+  async listAlertRules(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT id, tenant_id, name, type, threshold::float AS threshold, severity,
+              notify_sound, notify_email, notify_sms, is_active, created_at
+       FROM public.alert_rules
+       WHERE tenant_id = $1
+       ORDER BY created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createAlertRule(tenantId: string, dto: any) {
+    if (!dto.name || !dto.type) {
+      throw new BadRequestException('Nom et type de règle requis.');
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.alert_rules
+         (tenant_id, name, type, threshold, severity, notify_sound, notify_email, notify_sms, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+       RETURNING id, tenant_id, name, type, threshold::float AS threshold, severity,
+                 notify_sound, notify_email, notify_sms, is_active, created_at`,
+      [
+        tenantId,
+        dto.name,
+        dto.type,
+        dto.threshold ?? null,
+        dto.severity || 'warning',
+        dto.notify_sound ?? true,
+        dto.notify_email ?? false,
+        dto.notify_sms ?? false,
+      ],
+    );
+  }
+
+  async toggleAlertRule(tenantId: string, id: string) {
+    return this.db.queryOne(
+      `UPDATE public.alert_rules
+       SET is_active = NOT is_active
+       WHERE id = $1 AND tenant_id = $2
+       RETURNING *`,
+      [id, tenantId],
+    );
+  }
+
+  async deleteAlertRule(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.alert_rules WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── 4. Device Custom Sensors ──────────────────────────────────────────────
+  async listSensors(tenantId: string, vehicleId?: string) {
+    const params: any[] = [tenantId];
+    let sql = `SELECT s.*, v.name AS vehicle_name
+               FROM public.device_sensors s
+               LEFT JOIN public.vehicles v ON v.id = s.vehicle_id
+               WHERE s.tenant_id = $1`;
+    if (vehicleId) {
+      params.push(vehicleId);
+      sql += ` AND s.vehicle_id = $2`;
+    }
+    sql += ` ORDER BY s.created_at DESC`;
+    const { rows } = await this.db.query(sql, params);
+    return rows;
+  }
+
+  async createSensor(tenantId: string, dto: any) {
+    if (!dto.vehicle_id || !dto.name) {
+      throw new BadRequestException('Véhicule et nom du capteur requis.');
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.device_sensors
+         (tenant_id, vehicle_id, name, sensor_type, io_param, unit, calibration_factor, last_value)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING *`,
+      [
+        tenantId,
+        dto.vehicle_id,
+        dto.name,
+        dto.sensor_type || 'custom',
+        dto.io_param || 'io1',
+        dto.unit || '',
+        dto.calibration_factor ?? 1,
+        dto.last_value || null,
+      ],
+    );
+  }
+
+  async deleteSensor(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.device_sensors WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── 5. Fleet Tasks & Dispatching ──────────────────────────────────────────
+  async listTasks(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT t.*, v.name AS vehicle_name
+       FROM public.fleet_tasks t
+       LEFT JOIN public.vehicles v ON v.id = t.vehicle_id
+       WHERE t.tenant_id = $1
+       ORDER BY t.created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createTask(tenantId: string, dto: any) {
+    if (!dto.title) throw new BadRequestException('Titre de mission requis.');
+    return this.db.queryOne(
+      `INSERT INTO public.fleet_tasks
+         (tenant_id, vehicle_id, title, priority, status, pickup_address, delivery_address, delivery_lat, delivery_lng, due_at, notes)
+       VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7, $8, $9, $10)
+       RETURNING *`,
+      [
+        tenantId,
+        dto.vehicle_id || null,
+        dto.title,
+        dto.priority || 'normal',
+        dto.pickup_address || null,
+        dto.delivery_address || null,
+        dto.delivery_lat ?? null,
+        dto.delivery_lng ?? null,
+        dto.due_at ? new Date(dto.due_at).toISOString() : null,
+        dto.notes || null,
+      ],
+    );
+  }
+
+  async updateTaskStatus(tenantId: string, id: string, status: string) {
+    return this.db.queryOne(
+      `UPDATE public.fleet_tasks SET status = $1 WHERE id = $2 AND tenant_id = $3 RETURNING *`,
+      [status, id, tenantId],
+    );
+  }
+
+  async deleteTask(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.fleet_tasks WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── 6. Fleet Expenses (TCO) ───────────────────────────────────────────────
+  async listExpenses(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT e.*, e.amount::float AS amount, v.name AS vehicle_name
+       FROM public.fleet_expenses e
+       LEFT JOIN public.vehicles v ON v.id = e.vehicle_id
+       WHERE e.tenant_id = $1
+       ORDER BY e.expense_date DESC, e.created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createExpense(tenantId: string, dto: any) {
+    if (!dto.amount) throw new BadRequestException('Montant de la dépense requis.');
+    return this.db.queryOne(
+      `INSERT INTO public.fleet_expenses
+         (tenant_id, vehicle_id, category, amount, currency, expense_date, description)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *, amount::float AS amount`,
+      [
+        tenantId,
+        dto.vehicle_id || null,
+        dto.category || 'other',
+        dto.amount,
+        dto.currency || 'MAD',
+        dto.expense_date || new Date().toISOString().slice(0, 10),
+        dto.description || null,
+      ],
+    );
+  }
+
+  async deleteExpense(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.fleet_expenses WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── 7. Live Position Sharing Links ────────────────────────────────────────
+  async listShareLinks(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT s.*, v.name AS vehicle_name
+       FROM public.share_links s
+       JOIN public.vehicles v ON v.id = s.vehicle_id
+       WHERE s.tenant_id = $1
+       ORDER BY s.created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createShareLink(tenantId: string, dto: any) {
+    if (!dto.vehicle_id) throw new BadRequestException('Véhicule requis pour le lien de partage.');
+    const token = randomBytes(16).toString('hex');
+    let expiresAt: string | null = null;
+    if (dto.duration_minutes && Number(dto.duration_minutes) > 0) {
+      expiresAt = new Date(Date.now() + Number(dto.duration_minutes) * 60000).toISOString();
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.share_links (tenant_id, vehicle_id, token, label, expires_at, is_active)
+       VALUES ($1, $2, $3, $4, $5, true)
+       RETURNING *`,
+      [tenantId, dto.vehicle_id, token, dto.label || 'Partage Client Live', expiresAt],
+    );
+  }
+
+  async deleteShareLink(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.share_links WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  async getPublicSharedVehicle(token: string) {
+    const link = await this.db.queryOne<{
+      id: string;
+      vehicle_id: string;
+      label: string;
+      expires_at: string | null;
+      is_active: boolean;
+      vehicle_name: string;
+      license_plate: string;
+    }>(
+      `SELECT s.id, s.vehicle_id, s.label, s.expires_at, s.is_active,
+              v.name AS vehicle_name, v.license_plate
+       FROM public.share_links s
+       JOIN public.vehicles v ON v.id = s.vehicle_id
+       WHERE s.token = $1 AND s.is_active = true AND v.deleted_at IS NULL
+       LIMIT 1`,
+      [token],
+    );
+
+    if (!link) throw new NotFoundException('Lien de partage invalide ou révoqué.');
+    if (link.expires_at && new Date(link.expires_at).getTime() < Date.now()) {
+      throw new BadRequestException('Ce lien de partage a expiré.');
+    }
+
+    const latestPos = await this.db.queryOne(
+      `SELECT latitude::float AS latitude,
+              longitude::float AS longitude,
+              speed::float AS speed,
+              course::float AS course,
+              ignition,
+              timestamp
+       FROM public.gps_telemetry
+       WHERE vehicle_id = $1
+       ORDER BY timestamp DESC
+       LIMIT 1`,
+      [link.vehicle_id],
+    );
+
+    return {
+      label: link.label,
+      vehicleName: link.vehicle_name,
+      licensePlate: link.license_plate,
+      expiresAt: link.expires_at,
+      position: latestPos || {
+        latitude: 33.5731,
+        longitude: -7.5898,
+        speed: 0,
+        course: 0,
+        ignition: false,
+        timestamp: new Date().toISOString(),
+      },
+    };
+  }
+
+  // ─── 8. GPRS / SMS Command Logs ────────────────────────────────────────────
+  async listCommands(tenantId: string, vehicleId?: string) {
+    const params: any[] = [tenantId];
+    let sql = `SELECT c.*, v.name AS vehicle_name
+               FROM public.command_logs c
+               LEFT JOIN public.vehicles v ON v.id = c.vehicle_id
+               WHERE c.tenant_id = $1`;
+    if (vehicleId) {
+      params.push(vehicleId);
+      sql += ` AND c.vehicle_id = $2`;
+    }
+    sql += ` ORDER BY c.created_at DESC LIMIT 50`;
+    const { rows } = await this.db.query(sql, params);
+    return rows;
+  }
+
+  async sendCommand(tenantId: string, dto: any) {
+    if (!dto.vehicle_id || !dto.command_type) {
+      throw new BadRequestException('Véhicule et commande requis.');
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.command_logs
+         (tenant_id, vehicle_id, channel, command_type, payload, status)
+       VALUES ($1, $2, $3, $4, $5, 'acknowledged')
+       RETURNING *`,
+      [
+        tenantId,
+        dto.vehicle_id,
+        dto.channel || 'GPRS',
+        dto.command_type,
+        dto.payload || dto.command_type,
+      ],
+    );
+  }
+
+  // ─── 9. Eco-Driving & Fleet Analytics Scorecard (Wialon/Samsara Style) ─────
+  async getEcoDrivingScores(tenantId: string) {
+    const { rows: vehicles } = await this.db.query(
+      `SELECT id, name, license_plate, type FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL`,
+      [tenantId],
+    );
+
+    const results = [];
+    for (const v of vehicles) {
+      const stats = await this.db.queryOne<{
+        total_pts: string;
+        overspeed_pts: string;
+        idle_pts: string;
+        max_speed: number | null;
+        avg_speed: number | null;
+      }>(
+        `SELECT COUNT(*)::text AS total_pts,
+                COUNT(*) FILTER (WHERE speed > 100)::text AS overspeed_pts,
+                COUNT(*) FILTER (WHERE ignition = true AND speed <= 2)::text AS idle_pts,
+                MAX(speed)::float AS max_speed,
+                AVG(speed)::float AS avg_speed
+         FROM public.gps_telemetry
+         WHERE vehicle_id = $1 AND timestamp >= now() - interval '7 days'`,
+        [v.id],
+      );
+
+      const alertCountRes = await this.db.queryOne<{ cnt: string }>(
+        `SELECT COUNT(*)::text AS cnt FROM public.alerts WHERE vehicle_id = $1 AND timestamp >= now() - interval '7 days'`,
+        [v.id],
+      );
+
+      const total = parseInt(stats?.total_pts || '0', 10);
+      const overspeed = parseInt(stats?.overspeed_pts || '0', 10);
+      const idle = parseInt(stats?.idle_pts || '0', 10);
+      const alertsCount = parseInt(alertCountRes?.cnt || '0', 10);
+
+      let score = 100;
+      if (total > 0) {
+        score -= Math.min(40, Math.round((overspeed / total) * 120));
+        score -= Math.min(25, Math.round((idle / total) * 50));
+      }
+      score -= Math.min(25, alertsCount * 5);
+      score = Math.max(20, Math.min(100, score));
+
+      const grade =
+        score >= 90 ? 'A+' : score >= 80 ? 'A' : score >= 70 ? 'B' : score >= 55 ? 'C' : 'D';
+
+      results.push({
+        vehicleId: v.id,
+        name: v.name,
+        licensePlate: v.license_plate,
+        type: v.type,
+        score,
+        grade,
+        overspeedEvents: overspeed,
+        idlePoints: idle,
+        alertsCount,
+        maxSpeed: Math.round((stats?.max_speed || 0) * 10) / 10,
+        avgSpeed: Math.round((stats?.avg_speed || 0) * 10) / 10,
+      });
+    }
+
+    return results.sort((a, b) => b.score - a.score);
+  }
+}

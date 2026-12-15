@@ -14,6 +14,7 @@ import { AlertsModule } from './alerts/alerts.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
 import { FuelModule } from './fuel/fuel.module';
 import { TenantsModule } from './tenants/tenants.module';
+import { FleetToolsModule } from './fleet-tools/fleet-tools.module';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { TenantsModule } from './tenants/tenants.module';
     FuelModule,
     TenantsModule,
     TelemetryModule,
+    FleetToolsModule,
   ],
 })
 export class AppModule {}

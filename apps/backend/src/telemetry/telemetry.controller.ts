@@ -65,10 +65,15 @@ export class TelemetryController {
       `SELECT DISTINCT ON (v.id)
          v.id AS "vehicleId",
          v.name,
+         v.license_plate,
          t.latitude::float AS latitude,
          t.longitude::float AS longitude,
          t.speed::float AS speed,
          t.course::float AS course,
+         t.altitude::float AS altitude,
+         t.satellites,
+         t.fuel_level::float AS fuel_level,
+         t.odometer::float AS odometer,
          t.ignition,
          t.timestamp
        FROM public.vehicles v
@@ -198,5 +203,123 @@ export class TelemetryController {
         longitude: dto.longitude,
       },
     };
+  }
+
+  @Post('simulate-vehicle')
+  async simulateVehicle(
+    @Headers('authorization') authHeader: string,
+    @Body()
+    dto: {
+      vehicleId: string;
+      latitude: number;
+      longitude: number;
+      speed?: number;
+      course?: number;
+      ignition?: boolean;
+      fuel_level?: number;
+      odometer?: number;
+    },
+  ) {
+    const tenantId = await this.extractTenantId(authHeader);
+
+    const vehicle = await this.db.queryOne<{
+      id: string;
+      name: string;
+      license_plate: string;
+    }>(
+      `SELECT id, name, license_plate FROM public.vehicles WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL LIMIT 1`,
+      [dto.vehicleId, tenantId],
+    );
+    if (!vehicle) {
+      throw new NotFoundException('Véhicule introuvable.');
+    }
+
+    const device = await this.db.queryOne<{ imei: string }>(
+      `SELECT imei FROM public.gps_devices WHERE vehicle_id = $1 LIMIT 1`,
+      [vehicle.id],
+    );
+    const imei = device?.imei || `SIM-${vehicle.id.slice(0, 8)}`;
+    const speed = dto.speed ?? 0;
+    const course = dto.course ?? 0;
+    const ignition = dto.ignition !== undefined ? dto.ignition : true;
+    const fuelLevel = dto.fuel_level ?? 48.5;
+    const odometer = dto.odometer ?? 12540;
+    const timestamp = new Date().toISOString();
+    const wkt = `SRID=4326;POINT(${dto.longitude} ${dto.latitude})`;
+
+    await this.db.query(
+      `INSERT INTO public.gps_telemetry
+         (vehicle_id, imei, timestamp, latitude, longitude, speed, course, ignition, fuel_level, odometer, satellites, altitude, geom)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 11, 45, ST_GeogFromText($11))`,
+      [
+        vehicle.id,
+        imei,
+        timestamp,
+        dto.latitude,
+        dto.longitude,
+        speed,
+        course,
+        ignition,
+        fuelLevel,
+        odometer,
+        wkt,
+      ],
+    );
+
+    // Evaluate active overspeed alert_rules for this tenant
+    const { rows: rules } = await this.db.query<{
+      id: string;
+      name: string;
+      type: string;
+      threshold: number | null;
+      severity: string;
+    }>(
+      `SELECT id, name, type, threshold::float AS threshold, severity
+       FROM public.alert_rules
+       WHERE tenant_id = $1 AND is_active = true`,
+      [tenantId],
+    );
+
+    for (const rule of rules) {
+      if (rule.type === 'overspeed' && speed > (rule.threshold || 100)) {
+        const createdAlert = await this.db.queryOne(
+          `INSERT INTO public.alerts
+             (tenant_id, vehicle_id, type, severity, message, timestamp, geom, resolved)
+           VALUES ($1, $2, 'overspeed', $3, $4, $5, ST_GeogFromText($6), false)
+           RETURNING *`,
+          [
+            tenantId,
+            vehicle.id,
+            rule.severity || 'critical',
+            `${rule.name} : ${vehicle.name} roule à ${speed.toFixed(0)} km/h (limite ${rule.threshold || 100} km/h)`,
+            timestamp,
+            wkt,
+          ],
+        );
+        if (createdAlert) {
+          this.telemetryGateway.broadcastAlert(tenantId, {
+            ...createdAlert,
+            vehicles: { name: vehicle.name, license_plate: vehicle.license_plate },
+          });
+        }
+      }
+    }
+
+    const updatePayload = {
+      vehicleId: vehicle.id,
+      name: vehicle.name,
+      license_plate: vehicle.license_plate,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+      speed,
+      course,
+      ignition,
+      fuel_level: fuelLevel,
+      odometer,
+      timestamp,
+    };
+
+    this.telemetryGateway.broadcastTelemetry(tenantId, updatePayload);
+    return { success: true, data: updatePayload };
   }
 }

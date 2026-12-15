@@ -19,6 +19,19 @@ import {
   MapPin,
   Loader2,
   Server,
+  Award,
+  Share2,
+  Copy,
+  ExternalLink,
+  ClipboardList,
+  Wallet,
+  Activity,
+  Terminal,
+  Route,
+  ToggleLeft,
+  ToggleRight,
+  Printer,
+  PlayCircle,
 } from 'lucide-react';
 
 interface PanelProps {
@@ -27,12 +40,25 @@ interface PanelProps {
   vehiclesList: any[];
   alerts: any[];
   geofences: any[];
+  pois: any[];
+  plannedRoutes: any[];
   onRefreshAll: () => void;
   onOpenWizard: () => void;
   onStartDrawGeofence: (name: string, radius: number) => void;
   drawingGeofence: boolean;
   onCancelDrawGeofence: () => void;
+  onStartPlacePoi: (poiDraft: { name: string; category: string; color: string; description: string }) => void;
+  placingPoi: boolean;
+  onCancelPlacePoi: () => void;
+  onStartDrawRoute: (name: string, color: string) => void;
+  drawingRoute: boolean;
+  routeWaypointsCount: number;
+  onFinishDrawRoute: () => void;
+  onCancelDrawRoute: () => void;
   onSelectVehicleForMap: (vehicleId: string) => void;
+  onFocusCoords: (lat: number, lng: number) => void;
+  onTriggerDemoSimulation: (vehicleId?: string) => void;
+  simulatingDemo: boolean;
 }
 
 export function SftmModulePanel({
@@ -41,29 +67,100 @@ export function SftmModulePanel({
   vehiclesList,
   alerts,
   geofences,
+  pois,
+  plannedRoutes,
   onRefreshAll,
   onOpenWizard,
   onStartDrawGeofence,
   drawingGeofence,
   onCancelDrawGeofence,
+  onStartPlacePoi,
+  placingPoi,
+  onCancelPlacePoi,
+  onStartDrawRoute,
+  drawingRoute,
+  routeWaypointsCount,
+  onFinishDrawRoute,
+  onCancelDrawRoute,
   onSelectVehicleForMap,
+  onFocusCoords,
+  onTriggerDemoSimulation,
+  simulatingDemo,
 }: PanelProps) {
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Forms state
+  // Sub-tabs for grouped GPSWOX Pro panels
+  const [eventsSub, setEventsSub] = useState<'live' | 'rules'>('live');
+  const [zonesSub, setZonesSub] = useState<'geofences' | 'pois' | 'routes'>('geofences');
+  const [tasksSub, setTasksSub] = useState<'tasks' | 'assignments'>('tasks');
+  const [financeSub, setFinanceSub] = useState<'fuel' | 'maintenance' | 'expenses'>('fuel');
+  const [sensorsSub, setSensorsSub] = useState<'sensors' | 'commands'>('sensors');
+
+  // Forms
   const [vForm, setVForm] = useState({ name: '', license_plate: '', type: 'car', fuel_capacity: '60' });
   const [dForm, setDForm] = useState({ license_number: '', phone: '', status: 'available' });
   const [aForm, setAForm] = useState({ vehicle_id: '', driver_id: '' });
   const [fForm, setFForm] = useState({ vehicle_id: '', amount_liters: '', cost: '', odometer: '' });
   const [mForm, setMForm] = useState({ vehicle_id: '', description: '', scheduled_at: '', cost: '' });
   const [gForm, setGForm] = useState({ name: '', radius: '500' });
-  const [tenantSettings, setTenantSettings] = useState<any>(null);
-  const [reportType, setReportType] = useState<'vehicles' | 'alerts' | 'fuel' | 'maintenance'>('vehicles');
+  const [poiForm, setPoiForm] = useState({ name: '', category: 'client', color: '#10b981', description: '' });
+  const [routeForm, setRouteForm] = useState({ name: '', color: '#06b6d4' });
+  const [ruleForm, setRuleForm] = useState({
+    name: '',
+    type: 'overspeed',
+    threshold: '110',
+    severity: 'critical',
+    notify_sound: true,
+    notify_email: false,
+    notify_sms: false,
+  });
+  const [taskForm, setTaskForm] = useState({
+    vehicle_id: '',
+    title: '',
+    priority: 'high',
+    pickup_address: '',
+    delivery_address: '',
+    due_at: '',
+  });
+  const [expForm, setExpForm] = useState({
+    vehicle_id: '',
+    category: 'toll',
+    amount: '',
+    description: '',
+  });
+  const [sensorForm, setSensorForm] = useState({
+    vehicle_id: '',
+    name: '',
+    sensor_type: 'fuel',
+    io_param: 'adc1',
+    unit: 'L',
+    last_value: '45.0',
+  });
+  const [cmdForm, setCmdForm] = useState({
+    vehicle_id: '',
+    channel: 'GPRS',
+    command_type: 'engine_stop',
+    payload: 'RELAY,1#',
+  });
+  const [shareForm, setShareForm] = useState({
+    vehicle_id: '',
+    label: 'Suivi Livraison Client',
+    duration_minutes: '180',
+  });
 
+  const [alertRules, setAlertRules] = useState<any[]>([]);
+  const [tasksList, setTasksList] = useState<any[]>([]);
+  const [expensesList, setExpensesList] = useState<any[]>([]);
+  const [sensorsList, setSensorsList] = useState<any[]>([]);
+  const [commandsList, setCommandsList] = useState<any[]>([]);
+  const [shareLinks, setShareLinks] = useState<any[]>([]);
+  const [ecoScores, setEcoScores] = useState<any[]>([]);
+  const [tenantSettings, setTenantSettings] = useState<any>(null);
   const [driversCache, setDriversCache] = useState<any[]>([]);
+  const [reportType, setReportType] = useState<'vehicles' | 'alerts' | 'fuel' | 'maintenance' | 'expenses' | 'eco'>('vehicles');
 
   const authHeaders = () => ({
     'Content-Type': 'application/json',
@@ -79,36 +176,64 @@ export function SftmModulePanel({
     setShowForm(false);
     setFeedback(null);
     loadTabData();
-  }, [tab]);
+  }, [tab, eventsSub, tasksSub, financeSub, sensorsSub]);
 
   const loadTabData = async () => {
-    const endpointMap: Record<string, string> = {
-      vehicles: '/api/v1/vehicles',
-      devices: '/api/v1/gps-devices',
-      drivers: '/api/v1/drivers',
-      assignments: '/api/v1/assignments',
-      fuel: '/api/v1/fuel',
-      maintenance: '/api/v1/maintenance',
-      settings: '/api/v1/tenants/settings',
-    };
-
-    const endpoint = endpointMap[tab];
-    if (!endpoint) return;
-
     setLoading(true);
     try {
-      const res = await fetch(`${apiUrl}${endpoint}`, { headers: authHeaders() });
-      if (res.ok) {
-        const data = await res.json();
-        if (tab === 'settings') {
-          setTenantSettings(data);
+      const h = authHeaders();
+      if (tab === 'events' && eventsSub === 'rules') {
+        const r = await fetch(`${apiUrl}/api/v1/fleet-tools/alert-rules`, { headers: h });
+        if (r.ok) setAlertRules(await r.json());
+      } else if (tab === 'vehicles') {
+        const r = await fetch(`${apiUrl}/api/v1/vehicles`, { headers: h });
+        if (r.ok) setItems(await r.json());
+      } else if (tab === 'devices') {
+        const r = await fetch(`${apiUrl}/api/v1/gps-devices`, { headers: h });
+        if (r.ok) setItems(await r.json());
+      } else if (tab === 'drivers') {
+        const r = await fetch(`${apiUrl}/api/v1/drivers`, { headers: h });
+        if (r.ok) setItems(await r.json());
+      } else if (tab === 'assignments') {
+        if (tasksSub === 'tasks') {
+          const r = await fetch(`${apiUrl}/api/v1/fleet-tools/tasks`, { headers: h });
+          if (r.ok) setTasksList(await r.json());
         } else {
-          setItems(Array.isArray(data) ? data : []);
+          const [ar, dr] = await Promise.all([
+            fetch(`${apiUrl}/api/v1/assignments`, { headers: h }),
+            fetch(`${apiUrl}/api/v1/drivers`, { headers: h }),
+          ]);
+          if (ar.ok) setItems(await ar.json());
+          if (dr.ok) setDriversCache(await dr.json());
         }
-      }
-      if (tab === 'assignments') {
-        const dr = await fetch(`${apiUrl}/api/v1/drivers`, { headers: authHeaders() });
-        if (dr.ok) setDriversCache(await dr.json());
+      } else if (tab === 'fuel') {
+        if (financeSub === 'fuel') {
+          const r = await fetch(`${apiUrl}/api/v1/fuel`, { headers: h });
+          if (r.ok) setItems(await r.json());
+        } else if (financeSub === 'maintenance') {
+          const r = await fetch(`${apiUrl}/api/v1/maintenance`, { headers: h });
+          if (r.ok) setItems(await r.json());
+        } else {
+          const r = await fetch(`${apiUrl}/api/v1/fleet-tools/expenses`, { headers: h });
+          if (r.ok) setExpensesList(await r.json());
+        }
+      } else if (tab === 'sensors') {
+        if (sensorsSub === 'sensors') {
+          const r = await fetch(`${apiUrl}/api/v1/fleet-tools/sensors`, { headers: h });
+          if (r.ok) setSensorsList(await r.json());
+        } else {
+          const r = await fetch(`${apiUrl}/api/v1/fleet-tools/commands`, { headers: h });
+          if (r.ok) setCommandsList(await r.json());
+        }
+      } else if (tab === 'eco') {
+        const r = await fetch(`${apiUrl}/api/v1/fleet-tools/eco-driving`, { headers: h });
+        if (r.ok) setEcoScores(await r.json());
+      } else if (tab === 'sharing') {
+        const r = await fetch(`${apiUrl}/api/v1/fleet-tools/share-links`, { headers: h });
+        if (r.ok) setShareLinks(await r.json());
+      } else if (tab === 'settings') {
+        const r = await fetch(`${apiUrl}/api/v1/tenants/settings`, { headers: h });
+        if (r.ok) setTenantSettings(await r.json());
       }
     } catch (err) {
       console.error(err);
@@ -118,31 +243,50 @@ export function SftmModulePanel({
   };
 
   const handleDelete = async (endpoint: string, id: string) => {
-    try {
-      const res = await fetch(`${apiUrl}${endpoint}/${id}`, {
-        method: 'DELETE',
-        headers: authHeaders(),
-      });
-      if (res.ok) {
-        showToast('Élément supprimé.');
-        loadTabData();
-        onRefreshAll();
-      }
-    } catch {}
+    const res = await fetch(`${apiUrl}${endpoint}/${id}`, { method: 'DELETE', headers: authHeaders() });
+    if (res.ok) {
+      showToast('Élément supprimé.');
+      loadTabData();
+      onRefreshAll();
+    }
   };
 
   const handleResolveAlert = async (id: string) => {
-    try {
-      const res = await fetch(`${apiUrl}/api/v1/alerts/${id}/resolve`, {
-        method: 'PUT',
-        headers: authHeaders(),
-        body: JSON.stringify({ notes: 'Résolu depuis SFTMGPS Console' }),
-      });
-      if (res.ok) {
-        showToast('Alerte marquée comme résolue.');
-        onRefreshAll();
-      }
-    } catch {}
+    const res = await fetch(`${apiUrl}/api/v1/alerts/${id}/resolve`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ notes: 'Résolu depuis SFTMGPS Console' }),
+    });
+    if (res.ok) {
+      showToast('Alerte résolue.');
+      onRefreshAll();
+    }
+  };
+
+  const handleCreateRule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/alert-rules`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        ...ruleForm,
+        threshold: ruleForm.threshold ? parseFloat(ruleForm.threshold) : null,
+      }),
+    });
+    if (res.ok) {
+      setRuleForm({ ...ruleForm, name: '' });
+      setShowForm(false);
+      showToast("Règle d'alerte activée !");
+      loadTabData();
+    }
+  };
+
+  const handleToggleRule = async (id: string) => {
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/alert-rules/${id}/toggle`, {
+      method: 'PUT',
+      headers: authHeaders(),
+    });
+    if (res.ok) loadTabData();
   };
 
   const handleCreateVehicle = async (e: React.FormEvent) => {
@@ -161,7 +305,7 @@ export function SftmModulePanel({
     if (res.ok) {
       setVForm({ name: '', license_plate: '', type: 'car', fuel_capacity: '60' });
       setShowForm(false);
-      showToast('Véhicule ajouté avec succès.');
+      showToast('Véhicule ajouté.');
       loadTabData();
       onRefreshAll();
     }
@@ -182,6 +326,30 @@ export function SftmModulePanel({
     }
   };
 
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/tasks`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(taskForm),
+    });
+    if (res.ok) {
+      setTaskForm({ vehicle_id: '', title: '', priority: 'high', pickup_address: '', delivery_address: '', due_at: '' });
+      setShowForm(false);
+      showToast('Mission planifiée !');
+      loadTabData();
+    }
+  };
+
+  const handleTaskStatus = async (id: string, status: string) => {
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/tasks/${id}/status`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) loadTabData();
+  };
+
   const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aForm.vehicle_id || !aForm.driver_id) return;
@@ -193,18 +361,7 @@ export function SftmModulePanel({
     if (res.ok) {
       setAForm({ vehicle_id: '', driver_id: '' });
       setShowForm(false);
-      showToast('Affectation créée.');
-      loadTabData();
-    }
-  };
-
-  const handleReleaseAssignment = async (id: string) => {
-    const res = await fetch(`${apiUrl}/api/v1/assignments/${id}/release`, {
-      method: 'PUT',
-      headers: authHeaders(),
-    });
-    if (res.ok) {
-      showToast('Affectation clôturée.');
+      showToast('Affectation active.');
       loadTabData();
     }
   };
@@ -225,7 +382,7 @@ export function SftmModulePanel({
     if (res.ok) {
       setFForm({ vehicle_id: '', amount_liters: '', cost: '', odometer: '' });
       setShowForm(false);
-      showToast('Plein de carburant enregistré.');
+      showToast('Plein enregistré.');
       loadTabData();
     }
   };
@@ -251,33 +408,109 @@ export function SftmModulePanel({
     }
   };
 
-  const handleExportCsv = async () => {
-    let rows: any[] = [];
-    if (reportType === 'vehicles') rows = vehiclesList;
-    else if (reportType === 'alerts') rows = alerts;
-    else {
-      const res = await fetch(`${apiUrl}/api/v1/${reportType}`, { headers: authHeaders() });
-      if (res.ok) rows = await res.json();
+  const handleCreateExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/expenses`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        ...expForm,
+        amount: parseFloat(expForm.amount),
+      }),
+    });
+    if (res.ok) {
+      setExpForm({ vehicle_id: '', category: 'toll', amount: '', description: '' });
+      setShowForm(false);
+      showToast('Dépense enregistrée.');
+      loadTabData();
     }
-    if (!rows || rows.length === 0) {
-      showToast('Aucune donnée à exporter.');
-      return;
-    }
-    const keys = Object.keys(rows[0]);
-    const csv = [
-      keys.join(','),
-      ...rows.map((r) => keys.map((k) => JSON.stringify(r[k] ?? '')).join(',')),
-    ].join('\n');
+  };
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const handleCreateSensor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/sensors`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(sensorForm),
+    });
+    if (res.ok) {
+      setSensorForm({ ...sensorForm, name: '' });
+      setShowForm(false);
+      showToast('Capteur télématique configuré.');
+      loadTabData();
+    }
+  };
+
+  const handleSendHardwareCommand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/commands`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(cmdForm),
+    });
+    if (res.ok) {
+      setShowForm(false);
+      showToast(`Commande ${cmdForm.channel} envoyée et acquittée !`);
+      loadTabData();
+    }
+  };
+
+  const handleCreateShareLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/share-links`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        vehicle_id: shareForm.vehicle_id,
+        label: shareForm.label,
+        duration_minutes: parseInt(shareForm.duration_minutes, 10) || 0,
+      }),
+    });
+    if (res.ok) {
+      setShowForm(false);
+      showToast('Lien de partage Live généré !');
+      loadTabData();
+    }
+  };
+
+  const fetchReportRows = async () => {
+    const h = authHeaders();
+    if (reportType === 'vehicles') return vehiclesList;
+    if (reportType === 'alerts') return alerts;
+    if (reportType === 'expenses') {
+      const r = await fetch(`${apiUrl}/api/v1/fleet-tools/expenses`, { headers: h });
+      return r.ok ? await r.json() : [];
+    }
+    if (reportType === 'eco') {
+      const r = await fetch(`${apiUrl}/api/v1/fleet-tools/eco-driving`, { headers: h });
+      return r.ok ? await r.json() : [];
+    }
+    const r = await fetch(`${apiUrl}/api/v1/${reportType}`, { headers: h });
+    return r.ok ? await r.json() : [];
+  };
+
+  const handleExportReport = async (format: 'csv' | 'json') => {
+    const rows = await fetchReportRows();
+    if (!rows || rows.length === 0) return showToast('Aucune donnée à exporter.');
+
+    let blob: Blob;
+    if (format === 'json') {
+      blob = new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' });
+    } else {
+      const keys = Object.keys(rows[0]);
+      const csv = [keys.join(','), ...rows.map((r: any) => keys.map((k) => JSON.stringify(r[k] ?? '')).join(','))].join('\n');
+      blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sftmgps-${reportType}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `sftmgps-${reportType}-${new Date().toISOString().slice(0, 10)}.${format}`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`Rapport ${reportType.toUpperCase()} téléchargé !`);
+    showToast(`Rapport ${format.toUpperCase()} téléchargé !`);
   };
+
+  const totalExpensesAmount = expensesList.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -288,128 +521,464 @@ export function SftmModulePanel({
         </div>
       )}
 
-      {/* ─── EVENTS / ALERTS ─────────────────────────────────────────────── */}
+      {/* ─── 1. EVENTS & CUSTOM ALERT RULES ──────────────────────────────── */}
       {tab === 'events' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
-          {alerts.length === 0 ? (
-            <div className="text-center py-12 text-slate-500 text-xs space-y-2">
-              <Bell className="w-8 h-8 mx-auto text-slate-600" />
-              <p>Aucun événement récent détecté.</p>
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[11px] font-bold">
+            <button
+              onClick={() => setEventsSub('live')}
+              className={`py-1.5 rounded-lg cursor-pointer ${eventsSub === 'live' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+            >
+              Flux Live ({alerts.length})
+            </button>
+            <button
+              onClick={() => setEventsSub('rules')}
+              className={`py-1.5 rounded-lg cursor-pointer ${eventsSub === 'rules' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+            >
+              Règles d&apos;Alertes
+            </button>
+          </div>
+
+          {eventsSub === 'live' ? (
+            <div className="flex-1 overflow-y-auto p-3 space-y-2">
+              {alerts.length === 0 ? (
+                <div className="text-center py-12 text-slate-500 text-xs space-y-2">
+                  <Bell className="w-8 h-8 mx-auto text-slate-600" />
+                  <p>Aucun événement récent détecté.</p>
+                </div>
+              ) : (
+                alerts.map((alert: any) => (
+                  <div key={alert.id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl space-y-2">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                        <Bell className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-bold text-cyan-400 uppercase">
+                            {alert.vehicles?.name || 'Véhicule'}
+                          </span>
+                          <span className="text-[10px] text-slate-500">
+                            {new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-200 font-medium mt-0.5">{alert.message}</p>
+                      </div>
+                    </div>
+                    {!alert.resolved && (
+                      <button
+                        onClick={() => handleResolveAlert(alert.id)}
+                        className="w-full py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold cursor-pointer"
+                      >
+                        Marquer comme résolu
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
           ) : (
-            alerts.map((alert: any) => (
-              <div
-                key={alert.id}
-                className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl space-y-2 hover:border-slate-700 transition-all"
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <div className="flex items-start gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
-                    <Bell className="w-4 h-4" />
+                <Plus className="w-4 h-4" /> Nouvelle Règle d&apos;Événement
+              </button>
+
+              {showForm && (
+                <form onSubmit={handleCreateRule} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                  <input
+                    required
+                    placeholder="Nom (ex: Survitesse Autoroute)"
+                    value={ruleForm.name}
+                    onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={ruleForm.type}
+                      onChange={(e) => setRuleForm({ ...ruleForm, type: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                    >
+                      <option value="overspeed">Survitesse (km/h)</option>
+                      <option value="geofence_exit">Sortie Geofence</option>
+                      <option value="geofence_enter">Entrée Geofence</option>
+                      <option value="idling">Ralenti Excessif (min)</option>
+                      <option value="fuel_drop">Chute Carburant (L)</option>
+                      <option value="sos">Bouton SOS</option>
+                    </select>
+                    <input
+                      type="number"
+                      placeholder="Seuil (ex: 120)"
+                      value={ruleForm.threshold}
+                      onChange={(e) => setRuleForm({ ...ruleForm, threshold: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                    />
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex justify-between items-center">
-                      <span className="text-[10px] font-bold text-cyan-400 uppercase">
-                        {alert.vehicles?.name || 'Véhicule'}
-                      </span>
-                      <span className="text-[10px] text-slate-500">
-                        {new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-200 font-medium mt-0.5">{alert.message}</p>
+                  <div className="flex items-center justify-between text-[11px] text-slate-300 pt-1">
+                    <label className="flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={ruleForm.notify_sound}
+                        onChange={(e) => setRuleForm({ ...ruleForm, notify_sound: e.target.checked })}
+                      />
+                      Son
+                    </label>
+                    <label className="flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={ruleForm.notify_email}
+                        onChange={(e) => setRuleForm({ ...ruleForm, notify_email: e.target.checked })}
+                      />
+                      Email
+                    </label>
+                    <label className="flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={ruleForm.notify_sms}
+                        onChange={(e) => setRuleForm({ ...ruleForm, notify_sms: e.target.checked })}
+                      />
+                      SMS
+                    </label>
+                  </div>
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
+                    Activer la règle
+                  </button>
+                </form>
+              )}
+
+              {alertRules.map((r) => (
+                <div key={r.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-bold text-slate-100">{r.name}</p>
+                    <p className="text-[10px] text-cyan-400 uppercase">
+                      {r.type} {r.threshold ? `• Seuil: ${r.threshold}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => handleToggleRule(r.id)} className="text-emerald-400 cursor-pointer">
+                      {r.is_active ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5 text-slate-600" />}
+                    </button>
+                    <button
+                      onClick={() => handleDelete('/api/v1/fleet-tools/alert-rules', r.id)}
+                      className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-                {!alert.resolved && (
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ─── 2. GEOFENCES + POI + PLANNED ROUTES ─────────────────────────── */}
+      {tab === 'geofences' && (
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-3 gap-1 bg-slate-950/40 text-[10px] font-bold">
+            <button
+              onClick={() => setZonesSub('geofences')}
+              className={`py-1.5 rounded-lg cursor-pointer ${zonesSub === 'geofences' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+            >
+              Zones ({geofences.length})
+            </button>
+            <button
+              onClick={() => setZonesSub('pois')}
+              className={`py-1.5 rounded-lg cursor-pointer ${zonesSub === 'pois' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+            >
+              POI ({pois.length})
+            </button>
+            <button
+              onClick={() => setZonesSub('routes')}
+              className={`py-1.5 rounded-lg cursor-pointer ${zonesSub === 'routes' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}
+            >
+              Routes ({plannedRoutes.length})
+            </button>
+          </div>
+
+          {zonesSub === 'geofences' && (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-2.5">
+                <p className="text-[11px] font-bold text-cyan-400 flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4" /> Nouvelle Zone Geofence
+                </p>
+                <input
+                  type="text"
+                  placeholder="Nom (ex: Dépôt Casablanca)"
+                  value={gForm.name}
+                  onChange={(e) => setGForm({ ...gForm, name: e.target.value })}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    placeholder="Rayon (m)"
+                    value={gForm.radius}
+                    onChange={(e) => setGForm({ ...gForm, radius: e.target.value })}
+                    className="w-28 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100"
+                  />
+                  {!drawingGeofence ? (
+                    <button
+                      onClick={() => {
+                        if (!gForm.name.trim()) return showToast('Saisissez un nom.');
+                        onStartDrawGeofence(gForm.name, parseFloat(gForm.radius) || 500);
+                      }}
+                      className="flex-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 rounded-xl text-xs cursor-pointer"
+                    >
+                      Placer sur carte
+                    </button>
+                  ) : (
+                    <button
+                      onClick={onCancelDrawGeofence}
+                      className="flex-1 bg-rose-600 text-white font-bold py-2 rounded-xl text-xs cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  )}
+                </div>
+                {drawingGeofence && (
+                  <p className="text-[11px] text-amber-300 animate-pulse">Cliquez sur la carte pour placer la zone !</p>
+                )}
+              </div>
+
+              {geofences.map((g) => (
+                <div key={g.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-bold text-slate-100">{g.name}</p>
+                    <p className="text-[10px] text-cyan-400 uppercase">
+                      {g.type} {g.radius_meters ? `• ${g.radius_meters} m` : ''}
+                    </p>
+                  </div>
                   <button
-                    onClick={() => handleResolveAlert(alert.id)}
-                    className="w-full py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold transition-all cursor-pointer"
+                    onClick={() => handleDelete('/api/v1/geofences', g.id)}
+                    className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
                   >
-                    Marquer comme résolu
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {zonesSub === 'pois' && (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                <p className="text-[11px] font-bold text-emerald-400 flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4" /> Ajouter Point d&apos;Intérêt (POI)
+                </p>
+                <input
+                  placeholder="Nom du POI (ex: Client Marjane)"
+                  value={poiForm.name}
+                  onChange={(e) => setPoiForm({ ...poiForm, name: e.target.value })}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={poiForm.category}
+                    onChange={(e) => setPoiForm({ ...poiForm, category: e.target.value })}
+                    className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  >
+                    <option value="client">Client</option>
+                    <option value="depot">Dépôt / Entrepôt</option>
+                    <option value="station">Station Service</option>
+                    <option value="parking">Parking</option>
+                    <option value="danger">Zone Danger</option>
+                  </select>
+                  <input
+                    type="color"
+                    value={poiForm.color}
+                    onChange={(e) => setPoiForm({ ...poiForm, color: e.target.value })}
+                    className="w-full h-9 bg-slate-900 border border-slate-800 rounded-xl p-1 cursor-pointer"
+                  />
+                </div>
+                {!placingPoi ? (
+                  <button
+                    onClick={() => {
+                      if (!poiForm.name.trim()) return showToast('Nom du POI requis.');
+                      onStartPlacePoi(poiForm);
+                    }}
+                    className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer"
+                  >
+                    Cliquer sur la carte pour placer
+                  </button>
+                ) : (
+                  <button
+                    onClick={onCancelPlacePoi}
+                    className="w-full py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
+                  >
+                    Annuler placement POI
                   </button>
                 )}
               </div>
-            ))
+
+              {pois.map((p) => (
+                <div
+                  key={p.id}
+                  onClick={() => onFocusCoords(p.latitude, p.longitude)}
+                  className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between cursor-pointer hover:border-emerald-500/40"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: p.color || '#10b981' }} />
+                    <div>
+                      <p className="text-xs font-bold text-slate-100">{p.name}</p>
+                      <p className="text-[10px] text-slate-400 uppercase">{p.category}</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDelete('/api/v1/fleet-tools/pois', p.id);
+                    }}
+                    className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {zonesSub === 'routes' && (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                <p className="text-[11px] font-bold text-cyan-400 flex items-center gap-1.5">
+                  <Route className="w-4 h-4" /> Tracer un Itinéraire Planifié
+                </p>
+                <input
+                  placeholder="Nom (ex: Axe Casa - Rabat)"
+                  value={routeForm.name}
+                  onChange={(e) => setRouteForm({ ...routeForm, name: e.target.value })}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                />
+                {!drawingRoute ? (
+                  <button
+                    onClick={() => {
+                      if (!routeForm.name.trim()) return showToast("Nom d'itinéraire requis.");
+                      onStartDrawRoute(routeForm.name, routeForm.color);
+                    }}
+                    className="w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold cursor-pointer"
+                  >
+                    Tracer les points sur la carte
+                  </button>
+                ) : (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-amber-300">
+                      Points placés : <strong>{routeWaypointsCount}</strong> (cliquez sur la carte)
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={onFinishDrawRoute}
+                        disabled={routeWaypointsCount < 2}
+                        className="py-2 rounded-xl bg-emerald-600 disabled:opacity-40 text-white font-bold cursor-pointer"
+                      >
+                        Enregistrer
+                      </button>
+                      <button
+                        onClick={onCancelDrawRoute}
+                        className="py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {plannedRoutes.map((rt) => (
+                <div
+                  key={rt.id}
+                  onClick={() => {
+                    if (Array.isArray(rt.waypoints) && rt.waypoints[0]) {
+                      onFocusCoords(rt.waypoints[0][0], rt.waypoints[0][1]);
+                    }
+                  }}
+                  className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between cursor-pointer hover:border-cyan-500/40"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-slate-100">{rt.name}</p>
+                    <p className="text-[10px] text-cyan-400">{rt.distance_km} km • {rt.waypoints?.length || 0} pts</p>
+                  </div>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDelete('/api/v1/fleet-tools/routes', rt.id);
+                    }}
+                    className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
 
-      {/* ─── GEOFENCES ───────────────────────────────────────────────────── */}
-      {tab === 'geofences' && (
+      {/* ─── 3. ECO-DRIVING SCORECARD (WIALON / SAMSARA PRO) ─────────────── */}
+      {tab === 'eco' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-2.5">
-            <p className="text-[11px] font-bold text-cyan-400 flex items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4" /> Créer une Zone Circulaire
+          <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 border border-emerald-500/30 text-xs">
+            <p className="font-extrabold text-emerald-300 flex items-center gap-1.5">
+              <Award className="w-4 h-4" /> Analyse Eco-Driving & Sécurité (7j)
             </p>
-            <input
-              type="text"
-              placeholder="Nom de la zone (ex: Dépôt Casa)"
-              value={gForm.name}
-              onChange={(e) => setGForm({ ...gForm, name: e.target.value })}
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
-            />
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                placeholder="Rayon (m)"
-                value={gForm.radius}
-                onChange={(e) => setGForm({ ...gForm, radius: e.target.value })}
-                className="w-28 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
-              />
-              {!drawingGeofence ? (
-                <button
-                  onClick={() => {
-                    if (!gForm.name.trim()) return showToast('Saisissez un nom de zone.');
-                    onStartDrawGeofence(gForm.name, parseFloat(gForm.radius) || 500);
-                  }}
-                  className="flex-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 rounded-xl text-xs transition-all cursor-pointer"
-                >
-                  Placer sur la carte
-                </button>
-              ) : (
-                <button
-                  onClick={onCancelDrawGeofence}
-                  className="flex-1 bg-rose-600 hover:bg-rose-500 text-white font-bold py-2 rounded-xl text-xs transition-all cursor-pointer"
-                >
-                  Annuler placement
-                </button>
-              )}
-            </div>
-            {drawingGeofence && (
-              <p className="text-[11px] text-amber-300 animate-pulse">
-                Cliquez n&apos;importe où sur la carte pour placer la zone !
-              </p>
-            )}
+            <p className="text-[10px] text-slate-400 mt-0.5">
+              Score calculé automatiquement selon survitesses, ralenti moteur et alertes.
+            </p>
           </div>
 
-          {geofences.length === 0 ? (
-            <div className="text-center py-8 text-slate-500 text-xs">
-              <MapPin className="w-7 h-7 mx-auto mb-2 opacity-40" />
-              Aucune zone configurée.
-            </div>
+          {loading ? (
+            <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-400 my-6" />
+          ) : ecoScores.length === 0 ? (
+            <div className="text-center py-10 text-slate-500 text-xs">Aucun véhicule à évaluer.</div>
           ) : (
-            geofences.map((g) => (
+            ecoScores.map((item) => (
               <div
-                key={g.id}
-                className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between"
+                key={item.vehicleId}
+                onClick={() => onSelectVehicleForMap(item.vehicleId)}
+                className="p-3 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-2 cursor-pointer hover:border-emerald-500/40"
               >
-                <div>
-                  <p className="text-xs font-bold text-slate-100">{g.name}</p>
-                  <p className="text-[10px] text-cyan-400 uppercase">
-                    {g.type} {g.radius_meters ? `• ${g.radius_meters} m` : ''}
-                  </p>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-bold text-slate-100">{item.name}</p>
+                    <p className="text-[10px] text-slate-500">{item.licensePlate}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-black text-emerald-400">{item.score}/100</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-lg text-xs font-black ${
+                        item.score >= 80
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : item.score >= 60
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                      }`}
+                    >
+                      {item.grade}
+                    </span>
+                  </div>
                 </div>
-                <button
-                  onClick={() => handleDelete('/api/v1/geofences', g.id)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      item.score >= 80 ? 'bg-emerald-500' : item.score >= 60 ? 'bg-amber-500' : 'bg-rose-500'
+                    }`}
+                    style={{ width: `${item.score}%` }}
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-1 text-[10px] text-slate-400 pt-1">
+                  <span>Survitesses: <strong className="text-slate-200">{item.overspeedEvents}</strong></span>
+                  <span>Max: <strong className="text-slate-200">{item.maxSpeed} km/h</strong></span>
+                  <span>Alertes: <strong className="text-slate-200">{item.alertsCount}</strong></span>
+                </div>
               </div>
             ))
           )}
         </div>
       )}
 
-      {/* ─── VEHICLES ────────────────────────────────────────────────────── */}
+      {/* ─── 4. VEHICLES ─────────────────────────────────────────────────── */}
       {tab === 'vehicles' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <button
@@ -476,22 +1045,34 @@ export function SftmModulePanel({
                     <p className="text-[10px] text-slate-400">{v.license_plate} • {v.type}</p>
                   </div>
                 </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDelete('/api/v1/vehicles', v.id);
-                  }}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTriggerDemoSimulation(v.id);
+                    }}
+                    title="Simuler déplacement GPS en direct"
+                    className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+                  >
+                    <PlayCircle className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDelete('/api/v1/vehicles', v.id);
+                    }}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))
           )}
         </div>
       )}
 
-      {/* ─── GPS DEVICES ─────────────────────────────────────────────────── */}
+      {/* ─── 5. GPS DEVICES + LIVE SIMULATOR ─────────────────────────────── */}
       {tab === 'devices' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <button
@@ -499,6 +1080,18 @@ export function SftmModulePanel({
             className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Configurer Nouveau Boîtier
+          </button>
+
+          <button
+            onClick={() => onTriggerDemoSimulation()}
+            className={`w-full py-2 rounded-xl border font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer ${
+              simulatingDemo
+                ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-emerald-400'
+            }`}
+          >
+            <PlayCircle className="w-4 h-4" />
+            {simulatingDemo ? 'Arrêter Simulation GPS Live' : 'Tester Flux GPS Temps Réel (Démo)'}
           </button>
 
           <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 text-[11px] space-y-1.5">
@@ -511,31 +1104,201 @@ export function SftmModulePanel({
             </p>
           </div>
 
-          {loading ? (
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-400 my-6" />
-          ) : (
-            items.map((d) => (
-              <div key={d.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold font-mono text-slate-100 truncate">{d.imei}</p>
-                    <p className="text-[10px] text-slate-400 uppercase">{d.model || 'GPS'} • {d.status}</p>
-                  </div>
+          {items.map((d) => (
+            <div key={d.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold font-mono text-slate-100 truncate">{d.imei}</p>
+                  <p className="text-[10px] text-slate-400 uppercase">{d.model || 'GPS'} • {d.status}</p>
                 </div>
-                <button
-                  onClick={() => handleDelete('/api/v1/gps-devices', d.id)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
               </div>
-            ))
+              <button
+                onClick={() => handleDelete('/api/v1/gps-devices', d.id)}
+                className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ─── 6. SENSORS & GPRS/SMS COMMANDS ──────────────────────────────── */}
+      {tab === 'sensors' && (
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[10px] font-bold">
+            <button
+              onClick={() => setSensorsSub('sensors')}
+              className={`py-1.5 rounded-lg cursor-pointer ${sensorsSub === 'sensors' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+            >
+              Capteurs IO/CAN
+            </button>
+            <button
+              onClick={() => setSensorsSub('commands')}
+              className={`py-1.5 rounded-lg cursor-pointer ${sensorsSub === 'commands' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}
+            >
+              Commandes GPRS/SMS
+            </button>
+          </div>
+
+          {sensorsSub === 'sensors' ? (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Ajouter Capteur Télématique
+              </button>
+
+              {showForm && (
+                <form onSubmit={handleCreateSensor} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                  <select
+                    required
+                    value={sensorForm.vehicle_id}
+                    onChange={(e) => setSensorForm({ ...sensorForm, vehicle_id: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  >
+                    <option value="">-- Véhicule --</option>
+                    {vehiclesList.map((v) => (
+                      <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    required
+                    placeholder="Nom (ex: Sonde Frigo / Réservoir)"
+                    value={sensorForm.name}
+                    onChange={(e) => setSensorForm({ ...sensorForm, name: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      placeholder="Param (adc1)"
+                      value={sensorForm.io_param}
+                      onChange={(e) => setSensorForm({ ...sensorForm, io_param: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100 font-mono"
+                    />
+                    <input
+                      placeholder="Valeur"
+                      value={sensorForm.last_value}
+                      onChange={(e) => setSensorForm({ ...sensorForm, last_value: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                    />
+                    <input
+                      placeholder="Unité (°C/L)"
+                      value={sensorForm.unit}
+                      onChange={(e) => setSensorForm({ ...sensorForm, unit: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                    />
+                  </div>
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
+                    Enregistrer Capteur
+                  </button>
+                </form>
+              )}
+
+              {sensorsList.map((s) => (
+                <div key={s.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <Activity className="w-4 h-4 text-emerald-400" />
+                    <div>
+                      <p className="text-xs font-bold text-slate-100">{s.name}</p>
+                      <p className="text-[10px] text-slate-400 font-mono">
+                        {s.vehicle_name || 'Véhicule'} • {s.io_param} = <strong className="text-cyan-400">{s.last_value || '--'} {s.unit}</strong>
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleDelete('/api/v1/fleet-tools/sensors', s.id)}
+                    className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="w-full py-2 rounded-xl bg-cyan-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Terminal className="w-4 h-4" /> Envoyer Commande GPRS / SMS
+              </button>
+
+              {showForm && (
+                <form onSubmit={handleSendHardwareCommand} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                  <select
+                    required
+                    value={cmdForm.vehicle_id}
+                    onChange={(e) => setCmdForm({ ...cmdForm, vehicle_id: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  >
+                    <option value="">-- Véhicule --</option>
+                    {vehiclesList.map((v) => (
+                      <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={cmdForm.channel}
+                      onChange={(e) => setCmdForm({ ...cmdForm, channel: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                    >
+                      <option value="GPRS">Canal GPRS (TCP)</option>
+                      <option value="SMS">Canal SMS</option>
+                    </select>
+                    <select
+                      value={cmdForm.command_type}
+                      onChange={(e) => {
+                        const t = e.target.value;
+                        const mapPayload: Record<string, string> = {
+                          engine_stop: 'RELAY,1#',
+                          engine_resume: 'RELAY,0#',
+                          locate_now: 'WHERE#',
+                          set_interval: 'TIMER,10,10#',
+                          reboot: 'RESET#',
+                        };
+                        setCmdForm({ ...cmdForm, command_type: t, payload: mapPayload[t] || '' });
+                      }}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                    >
+                      <option value="engine_stop">Couper Moteur</option>
+                      <option value="engine_resume">Rétablir Moteur</option>
+                      <option value="locate_now">Position Immédiate</option>
+                      <option value="set_interval">Intervalle 10s</option>
+                      <option value="reboot">Reboot Traceur</option>
+                      <option value="custom">Personnalisée</option>
+                    </select>
+                  </div>
+                  <input
+                    required
+                    placeholder="Trame brute (ex: RELAY,1#)"
+                    value={cmdForm.payload}
+                    onChange={(e) => setCmdForm({ ...cmdForm, payload: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 font-mono"
+                  />
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
+                    Transmettre au boîtier
+                  </button>
+                </form>
+              )}
+
+              {commandsList.map((c) => (
+                <div key={c.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-1">
+                  <div className="flex justify-between text-[10px]">
+                    <span className="font-bold text-cyan-400">{c.vehicle_name || 'Véhicule'} • {c.channel}</span>
+                    <span className="text-emerald-400 uppercase font-bold">{c.status}</span>
+                  </div>
+                  <p className="text-xs font-mono text-slate-200">{c.payload}</p>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
 
-      {/* ─── DRIVERS ─────────────────────────────────────────────────────── */}
+      {/* ─── 7. DRIVERS ──────────────────────────────────────────────────── */}
       {tab === 'drivers' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <button
@@ -566,272 +1329,541 @@ export function SftmModulePanel({
             </form>
           )}
 
-          {loading ? (
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-400 my-6" />
-          ) : (
-            items.map((dr) => (
-              <div key={dr.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <Users className="w-4 h-4 text-emerald-400" />
-                  <div>
-                    <p className="text-xs font-bold text-slate-100">Permis: {dr.license_number}</p>
-                    <p className="text-[10px] text-slate-400">{dr.phone || 'Sans téléphone'} • {dr.status}</p>
-                  </div>
+          {items.map((dr) => (
+            <div key={dr.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Users className="w-4 h-4 text-emerald-400" />
+                <div>
+                  <p className="text-xs font-bold text-slate-100">Permis: {dr.license_number}</p>
+                  <p className="text-[10px] text-slate-400">{dr.phone || 'Sans téléphone'} • {dr.status}</p>
                 </div>
-                <button
-                  onClick={() => handleDelete('/api/v1/drivers', dr.id)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
               </div>
-            ))
-          )}
+              <button
+                onClick={() => handleDelete('/api/v1/drivers', dr.id)}
+                className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
         </div>
       )}
 
-      {/* ─── ASSIGNMENTS ─────────────────────────────────────────────────── */}
+      {/* ─── 8. TASKS (DISPATCH) & ASSIGNMENTS ───────────────────────────── */}
       {tab === 'assignments' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Nouvelle Affectation
-          </button>
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[10px] font-bold">
+            <button
+              onClick={() => setTasksSub('tasks')}
+              className={`py-1.5 rounded-lg cursor-pointer ${tasksSub === 'tasks' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+            >
+              Missions & Tâches
+            </button>
+            <button
+              onClick={() => setTasksSub('assignments')}
+              className={`py-1.5 rounded-lg cursor-pointer ${tasksSub === 'assignments' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}
+            >
+              Chauffeurs Affectés
+            </button>
+          </div>
 
-          {showForm && (
-            <form onSubmit={handleCreateAssignment} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
-              <select
-                required
-                value={aForm.vehicle_id}
-                onChange={(e) => setAForm({ ...aForm, vehicle_id: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+          {tasksSub === 'tasks' ? (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <option value="">-- Véhicule --</option>
-                {vehiclesList.map((v) => (
-                  <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
-                ))}
-              </select>
-              <select
-                required
-                value={aForm.driver_id}
-                onChange={(e) => setAForm({ ...aForm, driver_id: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
-              >
-                <option value="">-- Chauffeur --</option>
-                {driversCache.map((d) => (
-                  <option key={d.id} value={d.id}>{d.license_number}</option>
-                ))}
-              </select>
-              <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
-                Affecter
+                <ClipboardList className="w-4 h-4" /> Nouvelle Mission / Livraison
               </button>
-            </form>
-          )}
 
-          {loading ? (
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-400 my-6" />
-          ) : (
-            items.map((a) => (
-              <div key={a.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-2">
-                <div className="flex items-center gap-2">
-                  <Link2 className="w-4 h-4 text-cyan-400" />
-                  <p className="text-xs font-bold text-slate-100">
-                    {a.vehicles?.name || 'Véhicule'} → {a.drivers?.license_number || 'Chauffeur'}
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleReleaseAssignment(a.id)}
-                  className="w-full py-1 rounded-lg bg-slate-800 hover:bg-rose-950/50 text-slate-300 hover:text-rose-400 text-[11px] font-bold cursor-pointer"
-                >
-                  Clôturer l&apos;affectation
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-      )}
+              {showForm && (
+                <form onSubmit={handleCreateTask} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                  <input
+                    required
+                    placeholder="Titre (ex: Livraison Port Tanger Med)"
+                    value={taskForm.title}
+                    onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={taskForm.vehicle_id}
+                      onChange={(e) => setTaskForm({ ...taskForm, vehicle_id: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                    >
+                      <option value="">-- Véhicule --</option>
+                      {vehiclesList.map((v) => (
+                        <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={taskForm.priority}
+                      onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                    >
+                      <option value="normal">Normale</option>
+                      <option value="high">Haute</option>
+                      <option value="urgent">Urgente</option>
+                    </select>
+                  </div>
+                  <input
+                    placeholder="Adresse de départ"
+                    value={taskForm.pickup_address}
+                    onChange={(e) => setTaskForm({ ...taskForm, pickup_address: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                  />
+                  <input
+                    placeholder="Adresse de livraison"
+                    value={taskForm.delivery_address}
+                    onChange={(e) => setTaskForm({ ...taskForm, delivery_address: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                  />
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
+                    Dispatcher la mission
+                  </button>
+                </form>
+              )}
 
-      {/* ─── FUEL ────────────────────────────────────────────────────────── */}
-      {tab === 'fuel' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Enregistrer Carburant
-          </button>
-
-          {showForm && (
-            <form onSubmit={handleCreateFuel} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
-              <select
-                required
-                value={fForm.vehicle_id}
-                onChange={(e) => setFForm({ ...fForm, vehicle_id: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
-              >
-                <option value="">-- Véhicule --</option>
-                {vehiclesList.map((v) => (
-                  <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
-                ))}
-              </select>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  required
-                  type="number"
-                  step="0.1"
-                  placeholder="Litres"
-                  value={fForm.amount_liters}
-                  onChange={(e) => setFForm({ ...fForm, amount_liters: e.target.value })}
-                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
-                />
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="Coût (MAD)"
-                  value={fForm.cost}
-                  onChange={(e) => setFForm({ ...fForm, cost: e.target.value })}
-                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
-                />
-              </div>
-              <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
-                Enregistrer
-              </button>
-            </form>
-          )}
-
-          {loading ? (
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-400 my-6" />
-          ) : (
-            items.map((f) => (
-              <div key={f.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <Fuel className="w-4 h-4 text-amber-400" />
-                  <div>
-                    <p className="text-xs font-bold text-slate-100">
-                      {f.vehicles?.name || 'Véhicule'} • {f.amount_liters} L
-                    </p>
-                    <p className="text-[10px] text-slate-400">{f.cost || 0} MAD</p>
+              {tasksList.map((t) => (
+                <div key={t.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-2">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <p className="text-xs font-bold text-slate-100">{t.title}</p>
+                      <p className="text-[10px] text-cyan-400">
+                        {t.vehicle_name || 'Non assigné'} • Priorité {t.priority}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleDelete('/api/v1/fleet-tools/tasks', t.id)}
+                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {t.delivery_address && <p className="text-[11px] text-slate-400">Destination: {t.delivery_address}</p>}
+                  <div className="flex gap-1 pt-1">
+                    {['pending', 'in_progress', 'completed'].map((st) => (
+                      <button
+                        key={st}
+                        onClick={() => handleTaskStatus(t.id, st)}
+                        className={`flex-1 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                          t.status === st ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'
+                        }`}
+                      >
+                        {st === 'pending' ? 'Attente' : st === 'in_progress' ? 'En cours' : 'Terminée'}
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <button
-                  onClick={() => handleDelete('/api/v1/fuel', f.id)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))
+              ))}
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="w-full py-2 rounded-xl bg-cyan-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Affecter Chauffeur
+              </button>
+              {showForm && (
+                <form onSubmit={handleCreateAssignment} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                  <select
+                    required
+                    value={aForm.vehicle_id}
+                    onChange={(e) => setAForm({ ...aForm, vehicle_id: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  >
+                    <option value="">-- Véhicule --</option>
+                    {vehiclesList.map((v) => (
+                      <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
+                    ))}
+                  </select>
+                  <select
+                    required
+                    value={aForm.driver_id}
+                    onChange={(e) => setAForm({ ...aForm, driver_id: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  >
+                    <option value="">-- Chauffeur --</option>
+                    {driversCache.map((d) => (
+                      <option key={d.id} value={d.id}>{d.license_number}</option>
+                    ))}
+                  </select>
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
+                    Affecter
+                  </button>
+                </form>
+              )}
+              {items.map((a) => (
+                <div key={a.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Link2 className="w-4 h-4 text-cyan-400" />
+                    <span className="text-xs font-bold text-slate-100">
+                      {a.vehicles?.name || 'Véhicule'} → {a.drivers?.license_number || 'Chauffeur'}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
 
-      {/* ─── MAINTENANCE ─────────────────────────────────────────────────── */}
-      {tab === 'maintenance' && (
+      {/* ─── 9. FUEL, MAINTENANCE & TCO EXPENSES ─────────────────────────── */}
+      {tab === 'fuel' && (
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-3 gap-1 bg-slate-950/40 text-[10px] font-bold">
+            <button
+              onClick={() => setFinanceSub('fuel')}
+              className={`py-1.5 rounded-lg cursor-pointer ${financeSub === 'fuel' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+            >
+              Carburant
+            </button>
+            <button
+              onClick={() => setFinanceSub('maintenance')}
+              className={`py-1.5 rounded-lg cursor-pointer ${financeSub === 'maintenance' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+            >
+              Entretien
+            </button>
+            <button
+              onClick={() => setFinanceSub('expenses')}
+              className={`py-1.5 rounded-lg cursor-pointer ${financeSub === 'expenses' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}
+            >
+              Dépenses TCO
+            </button>
+          </div>
+
+          {financeSub === 'fuel' && (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Enregistrer Plein Carburant
+              </button>
+              {showForm && (
+                <form onSubmit={handleCreateFuel} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                  <select
+                    required
+                    value={fForm.vehicle_id}
+                    onChange={(e) => setFForm({ ...fForm, vehicle_id: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  >
+                    <option value="">-- Véhicule --</option>
+                    {vehiclesList.map((v) => (
+                      <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      required
+                      type="number"
+                      step="0.1"
+                      placeholder="Litres"
+                      value={fForm.amount_liters}
+                      onChange={(e) => setFForm({ ...fForm, amount_liters: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                    />
+                    <input
+                      type="number"
+                      step="0.1"
+                      placeholder="Coût (MAD)"
+                      value={fForm.cost}
+                      onChange={(e) => setFForm({ ...fForm, cost: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                    />
+                  </div>
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
+                    Enregistrer
+                  </button>
+                </form>
+              )}
+              {items.map((f) => (
+                <div key={f.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <Fuel className="w-4 h-4 text-amber-400" />
+                    <div>
+                      <p className="text-xs font-bold text-slate-100">{f.vehicles?.name || 'Véhicule'} • {f.amount_liters} L</p>
+                      <p className="text-[10px] text-slate-400">{f.cost || 0} MAD</p>
+                    </div>
+                  </div>
+                  <button onClick={() => handleDelete('/api/v1/fuel', f.id)} className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {financeSub === 'maintenance' && (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Wrench className="w-4 h-4" /> Planifier Entretien
+              </button>
+              {showForm && (
+                <form onSubmit={handleCreateMaintenance} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                  <select
+                    required
+                    value={mForm.vehicle_id}
+                    onChange={(e) => setMForm({ ...mForm, vehicle_id: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  >
+                    <option value="">-- Véhicule --</option>
+                    {vehiclesList.map((v) => (
+                      <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    required
+                    placeholder="Description (ex: Vidange + Freins)"
+                    value={mForm.description}
+                    onChange={(e) => setMForm({ ...mForm, description: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      value={mForm.scheduled_at}
+                      onChange={(e) => setMForm({ ...mForm, scheduled_at: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Coût (MAD)"
+                      value={mForm.cost}
+                      onChange={(e) => setMForm({ ...mForm, cost: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                    />
+                  </div>
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
+                    Enregistrer
+                  </button>
+                </form>
+              )}
+              {items.map((m) => (
+                <div key={m.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-bold text-slate-100">{m.description}</p>
+                    <p className="text-[10px] text-slate-400">{m.vehicles?.name || 'Véhicule'} • {m.cost || 0} MAD</p>
+                  </div>
+                  <button onClick={() => handleDelete('/api/v1/maintenance', m.id)} className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {financeSub === 'expenses' && (
+            <div className="flex-1 overflow-y-auto p-3 space-y-3">
+              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
+                <span className="text-xs text-slate-400 flex items-center gap-1.5"><Wallet className="w-4 h-4 text-cyan-400" /> Total Dépenses</span>
+                <strong className="text-sm text-emerald-400 font-black">{totalExpensesAmount.toFixed(2)} MAD</strong>
+              </div>
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="w-full py-2 rounded-xl bg-cyan-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Ajouter Dépense (Péage, Assurance...)
+              </button>
+              {showForm && (
+                <form onSubmit={handleCreateExpense} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
+                  <select
+                    value={expForm.vehicle_id}
+                    onChange={(e) => setExpForm({ ...expForm, vehicle_id: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  >
+                    <option value="">-- Véhicule (Optionnel) --</option>
+                    {vehiclesList.map((v) => (
+                      <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
+                    ))}
+                  </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={expForm.category}
+                      onChange={(e) => setExpForm({ ...expForm, category: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                    >
+                      <option value="toll">Péage Autoroute</option>
+                      <option value="insurance">Assurance</option>
+                      <option value="tires">Pneumatiques</option>
+                      <option value="tax">Taxe / Vignette</option>
+                      <option value="repair">Réparation</option>
+                      <option value="fine">Amende</option>
+                    </select>
+                    <input
+                      required
+                      type="number"
+                      step="0.01"
+                      placeholder="Montant MAD"
+                      value={expForm.amount}
+                      onChange={(e) => setExpForm({ ...expForm, amount: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                    />
+                  </div>
+                  <input
+                    placeholder="Note / Référence facture"
+                    value={expForm.description}
+                    onChange={(e) => setExpForm({ ...expForm, description: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                  />
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
+                    Enregistrer
+                  </button>
+                </form>
+              )}
+              {expensesList.map((ex) => (
+                <div key={ex.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-bold text-slate-100 uppercase">{ex.category} • {ex.amount} MAD</p>
+                    <p className="text-[10px] text-slate-400">{ex.vehicle_name || 'Flotte'} {ex.description ? `• ${ex.description}` : ''}</p>
+                  </div>
+                  <button
+                    onClick={() => handleDelete('/api/v1/fleet-tools/expenses', ex.id)}
+                    className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ─── 10. LIVE SHARING LINKS (GPSWOX SHARING) ─────────────────────── */}
+      {tab === 'sharing' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <button
             onClick={() => setShowForm(!showForm)}
-            className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-4 h-4" /> Planifier Maintenance
+            <Share2 className="w-4 h-4" /> Générer Lien de Suivi Public
           </button>
 
           {showForm && (
-            <form onSubmit={handleCreateMaintenance} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
+            <form onSubmit={handleCreateShareLink} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
               <select
                 required
-                value={mForm.vehicle_id}
-                onChange={(e) => setMForm({ ...mForm, vehicle_id: e.target.value })}
+                value={shareForm.vehicle_id}
+                onChange={(e) => setShareForm({ ...shareForm, vehicle_id: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
               >
-                <option value="">-- Véhicule --</option>
+                <option value="">-- Véhicule à partager --</option>
                 {vehiclesList.map((v) => (
                   <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
                 ))}
               </select>
               <input
-                required
-                placeholder="Description (ex: Vidange + Filtres)"
-                value={mForm.description}
-                onChange={(e) => setMForm({ ...mForm, description: e.target.value })}
+                placeholder="Titre (ex: Suivi Client #402)"
+                value={shareForm.label}
+                onChange={(e) => setShareForm({ ...shareForm, label: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
               />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="date"
-                  value={mForm.scheduled_at}
-                  onChange={(e) => setMForm({ ...mForm, scheduled_at: e.target.value })}
-                  className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
-                />
-                <input
-                  type="number"
-                  placeholder="Coût (MAD)"
-                  value={mForm.cost}
-                  onChange={(e) => setMForm({ ...mForm, cost: e.target.value })}
-                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
-                />
-              </div>
+              <select
+                value={shareForm.duration_minutes}
+                onChange={(e) => setShareForm({ ...shareForm, duration_minutes: e.target.value })}
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+              >
+                <option value="60">Valide 1 Heure</option>
+                <option value="180">Valide 3 Heures</option>
+                <option value="1440">Valide 24 Heures</option>
+                <option value="0">Permanent (jusqu&apos;à révocation)</option>
+              </select>
               <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
-                Enregistrer
+                Créer le lien
               </button>
             </form>
           )}
 
-          {loading ? (
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-400 my-6" />
-          ) : (
-            items.map((m) => (
-              <div key={m.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Wrench className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-100 truncate">{m.description}</p>
-                    <p className="text-[10px] text-slate-400">
-                      {m.vehicles?.name || 'Véhicule'} • {m.cost || 0} MAD
-                    </p>
+          {shareLinks.map((s) => {
+            const fullUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/share/${s.token}`;
+            return (
+              <div key={s.id} className="p-3 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-2">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <p className="text-xs font-bold text-slate-100">{s.label}</p>
+                    <p className="text-[10px] text-emerald-400">{s.vehicle_name}</p>
                   </div>
+                  <button
+                    onClick={() => handleDelete('/api/v1/fleet-tools/share-links', s.id)}
+                    className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <button
-                  onClick={() => handleDelete('/api/v1/maintenance', m.id)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex gap-1.5">
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(fullUrl);
+                      showToast('Lien copié dans le presse-papiers !');
+                    }}
+                    className="flex-1 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" /> Copier
+                  </button>
+                  <a
+                    href={fullUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-lg bg-cyan-600/20 border border-cyan-500/30 text-cyan-300 text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3 h-3" /> Ouvrir
+                  </a>
+                </div>
               </div>
-            ))
-          )}
+            );
+          })}
         </div>
       )}
 
-      {/* ─── REPORTS (EXPORT CSV) ────────────────────────────────────────── */}
+      {/* ─── 11. REPORTS (MULTI-FORMAT EXPORT) ───────────────────────────── */}
       {tab === 'reports' && (
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-3 text-xs">
             <h4 className="font-bold text-slate-100 flex items-center gap-2">
-              <FileBarChart2 className="w-4 h-4 text-emerald-400" /> Générateur de Rapports SFTMGPS
+              <FileBarChart2 className="w-4 h-4 text-emerald-400" /> Centre de Rapports SFTMGPS
             </h4>
             <select
               value={reportType}
               onChange={(e) => setReportType(e.target.value as any)}
               className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
             >
-              <option value="vehicles">Flotte & Véhicules</option>
-              <option value="alerts">Alertes & Événements</option>
+              <option value="vehicles">Inventaire Flotte & Véhicules</option>
+              <option value="eco">Scorecard Eco-Driving & Sécurité</option>
+              <option value="alerts">Journal des Alertes & Événements</option>
               <option value="fuel">Consommation Carburant</option>
-              <option value="maintenance">Coûts de Maintenance</option>
+              <option value="maintenance">Historique Maintenance</option>
+              <option value="expenses">Dépenses & Coût Total (TCO)</option>
             </select>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => handleExportReport('csv')}
+                className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> CSV / Excel
+              </button>
+              <button
+                onClick={() => handleExportReport('json')}
+                className="py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> JSON
+              </button>
+            </div>
             <button
-              onClick={handleExportCsv}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold flex items-center justify-center gap-2 cursor-pointer"
+              onClick={() => window.print()}
+              className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Download className="w-4 h-4" /> Télécharger Rapport CSV
+              <Printer className="w-3.5 h-3.5" /> Imprimer / Sauvegarder PDF
             </button>
           </div>
         </div>
       )}
 
-      {/* ─── SETTINGS ────────────────────────────────────────────────────── */}
+      {/* ─── 12. SETTINGS ────────────────────────────────────────────────── */}
       {tab === 'settings' && (
         <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
           {loading ? (
@@ -850,7 +1882,7 @@ export function SftmModulePanel({
                 <p className="font-mono text-cyan-400">{tenantSettings.subdomain}</p>
               </div>
               <div>
-                <span className="text-slate-500 text-[10px] uppercase">Base de données</span>
+                <span className="text-slate-500 text-[10px] uppercase">Infrastructure</span>
                 <p className="text-emerald-400 font-semibold">PostgreSQL + PostGIS (Contabo Local)</p>
               </div>
             </div>

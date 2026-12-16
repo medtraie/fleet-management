@@ -136,6 +136,33 @@ CREATE TABLE IF NOT EXISTS public.media_snapshots (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS public.vehicle_inspections (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+    driver_name VARCHAR(120),
+    inspection_type VARCHAR(20) NOT NULL DEFAULT 'pre_trip',
+    checklist JSONB NOT NULL DEFAULT '{}'::jsonb,
+    defects TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'ok',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    resolved_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS public.service_intervals (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+    name VARCHAR(150) NOT NULL,
+    every_km NUMERIC(10,0),
+    every_days INT,
+    last_service_km NUMERIC(12,2) NOT NULL DEFAULT 0,
+    last_service_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vehicle_inspections_tenant ON public.vehicle_inspections(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_service_intervals_tenant ON public.service_intervals(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_vehicle_groups_tenant ON public.vehicle_groups(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_driver_messages_tenant ON public.driver_messages(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_media_snapshots_tenant ON public.media_snapshots(tenant_id);

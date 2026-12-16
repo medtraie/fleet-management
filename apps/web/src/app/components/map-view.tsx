@@ -52,10 +52,12 @@ import {
   MessageSquare,
   Camera,
   FolderTree,
+  BarChart3,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
 import { SftmModulePanel } from './sftm-panels';
+import { SftmIntelPanel } from './sftm-intel-panel';
 import {
   SftmBentoCockpit,
   SftmTelemetryGraph,
@@ -86,6 +88,7 @@ type TabId =
   | 'history'
   | 'geofences'
   | 'eco'
+  | 'intel'
   | 'chat'
   | 'vehicles'
   | 'devices'
@@ -1264,6 +1267,7 @@ export default function MapView() {
     { id: 'history', label: 'Trajets', icon: History },
     { id: 'geofences', label: 'Zones/POI', icon: ShieldAlert },
     { id: 'eco', label: 'Eco-Drive', icon: Award },
+    { id: 'intel', label: 'Analyse', icon: BarChart3 },
     { id: 'chat', label: 'Cam/Chat', icon: MessageSquare },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
     { id: 'devices', label: 'Boîtiers', icon: Cpu },
@@ -1282,6 +1286,7 @@ export default function MapView() {
     history: 'Historique & Replay',
     geofences: 'Zones, POI & Routes',
     eco: 'Scorecard Eco-Driving',
+    intel: 'Analyse Trajets, Carburant & CO₂',
     chat: 'Caméra IA & Chat Chauffeurs',
     vehicles: 'Véhicules & Groupes',
     devices: 'Boîtiers & Simulateur GPS',
@@ -1847,7 +1852,16 @@ export default function MapView() {
                 )}
 
                 {/* ALL EXTENDED GPSWOX + ENTERPRISE MODULES */}
-                {activeTab !== 'objects' && activeTab !== 'history' && (
+                {activeTab === 'intel' && (
+                  <SftmIntelPanel
+                    apiUrl={getApiUrl()}
+                    vehiclesList={vehicleList}
+                    onFocusCoords={(lat, lng) => {
+                      if (mapRef.current) mapRef.current.setView([lat, lng], 16);
+                    }}
+                  />
+                )}
+                {activeTab !== 'objects' && activeTab !== 'history' && activeTab !== 'intel' && (
                   <SftmModulePanel
                     tab={activeTab}
                     apiUrl={getApiUrl()}

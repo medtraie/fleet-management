@@ -1,0 +1,358 @@
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
+
+interface Pt {
+  ts: number;
+  lat: number;
+  lng: number;
+  speed: number;
+  ignition: boolean;
+  fuel: number | null;
+}
+
+const toRad = (d: number) => (d * Math.PI) / 180;
+function haversineKm(a: Pt, b: Pt) {
+  const R = 6371;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const x =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+const MOVE_KMH = 3;
+const STOP_GAP_MS = 3 * 60 * 1000;
+const CO2_KG_PER_LITER_DIESEL = 2.68;
+
+@Injectable()
+export class FleetIntelService {
+  constructor(private readonly db: DatabaseService) {}
+
+  private async loadPoints(tenantId: string, vehicleId: string, days: number): Promise<Pt[]> {
+    const owned = await this.db.queryOne(
+      `SELECT id FROM public.vehicles WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
+      [vehicleId, tenantId],
+    );
+    if (!owned) throw new NotFoundException('Véhicule introuvable.');
+
+    const { rows } = await this.db.query(
+      `SELECT EXTRACT(EPOCH FROM timestamp) * 1000 AS ts,
+              latitude::float AS lat, longitude::float AS lng,
+              speed::float AS speed, ignition,
+              fuel_level::float AS fuel
+       FROM public.gps_telemetry
+       WHERE vehicle_id = $1 AND timestamp >= now() - ($2 || ' days')::interval
+       ORDER BY timestamp ASC
+       LIMIT 20000`,
+      [vehicleId, String(days)],
+    );
+    return rows.map((r: any) => ({
+      ts: Number(r.ts),
+      lat: r.lat,
+      lng: r.lng,
+      speed: r.speed || 0,
+      ignition: !!r.ignition,
+      fuel: r.fuel && r.fuel > 0 ? r.fuel : null,
+    }));
+  }
+
+  // ─── Trips & Stops detection (Wialon / Navixy style) ───────────────────────
+  private detectTrips(points: Pt[]) {
+    const trips: any[] = [];
+    const stops: any[] = [];
+    let cur: { start: Pt; last: Pt; dist: number; max: number; sum: number; n: number } | null = null;
+    let stopStart: Pt | null = null;
+    let idleMs = 0;
+
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const prev = points[i - 1];
+      const moving = p.speed > MOVE_KMH;
+
+      if (moving) {
+        if (stopStart && prev) {
+          const dur = p.ts - stopStart.ts;
+          if (dur >= STOP_GAP_MS) {
+            stops.push({
+              start: stopStart.ts,
+              end: p.ts,
+              durationMin: Math.round(dur / 60000),
+              lat: stopStart.lat,
+              lng: stopStart.lng,
+              ignitionOn: stopStart.ignition,
+            });
+          }
+        }
+        stopStart = null;
+        if (!cur) {
+          cur = { start: p, last: p, dist: 0, max: p.speed, sum: p.speed, n: 1 };
+        } else {
+          cur.dist += haversineKm(cur.last, p);
+          cur.max = Math.max(cur.max, p.speed);
+          cur.sum += p.speed;
+          cur.n += 1;
+          cur.last = p;
+        }
+      } else {
+        if (prev && p.ignition && prev.speed <= MOVE_KMH) idleMs += p.ts - prev.ts;
+        if (!stopStart) stopStart = p;
+        if (cur && p.ts - cur.last.ts >= STOP_GAP_MS) {
+          trips.push(this.closeTrip(cur));
+          cur = null;
+        }
+      }
+    }
+    if (cur) trips.push(this.closeTrip(cur));
+    return { trips, stops, idleMinutes: Math.round(idleMs / 60000) };
+  }
+
+  private closeTrip(c: { start: Pt; last: Pt; dist: number; max: number; sum: number; n: number }) {
+    const durMin = Math.max(1, Math.round((c.last.ts - c.start.ts) / 60000));
+    return {
+      start: c.start.ts,
+      end: c.last.ts,
+      durationMin: durMin,
+      distanceKm: Math.round(c.dist * 100) / 100,
+      maxSpeed: Math.round(c.max),
+      avgSpeed: Math.round(c.sum / c.n),
+      from: { lat: c.start.lat, lng: c.start.lng },
+      to: { lat: c.last.lat, lng: c.last.lng },
+    };
+  }
+
+  async getTrips(tenantId: string, vehicleId: string, days: number) {
+    const points = await this.loadPoints(tenantId, vehicleId, days);
+    const { trips, stops, idleMinutes } = this.detectTrips(points);
+    const totalKm = trips.reduce((a, t) => a + t.distanceKm, 0);
+    const drivingMin = trips.reduce((a, t) => a + t.durationMin, 0);
+    return {
+      points: points.length,
+      trips: trips.reverse(),
+      stops: stops.reverse(),
+      summary: {
+        tripCount: trips.length,
+        stopCount: stops.length,
+        totalKm: Math.round(totalKm * 10) / 10,
+        drivingMinutes: drivingMin,
+        idleMinutes,
+        maxSpeed: trips.reduce((a, t) => Math.max(a, t.maxSpeed), 0),
+      },
+    };
+  }
+
+  // ─── Fuel fillings & theft detection (Wialon style) ────────────────────────
+  async getFuelEvents(tenantId: string, vehicleId: string, days: number) {
+    const points = (await this.loadPoints(tenantId, vehicleId, days)).filter((p) => p.fuel !== null);
+    const events: any[] = [];
+    let consumed = 0;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const delta = (b.fuel as number) - (a.fuel as number);
+      if (delta >= 5) {
+        events.push({ type: 'fill', ts: b.ts, liters: Math.round(delta * 10) / 10, lat: b.lat, lng: b.lng, level: b.fuel });
+      } else if (delta <= -6 && b.speed <= 3) {
+        events.push({
+          type: 'theft_suspect',
+          ts: b.ts,
+          liters: Math.round(Math.abs(delta) * 10) / 10,
+          lat: b.lat,
+          lng: b.lng,
+          level: b.fuel,
+        });
+      } else if (delta < 0) {
+        consumed += Math.abs(delta);
+      }
+    }
+    const { trips } = this.detectTrips(await this.loadPoints(tenantId, vehicleId, days));
+    const km = trips.reduce((a, t) => a + t.distanceKm, 0);
+    return {
+      events: events.reverse(),
+      summary: {
+        filledLiters: Math.round(events.filter((e) => e.type === 'fill').reduce((a, e) => a + e.liters, 0) * 10) / 10,
+        suspectLiters:
+          Math.round(events.filter((e) => e.type === 'theft_suspect').reduce((a, e) => a + e.liters, 0) * 10) / 10,
+        consumedLiters: Math.round(consumed * 10) / 10,
+        distanceKm: Math.round(km * 10) / 10,
+        lPer100: km > 1 ? Math.round((consumed / km) * 1000) / 10 : null,
+      },
+    };
+  }
+
+  // ─── CO2 sustainability report (Samsara style) ─────────────────────────────
+  async getSustainability(tenantId: string, days: number) {
+    const { rows: vehicles } = await this.db.query(
+      `SELECT id, name, license_plate FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL`,
+      [tenantId],
+    );
+    const out: any[] = [];
+    for (const v of vehicles) {
+      const pts = await this.loadPoints(tenantId, v.id, days);
+      const { trips, idleMinutes } = this.detectTrips(pts);
+      const km = trips.reduce((a, t) => a + t.distanceKm, 0);
+      const fuelPts = pts.filter((p) => p.fuel !== null);
+      let liters = 0;
+      for (let i = 1; i < fuelPts.length; i++) {
+        const d = (fuelPts[i].fuel as number) - (fuelPts[i - 1].fuel as number);
+        if (d < 0 && d > -6) liters += Math.abs(d);
+      }
+      if (liters === 0) liters = (km * 8.5) / 100;
+      const idleLiters = (idleMinutes / 60) * 0.9;
+      const co2 = (liters + idleLiters) * CO2_KG_PER_LITER_DIESEL;
+      out.push({
+        vehicleId: v.id,
+        name: v.name,
+        licensePlate: v.license_plate,
+        distanceKm: Math.round(km * 10) / 10,
+        fuelLiters: Math.round(liters * 10) / 10,
+        idleMinutes,
+        idleLiters: Math.round(idleLiters * 10) / 10,
+        co2Kg: Math.round(co2 * 10) / 10,
+        co2PerKm: km > 0.5 ? Math.round((co2 / km) * 1000) / 1000 : null,
+      });
+    }
+    out.sort((a, b) => b.co2Kg - a.co2Kg);
+    const total = out.reduce((a, v) => a + v.co2Kg, 0);
+    return {
+      vehicles: out,
+      totalCo2Kg: Math.round(total * 10) / 10,
+      treesToOffset: Math.ceil(total / 21),
+      factor: CO2_KG_PER_LITER_DIESEL,
+    };
+  }
+
+  // ─── Vehicle inspections / DVIR (Samsara style) ────────────────────────────
+  async listInspections(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT i.*, v.name AS vehicle_name
+       FROM public.vehicle_inspections i
+       JOIN public.vehicles v ON v.id = i.vehicle_id
+       WHERE i.tenant_id = $1
+       ORDER BY i.created_at DESC
+       LIMIT 60`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createInspection(tenantId: string, dto: any) {
+    if (!dto.vehicle_id) throw new BadRequestException('Véhicule requis.');
+    const checklist = dto.checklist || {};
+    const failed = Object.entries(checklist)
+      .filter(([, ok]) => ok === false)
+      .map(([k]) => k);
+    const status = failed.length > 0 || dto.defects ? 'defect' : 'ok';
+    return this.db.queryOne(
+      `INSERT INTO public.vehicle_inspections
+         (tenant_id, vehicle_id, driver_name, inspection_type, checklist, defects, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [
+        tenantId,
+        dto.vehicle_id,
+        dto.driver_name || null,
+        dto.inspection_type || 'pre_trip',
+        JSON.stringify(checklist),
+        dto.defects || (failed.length ? `Points défaillants : ${failed.join(', ')}` : null),
+        status,
+      ],
+    );
+  }
+
+  async resolveInspection(tenantId: string, id: string) {
+    return this.db.queryOne(
+      `UPDATE public.vehicle_inspections
+       SET status = 'resolved', resolved_at = now()
+       WHERE id = $1 AND tenant_id = $2
+       RETURNING *`,
+      [id, tenantId],
+    );
+  }
+
+  async deleteInspection(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.vehicle_inspections WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── Service intervals (km / days based preventive maintenance) ────────────
+  private async currentOdometer(vehicleId: string): Promise<number> {
+    const r = await this.db.queryOne<{ odometer: number | null }>(
+      `SELECT odometer::float AS odometer FROM public.gps_telemetry
+       WHERE vehicle_id = $1 AND odometer IS NOT NULL AND odometer > 0
+       ORDER BY timestamp DESC LIMIT 1`,
+      [vehicleId],
+    );
+    if (r?.odometer) return r.odometer;
+    const v = await this.db.queryOne<{ off: number | null }>(
+      `SELECT odometer_offset::float AS off FROM public.vehicles WHERE id = $1`,
+      [vehicleId],
+    );
+    return v?.off || 0;
+  }
+
+  async listServiceIntervals(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT s.*, s.every_km::float AS every_km, s.last_service_km::float AS last_service_km,
+              v.name AS vehicle_name
+       FROM public.service_intervals s
+       JOIN public.vehicles v ON v.id = s.vehicle_id
+       WHERE s.tenant_id = $1
+       ORDER BY s.created_at DESC`,
+      [tenantId],
+    );
+    const result = [];
+    for (const s of rows) {
+      const odo = await this.currentOdometer(s.vehicle_id);
+      const kmRemaining = s.every_km ? s.last_service_km + s.every_km - odo : null;
+      const nextDate = s.every_days
+        ? new Date(new Date(s.last_service_date).getTime() + s.every_days * 86400000)
+        : null;
+      const daysRemaining = nextDate ? Math.ceil((nextDate.getTime() - Date.now()) / 86400000) : null;
+      const overdue = (kmRemaining !== null && kmRemaining <= 0) || (daysRemaining !== null && daysRemaining <= 0);
+      const soon =
+        (kmRemaining !== null && kmRemaining <= 500) || (daysRemaining !== null && daysRemaining <= 14);
+      result.push({
+        ...s,
+        currentOdometer: Math.round(odo),
+        kmRemaining: kmRemaining !== null ? Math.round(kmRemaining) : null,
+        daysRemaining,
+        status: overdue ? 'overdue' : soon ? 'soon' : 'ok',
+      });
+    }
+    return result;
+  }
+
+  async createServiceInterval(tenantId: string, dto: any) {
+    if (!dto.vehicle_id || !dto.name) throw new BadRequestException('Véhicule et nom requis.');
+    if (!dto.every_km && !dto.every_days) throw new BadRequestException('Définissez un intervalle km ou jours.');
+    const odo = await this.currentOdometer(dto.vehicle_id);
+    return this.db.queryOne(
+      `INSERT INTO public.service_intervals
+         (tenant_id, vehicle_id, name, every_km, every_days, last_service_km)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [tenantId, dto.vehicle_id, dto.name, dto.every_km || null, dto.every_days || null, odo],
+    );
+  }
+
+  async markServiceDone(tenantId: string, id: string) {
+    const s = await this.db.queryOne<{ vehicle_id: string }>(
+      `SELECT vehicle_id FROM public.service_intervals WHERE id = $1 AND tenant_id = $2`,
+      [id, tenantId],
+    );
+    if (!s) throw new NotFoundException('Intervalle introuvable.');
+    const odo = await this.currentOdometer(s.vehicle_id);
+    return this.db.queryOne(
+      `UPDATE public.service_intervals
+       SET last_service_km = $1, last_service_date = CURRENT_DATE
+       WHERE id = $2 AND tenant_id = $3 RETURNING *`,
+      [odo, id, tenantId],
+    );
+  }
+
+  async deleteServiceInterval(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.service_intervals WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+}

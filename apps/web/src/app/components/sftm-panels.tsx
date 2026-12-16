@@ -2025,29 +2025,92 @@ export function SftmModulePanel({
         </div>
       )}
 
-      {/* ─── 12. SETTINGS ────────────────────────────────────────────────── */}
+      {/* ─── 12. SETTINGS (SETUP GPSWOX / CONTABO PERSISTENCE) ───────────── */}
       {tab === 'settings' && (
         <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
           {loading ? (
             <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-400 my-6" />
           ) : tenantSettings ? (
-            <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-2.5">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await fetch(`${apiUrl}/api/v1/tenants/settings`, {
+                  method: 'PUT',
+                  headers: authHeaders(),
+                  body: JSON.stringify(tenantSettings.settings || {}),
+                });
+                if (res.ok) {
+                  setTenantSettings(await res.json());
+                  showToast('Paramètres sauvegardés sur Contabo !');
+                }
+              }}
+              className="p-4 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-3"
+            >
               <div className="flex items-center gap-2 text-emerald-400 font-bold">
-                <Settings className="w-4 h-4" /> Espace Entreprise Contabo
+                <Settings className="w-4 h-4" /> Configuration SFTMGPS
               </div>
               <div>
                 <span className="text-slate-500 text-[10px] uppercase">Société</span>
                 <p className="text-sm font-bold text-slate-100">{tenantSettings.name}</p>
               </div>
               <div>
-                <span className="text-slate-500 text-[10px] uppercase">Sous-domaine</span>
-                <p className="font-mono text-cyan-400">{tenantSettings.subdomain}</p>
+                <span className="text-slate-500 text-[10px] uppercase">Sous-domaine & Serveur</span>
+                <p className="font-mono text-cyan-400">{tenantSettings.subdomain} • Contabo PostgreSQL</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] text-slate-400 block mb-1">Unité vitesse</label>
+                  <select
+                    value={tenantSettings.settings?.speed_unit || 'kmh'}
+                    onChange={(e) =>
+                      setTenantSettings({
+                        ...tenantSettings,
+                        settings: { ...(tenantSettings.settings || {}), speed_unit: e.target.value },
+                      })
+                    }
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  >
+                    <option value="kmh">km/h (Métrique)</option>
+                    <option value="mph">mph (Impérial)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400 block mb-1">Limite vitesse (km/h)</label>
+                  <input
+                    type="number"
+                    value={tenantSettings.settings?.default_speed_limit || '120'}
+                    onChange={(e) =>
+                      setTenantSettings({
+                        ...tenantSettings,
+                        settings: { ...(tenantSettings.settings || {}), default_speed_limit: e.target.value },
+                      })
+                    }
+                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                  />
+                </div>
               </div>
               <div>
-                <span className="text-slate-500 text-[10px] uppercase">Infrastructure</span>
-                <p className="text-emerald-400 font-semibold">PostgreSQL + PostGIS (Contabo Local)</p>
+                <label className="text-[10px] text-slate-400 block mb-1">Webhook Alertes (Telegram / Discord / HTTP)</label>
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={tenantSettings.settings?.webhook_url || ''}
+                  onChange={(e) =>
+                    setTenantSettings({
+                      ...tenantSettings,
+                      settings: { ...(tenantSettings.settings || {}), webhook_url: e.target.value },
+                    })
+                  }
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 font-mono"
+                />
               </div>
-            </div>
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold cursor-pointer"
+              >
+                Enregistrer les paramètres
+              </button>
+            </form>
           ) : null}
         </div>
       )}

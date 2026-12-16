@@ -18,7 +18,7 @@ import {
   TreePine,
 } from 'lucide-react';
 
-type Sub = 'trips' | 'fuel' | 'co2' | 'dvir' | 'service';
+type Sub = 'trips' | 'fuel' | 'co2' | 'hos' | 'dvir' | 'service';
 
 const CHECKLIST_ITEMS: { key: string; label: string }[] = [
   { key: 'brakes', label: 'Freins' },
@@ -50,6 +50,7 @@ export function SftmIntelPanel({
   const [tripData, setTripData] = useState<any>(null);
   const [fuelData, setFuelData] = useState<any>(null);
   const [co2Data, setCo2Data] = useState<any>(null);
+  const [hosData, setHosData] = useState<any[]>([]);
   const [inspections, setInspections] = useState<any[]>([]);
   const [intervals, setIntervals] = useState<any[]>([]);
 
@@ -89,6 +90,9 @@ export function SftmIntelPanel({
       } else if (sub === 'co2') {
         const r = await fetch(`${base}/sustainability?days=${days}`, { headers: headers() });
         setCo2Data(r.ok ? await r.json() : null);
+      } else if (sub === 'hos') {
+        const r = await fetch(`${base}/driving-hours?days=${days}`, { headers: headers() });
+        if (r.ok) setHosData(await r.json());
       } else if (sub === 'dvir') {
         const r = await fetch(`${base}/inspections`, { headers: headers() });
         if (r.ok) setInspections(await r.json());
@@ -155,12 +159,13 @@ export function SftmIntelPanel({
     { id: 'trips', label: 'Trajets', icon: RouteIcon },
     { id: 'fuel', label: 'Fuel', icon: Fuel },
     { id: 'co2', label: 'CO₂', icon: Leaf },
+    { id: 'hos', label: 'HOS', icon: Clock },
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
   ];
 
   const needsVehicle = sub === 'trips' || sub === 'fuel';
-  const needsRange = sub === 'trips' || sub === 'fuel' || sub === 'co2';
+  const needsRange = sub === 'trips' || sub === 'fuel' || sub === 'co2' || sub === 'hos';
 
   const stat = (label: string, value: React.ReactNode, tone = 'text-white') => (
     <div className="p-2.5 rounded-2xl bg-slate-950/70 border border-white/[0.06]">
@@ -171,7 +176,7 @@ export function SftmIntelPanel({
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="p-2 border-b border-white/[0.07] grid grid-cols-5 gap-1 bg-slate-950/40 text-[10px] font-bold">
+      <div className="p-2 border-b border-white/[0.07] grid grid-cols-6 gap-1 bg-slate-950/40 text-[9px] font-bold">
         {subs.map((s) => {
           const Icon = s.icon;
           return (
@@ -584,6 +589,61 @@ export function SftmIntelPanel({
             ))}
             {intervals.length === 0 && !loading && (
               <p className="text-center text-slate-500 py-6">Aucun intervalle défini.</p>
+            )}
+          </>
+        )}
+
+        {/* ── HOS / TACHOGRAPH DRIVING HOURS ── */}
+        {sub === 'hos' && (
+          <>
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/10 to-emerald-500/10 border border-cyan-500/30 space-y-1">
+              <p className="font-extrabold text-cyan-300 flex items-center gap-1.5">
+                <Clock className="w-4 h-4" /> Heures de Conduite & Conformité (HOS)
+              </p>
+              <p className="text-[10px] text-slate-400">
+                Suivi des temps de conduite (limite 9h/jour) et ralenti moteur.
+              </p>
+            </div>
+            {hosData.length === 0 && !loading ? (
+              <p className="text-center text-slate-500 py-6">Aucune donnée de conduite.</p>
+            ) : (
+              hosData.map((h) => (
+                <div key={h.vehicleId} className="p-3 rounded-2xl bg-slate-950/60 border border-white/[0.06] space-y-2">
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <p className="font-bold text-slate-100">{h.name}</p>
+                      <p className="text-[10px] text-slate-500">{h.licensePlate}</p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                        h.complianceStatus === 'exceeded'
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : h.complianceStatus === 'warning'
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-emerald-500/20 text-emerald-300'
+                      }`}
+                    >
+                      {h.drivingHours}h / {h.limitHours}h
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${
+                        h.complianceStatus === 'exceeded'
+                          ? 'bg-rose-500'
+                          : h.complianceStatus === 'warning'
+                            ? 'bg-amber-400'
+                            : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${h.usagePct}%` }}
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    Conduite : <strong className="text-slate-200">{h.drivingMinutes} min</strong> • Ralenti :{' '}
+                    <strong className="text-amber-300">{h.idleMinutes} min</strong>
+                  </p>
+                </div>
+              ))
             )}
           </>
         )}

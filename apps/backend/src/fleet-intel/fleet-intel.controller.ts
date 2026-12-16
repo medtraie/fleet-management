@@ -66,4 +66,9 @@ export class FleetIntelController {
   deleteInterval(@Req() req: any, @Param('id') id: string) {
     return this.service.deleteServiceInterval(req.user.tenant_id, id);
   }
+
+  @Get('driving-hours')
+  drivingHours(@Req() req: any, @Query('days') days?: string) {
+    return this.service.getDrivingHours(req.user.tenant_id, clampDays(days));
+  }
 }

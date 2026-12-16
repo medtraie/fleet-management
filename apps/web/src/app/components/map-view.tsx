@@ -53,6 +53,7 @@ import {
   Camera,
   FolderTree,
   BarChart3,
+  Boxes,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
@@ -184,6 +185,8 @@ export default function MapView() {
   const [showLabelsOnMap, setShowLabelsOnMap] = useState(true);
   const [showTailsOnMap, setShowTailsOnMap] = useState(true);
   const [showZonesOnMap, setShowZonesOnMap] = useState(true);
+  const [clusterMode, setClusterMode] = useState(false);
+  const clusterLayersRef = useRef<any[]>([]);
   const [autoFollow, setAutoFollow] = useState(false);
   const [rulerActive, setRulerActive] = useState(false);
   const [rulerDistanceKm, setRulerDistanceKm] = useState(0);
@@ -432,25 +435,66 @@ export default function MapView() {
     }
   };
 
-  // Toggle visibility effects for map toolbar buttons
   useEffect(() => {
     const L = LRef.current;
     if (!L || !mapRef.current) return;
-    Object.values(activeVehicles).forEach((v) => {
-      if (!showObjectsOnMap) {
+    clusterLayersRef.current.forEach((l) => mapRef.current.removeLayer(l));
+    clusterLayersRef.current = [];
+
+    if (!showObjectsOnMap) {
+      Object.values(activeVehicles).forEach((v) => {
         if (markersRef.current[v.vehicleId]) {
           mapRef.current.removeLayer(markersRef.current[v.vehicleId]);
           delete markersRef.current[v.vehicleId];
         }
-      } else {
+      });
+      return;
+    }
+
+    if (clusterMode) {
+      // Hide individual markers and render smart grid clusters
+      Object.values(markersRef.current).forEach((m) => mapRef.current.removeLayer(m));
+      markersRef.current = {};
+
+      const zoom = mapRef.current.getZoom() || 12;
+      const cellDeg = Math.max(0.005, 0.25 / Math.pow(2, zoom - 8));
+      const buckets: Record<string, TelemetryUpdate[]> = {};
+      Object.values(activeVehicles).forEach((v) => {
+        if (v.latitude === 0 && v.longitude === 0) return;
+        const key = `${Math.floor(v.latitude / cellDeg)}_${Math.floor(v.longitude / cellDeg)}`;
+        if (!buckets[key]) buckets[key] = [];
+        buckets[key].push(v);
+      });
+
+      Object.values(buckets).forEach((group) => {
+        if (group.length === 1) {
+          upsertVehicleMarker(L, group[0], showLabelsOnMap, showTailsOnMap);
+          return;
+        }
+        const avgLat = group.reduce((a, v) => a + v.latitude, 0) / group.length;
+        const avgLng = group.reduce((a, v) => a + v.longitude, 0) / group.length;
+        const clusterIcon = L.divIcon({
+          className: 'sftm-cluster-marker',
+          html: `<div style="width:42px;height:42px;border-radius:999px;background:linear-gradient(135deg,#10b981,#06b6d4);border:2px solid rgba(255,255,255,0.85);color:#020617;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 22px rgba(16,185,129,0.55);cursor:pointer;">${group.length}</div>`,
+          iconSize: [42, 42],
+          iconAnchor: [21, 21],
+        });
+        const cm = L.marker([avgLat, avgLng], { icon: clusterIcon }).addTo(mapRef.current);
+        cm.on('click', () => {
+          mapRef.current.fitBounds(L.latLngBounds(group.map((g) => [g.latitude, g.longitude])), { padding: [50, 50], maxZoom: 16 });
+        });
+        clusterLayersRef.current.push(cm);
+      });
+    } else {
+      Object.values(activeVehicles).forEach((v) => {
         upsertVehicleMarker(L, v, showLabelsOnMap, showTailsOnMap);
-      }
-      if (!showTailsOnMap && tailLayersRef.current[v.vehicleId]) {
-        mapRef.current.removeLayer(tailLayersRef.current[v.vehicleId]);
-        delete tailLayersRef.current[v.vehicleId];
-      }
-    });
-  }, [showObjectsOnMap, showLabelsOnMap, showTailsOnMap]);
+        if (!showTailsOnMap && tailLayersRef.current[v.vehicleId]) {
+          mapRef.current.removeLayer(tailLayersRef.current[v.vehicleId]);
+          delete tailLayersRef.current[v.vehicleId];
+        }
+      });
+    }
+  }, [showObjectsOnMap, showLabelsOnMap, showTailsOnMap, clusterMode]);
 
   useEffect(() => {
     const L = LRef.current;
@@ -2134,6 +2178,16 @@ export default function MapView() {
               <MapPin className="w-4 h-4" />
             </button>
 
+            <button
+              onClick={() => setClusterMode(!clusterMode)}
+              className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                clusterMode ? 'text-emerald-400 bg-emerald-500/15 border border-emerald-500/35' : 'text-slate-400 hover:bg-slate-800'
+              }`}
+              title="Activer / Désactiver Regroupement (Clusters)"
+            >
+              <Boxes className="w-4 h-4" />
+            </button>
+
             <div className="h-px bg-slate-800 mx-1" />
 
             <button
@@ -2235,11 +2289,25 @@ export default function MapView() {
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-slate-950/70 p-2.5 rounded-2xl border border-white/[0.06]">
-                      <span className="text-slate-500 block text-[9px] uppercase font-bold">Vitesse Live</span>
-                      <span className="text-emerald-400 font-black text-base mt-0.5 block font-mono">
-                        {selectedVehicle.speed.toFixed(1)} <span className="text-[10px]">km/h</span>
-                      </span>
+                    <div className="bg-slate-950/70 p-2 rounded-2xl border border-white/[0.06] flex items-center justify-between">
+                      <div>
+                        <span className="text-slate-500 block text-[9px] uppercase font-bold">Vitesse</span>
+                        <span className="text-emerald-400 font-black text-base font-mono">
+                          {selectedVehicle.speed.toFixed(0)} <span className="text-[10px]">km/h</span>
+                        </span>
+                      </div>
+                      <svg viewBox="0 0 44 28" className="w-11 h-7 shrink-0">
+                        <path d="M4,24 A18,18 0 0,1 40,24" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="4" strokeLinecap="round" />
+                        <path
+                          d="M4,24 A18,18 0 0,1 40,24"
+                          fill="none"
+                          stroke="#10b981"
+                          strokeWidth="4"
+                          strokeLinecap="round"
+                          strokeDasharray="56.5"
+                          strokeDashoffset={56.5 - (Math.min(180, selectedVehicle.speed) / 180) * 56.5}
+                        />
+                      </svg>
                     </div>
                     <div className="bg-slate-950/70 p-2.5 rounded-2xl border border-white/[0.06]">
                       <span className="text-slate-500 block text-[9px] uppercase font-bold">Contact (ACC)</span>

@@ -355,4 +355,43 @@ export class FleetIntelService {
     await this.db.query(`DELETE FROM public.service_intervals WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
     return { deleted: true, id };
   }
+
+  // ─── HOS / Tachograph Driving Hours Compliance (Samsara / Wialon) ─────────
+  async getDrivingHours(tenantId: string, days: number) {
+    const { rows: vehicles } = await this.db.query(
+      `SELECT id, name, license_plate FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL`,
+      [tenantId],
+    );
+    const dailyLimitMinutes = 9 * 60 * Math.max(1, days === 1 ? 1 : Math.min(days, 7));
+    const out: any[] = [];
+
+    for (const v of vehicles) {
+      const pts = await this.loadPoints(tenantId, v.id, days);
+      const { trips, idleMinutes } = this.detectTrips(pts);
+      const drivingMinutes = trips.reduce((a, t) => a + t.durationMin, 0);
+      const drivingHours = Math.round((drivingMinutes / 60) * 10) / 10;
+      const limitHours = Math.round((dailyLimitMinutes / 60) * 10) / 10;
+      const pct = Math.min(100, Math.round((drivingMinutes / dailyLimitMinutes) * 100));
+      const complianceStatus =
+        drivingMinutes >= dailyLimitMinutes
+          ? 'exceeded'
+          : drivingMinutes >= dailyLimitMinutes * 0.8
+            ? 'warning'
+            : 'compliant';
+
+      out.push({
+        vehicleId: v.id,
+        name: v.name,
+        licensePlate: v.license_plate,
+        drivingMinutes,
+        drivingHours,
+        idleMinutes,
+        limitHours,
+        usagePct: pct,
+        complianceStatus,
+      });
+    }
+
+    return out.sort((a, b) => b.drivingMinutes - a.drivingMinutes);
+  }
 }

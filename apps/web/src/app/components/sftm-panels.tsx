@@ -32,6 +32,11 @@ import {
   ToggleRight,
   Printer,
   PlayCircle,
+  MessageSquare,
+  Camera,
+  FolderTree,
+  KeyRound,
+  Send,
 } from 'lucide-react';
 
 interface PanelProps {
@@ -42,6 +47,8 @@ interface PanelProps {
   geofences: any[];
   pois: any[];
   plannedRoutes: any[];
+  groups?: any[];
+  onOpenDashcam?: (vehicleId?: string) => void;
   onRefreshAll: () => void;
   onOpenWizard: () => void;
   onStartDrawGeofence: (name: string, radius: number) => void;
@@ -69,6 +76,8 @@ export function SftmModulePanel({
   geofences,
   pois,
   plannedRoutes,
+  groups = [],
+  onOpenDashcam,
   onRefreshAll,
   onOpenWizard,
   onStartDrawGeofence,
@@ -98,10 +107,15 @@ export function SftmModulePanel({
   const [tasksSub, setTasksSub] = useState<'tasks' | 'assignments'>('tasks');
   const [financeSub, setFinanceSub] = useState<'fuel' | 'maintenance' | 'expenses'>('fuel');
   const [sensorsSub, setSensorsSub] = useState<'sensors' | 'commands'>('sensors');
+  const [chatSub, setChatSub] = useState<'chat' | 'media'>('chat');
 
   // Forms
-  const [vForm, setVForm] = useState({ name: '', license_plate: '', type: 'car', fuel_capacity: '60' });
-  const [dForm, setDForm] = useState({ license_number: '', phone: '', status: 'available' });
+  const [vForm, setVForm] = useState({ name: '', license_plate: '', type: 'car', fuel_capacity: '60', group_id: '' });
+  const [dForm, setDForm] = useState({ license_number: '', phone: '', status: 'available', full_name: '', rfid_tag: '' });
+  const [grpForm, setGrpForm] = useState({ name: '', color: '#10b981' });
+  const [chatForm, setChatForm] = useState({ vehicle_id: '', message: '' });
+  const [chatList, setChatList] = useState<any[]>([]);
+  const [mediaList, setMediaList] = useState<any[]>([]);
   const [aForm, setAForm] = useState({ vehicle_id: '', driver_id: '' });
   const [fForm, setFForm] = useState({ vehicle_id: '', amount_liters: '', cost: '', odometer: '' });
   const [mForm, setMForm] = useState({ vehicle_id: '', description: '', scheduled_at: '', cost: '' });
@@ -176,7 +190,7 @@ export function SftmModulePanel({
     setShowForm(false);
     setFeedback(null);
     loadTabData();
-  }, [tab, eventsSub, tasksSub, financeSub, sensorsSub]);
+  }, [tab, eventsSub, tasksSub, financeSub, sensorsSub, chatSub]);
 
   const loadTabData = async () => {
     setLoading(true);
@@ -231,6 +245,14 @@ export function SftmModulePanel({
       } else if (tab === 'sharing') {
         const r = await fetch(`${apiUrl}/api/v1/fleet-tools/share-links`, { headers: h });
         if (r.ok) setShareLinks(await r.json());
+      } else if (tab === 'chat') {
+        if (chatSub === 'chat') {
+          const r = await fetch(`${apiUrl}/api/v1/fleet-tools/chat`, { headers: h });
+          if (r.ok) setChatList(await r.json());
+        } else {
+          const r = await fetch(`${apiUrl}/api/v1/fleet-tools/media`, { headers: h });
+          if (r.ok) setMediaList(await r.json());
+        }
       } else if (tab === 'settings') {
         const r = await fetch(`${apiUrl}/api/v1/tenants/settings`, { headers: h });
         if (r.ok) setTenantSettings(await r.json());
@@ -303,11 +325,62 @@ export function SftmModulePanel({
       }),
     });
     if (res.ok) {
-      setVForm({ name: '', license_plate: '', type: 'car', fuel_capacity: '60' });
+      const created = await res.json();
+      if (vForm.group_id && created?.id) {
+        await fetch(`${apiUrl}/api/v1/fleet-tools/groups/assign`, {
+          method: 'PUT',
+          headers: authHeaders(),
+          body: JSON.stringify({ vehicle_id: created.id, group_id: vForm.group_id }),
+        });
+      }
+      setVForm({ name: '', license_plate: '', type: 'car', fuel_capacity: '60', group_id: '' });
       setShowForm(false);
       showToast('Véhicule ajouté.');
       loadTabData();
       onRefreshAll();
+    }
+  };
+
+  const handleCreateGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!grpForm.name.trim()) return;
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/groups`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(grpForm),
+    });
+    if (res.ok) {
+      setGrpForm({ name: '', color: '#10b981' });
+      showToast('Groupe créé !');
+      onRefreshAll();
+    }
+  };
+
+  const handleAssignVehicleGroup = async (vehicleId: string, groupId: string) => {
+    await fetch(`${apiUrl}/api/v1/fleet-tools/groups/assign`, {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ vehicle_id: vehicleId, group_id: groupId || null }),
+    });
+    loadTabData();
+    onRefreshAll();
+  };
+
+  const handleSendChat = async (textOverride?: string) => {
+    const msg = textOverride ?? chatForm.message;
+    if (!msg.trim()) return;
+    const res = await fetch(`${apiUrl}/api/v1/fleet-tools/chat`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        vehicle_id: chatForm.vehicle_id || null,
+        sender_role: 'dispatcher',
+        message: msg,
+      }),
+    });
+    if (res.ok) {
+      setChatForm({ ...chatForm, message: '' });
+      loadTabData();
     }
   };
 
@@ -316,12 +389,24 @@ export function SftmModulePanel({
     const res = await fetch(`${apiUrl}/api/v1/drivers`, {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify(dForm),
+      body: JSON.stringify({
+        license_number: dForm.license_number,
+        phone: dForm.phone,
+        status: dForm.status,
+      }),
     });
     if (res.ok) {
-      setDForm({ license_number: '', phone: '', status: 'available' });
+      const created = await res.json();
+      if (created?.id && (dForm.full_name || dForm.rfid_tag)) {
+        await fetch(`${apiUrl}/api/v1/fleet-tools/drivers/${created.id}/rfid`, {
+          method: 'PUT',
+          headers: authHeaders(),
+          body: JSON.stringify({ full_name: dForm.full_name, rfid_tag: dForm.rfid_tag }),
+        });
+      }
+      setDForm({ license_number: '', phone: '', status: 'available', full_name: '', rfid_tag: '' });
       setShowForm(false);
-      showToast('Chauffeur enregistré.');
+      showToast('Chauffeur & Badge RFID enregistrés.');
       loadTabData();
     }
   };
@@ -978,9 +1063,33 @@ export function SftmModulePanel({
         </div>
       )}
 
-      {/* ─── 4. VEHICLES ─────────────────────────────────────────────────── */}
+      {/* ─── 4. VEHICLES & OBJECT GROUPS ─────────────────────────────────── */}
       {tab === 'vehicles' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          {/* Quick Group Creator */}
+          <form onSubmit={handleCreateGroup} className="p-2.5 bg-slate-950/70 border border-white/[0.06] rounded-2xl space-y-2 text-xs">
+            <span className="text-[10px] font-bold text-cyan-400 uppercase flex items-center gap-1.5">
+              <FolderTree className="w-3.5 h-3.5" /> Groupes d&apos;Objets ({groups.length})
+            </span>
+            <div className="flex gap-1.5">
+              <input
+                placeholder="Nouveau groupe (ex: VIP / Nord)"
+                value={grpForm.name}
+                onChange={(e) => setGrpForm({ ...grpForm, name: e.target.value })}
+                className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-slate-100"
+              />
+              <input
+                type="color"
+                value={grpForm.color}
+                onChange={(e) => setGrpForm({ ...grpForm, color: e.target.value })}
+                className="w-9 h-8 bg-slate-900 border border-slate-800 rounded-xl p-0.5 cursor-pointer"
+              />
+              <button type="submit" className="px-3 rounded-xl bg-cyan-600 text-white font-bold cursor-pointer">
+                +
+              </button>
+            </div>
+          </form>
+
           <button
             onClick={() => setShowForm(!showForm)}
             className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
@@ -1015,13 +1124,16 @@ export function SftmModulePanel({
                   <option value="van">Utilitaire</option>
                   <option value="motorcycle">Moto</option>
                 </select>
-                <input
-                  type="number"
-                  placeholder="Réservoir (L)"
-                  value={vForm.fuel_capacity}
-                  onChange={(e) => setVForm({ ...vForm, fuel_capacity: e.target.value })}
-                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
-                />
+                <select
+                  value={vForm.group_id}
+                  onChange={(e) => setVForm({ ...vForm, group_id: e.target.value })}
+                  className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                >
+                  <option value="">-- Sans Groupe --</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
+                </select>
               </div>
               <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
                 Enregistrer
@@ -1036,36 +1148,63 @@ export function SftmModulePanel({
               <div
                 key={v.id}
                 onClick={() => onSelectVehicleForMap(v.id)}
-                className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between hover:border-emerald-500/40 cursor-pointer"
+                className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-2 hover:border-emerald-500/40 cursor-pointer"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Truck className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-100 truncate">{v.name}</p>
-                    <p className="text-[10px] text-slate-400">{v.license_plate} • {v.type}</p>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Truck className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-100 truncate">{v.name}</p>
+                      <p className="text-[10px] text-slate-400">{v.license_plate} • {v.type}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {onOpenDashcam && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenDashcam(v.id);
+                        }}
+                        title="Ouvrir Caméra IA DualCam"
+                        className="p-1.5 rounded-lg text-cyan-400 hover:bg-cyan-500/10 cursor-pointer"
+                      >
+                        <Camera className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onTriggerDemoSimulation(v.id);
+                      }}
+                      title="Simuler déplacement GPS en direct"
+                      className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+                    >
+                      <PlayCircle className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDelete('/api/v1/vehicles', v.id);
+                      }}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onTriggerDemoSimulation(v.id);
-                    }}
-                    title="Simuler déplacement GPS en direct"
-                    className="p-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/10 cursor-pointer"
+                {groups.length > 0 && (
+                  <select
+                    value={v.group_id || ''}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => handleAssignVehicleGroup(v.id, e.target.value)}
+                    className="w-full bg-slate-900/80 border border-slate-800 rounded-lg px-2 py-1 text-[10px] text-slate-300"
                   >
-                    <PlayCircle className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete('/api/v1/vehicles', v.id);
-                    }}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                    <option value="">Groupe : Non classé</option>
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>Groupe : {g.name}</option>
+                    ))}
+                  </select>
+                )}
               </div>
             ))
           )}
@@ -1311,20 +1450,34 @@ export function SftmModulePanel({
           {showForm && (
             <form onSubmit={handleCreateDriver} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
               <input
+                placeholder="Nom complet du chauffeur"
+                value={dForm.full_name}
+                onChange={(e) => setDForm({ ...dForm, full_name: e.target.value })}
+                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+              />
+              <input
                 required
                 placeholder="Numéro de permis"
                 value={dForm.license_number}
                 onChange={(e) => setDForm({ ...dForm, license_number: e.target.value })}
                 className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
               />
-              <input
-                placeholder="Téléphone"
-                value={dForm.phone}
-                onChange={(e) => setDForm({ ...dForm, phone: e.target.value })}
-                className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  placeholder="Téléphone"
+                  value={dForm.phone}
+                  onChange={(e) => setDForm({ ...dForm, phone: e.target.value })}
+                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                />
+                <input
+                  placeholder="RFID / iButton Hex"
+                  value={dForm.rfid_tag}
+                  onChange={(e) => setDForm({ ...dForm, rfid_tag: e.target.value })}
+                  className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 font-mono"
+                />
+              </div>
               <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
-                Enregistrer
+                Enregistrer Chauffeur & RFID
               </button>
             </form>
           )}
@@ -1334,8 +1487,17 @@ export function SftmModulePanel({
               <div className="flex items-center gap-2.5">
                 <Users className="w-4 h-4 text-emerald-400" />
                 <div>
-                  <p className="text-xs font-bold text-slate-100">Permis: {dr.license_number}</p>
-                  <p className="text-[10px] text-slate-400">{dr.phone || 'Sans téléphone'} • {dr.status}</p>
+                  <p className="text-xs font-bold text-slate-100">
+                    {dr.full_name ? `${dr.full_name} • ` : ''}Permis: {dr.license_number}
+                  </p>
+                  <p className="text-[10px] text-slate-400 flex items-center gap-2">
+                    <span>{dr.phone || 'Sans tél'}</span>
+                    {dr.rfid_tag && (
+                      <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono inline-flex items-center gap-1">
+                        <KeyRound className="w-2.5 h-2.5" /> {dr.rfid_tag}
+                      </span>
+                    )}
+                  </p>
                 </div>
               </div>
               <button
@@ -1887,6 +2049,126 @@ export function SftmModulePanel({
               </div>
             </div>
           ) : null}
+        </div>
+      )}
+
+      {/* ─── 13. DRIVER LIVE CHAT & AI DASHCAM MEDIA ARCHIVE ─────────────── */}
+      {tab === 'chat' && (
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[10px] font-bold">
+            <button
+              onClick={() => setChatSub('chat')}
+              className={`py-1.5 rounded-lg cursor-pointer ${chatSub === 'chat' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
+            >
+              Chat Chauffeurs
+            </button>
+            <button
+              onClick={() => setChatSub('media')}
+              className={`py-1.5 rounded-lg cursor-pointer ${chatSub === 'media' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}
+            >
+              Caméra & Media HD
+            </button>
+          </div>
+
+          {chatSub === 'chat' ? (
+            <div className="flex-1 flex flex-col min-h-0 p-3 space-y-2.5 text-xs">
+              <select
+                value={chatForm.vehicle_id}
+                onChange={(e) => setChatForm({ ...chatForm, vehicle_id: e.target.value })}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2 text-slate-100"
+              >
+                <option value="">Canal Global (Toute la flotte)</option>
+                {vehiclesList.map((v) => (
+                  <option key={v.vehicleId} value={v.vehicleId}>{v.name}</option>
+                ))}
+              </select>
+
+              <div className="flex flex-wrap gap-1">
+                {['Ralentissez SVP', 'Confirmez livraison', 'Pause autorisée', 'Appel Dispatch'].map((preset) => (
+                  <button
+                    key={preset}
+                    onClick={() => handleSendChat(preset)}
+                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-emerald-500/20 border border-white/[0.06] text-[10px] text-slate-300 hover:text-emerald-300 cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex-1 overflow-y-auto space-y-2 py-1">
+                {chatList.length === 0 ? (
+                  <p className="text-center text-slate-500 py-8">Aucun message échangé.</p>
+                ) : (
+                  chatList.map((m) => (
+                    <div key={m.id} className="p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-0.5">
+                      <div className="flex justify-between text-[9px] text-emerald-300 font-bold">
+                        <span>{m.vehicle_name || 'Diffusion Flotte'}</span>
+                        <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
+                      <p className="text-xs text-slate-100">{m.message}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSendChat();
+                }}
+                className="flex gap-1.5 pt-1"
+              >
+                <input
+                  value={chatForm.message}
+                  onChange={(e) => setChatForm({ ...chatForm, message: e.target.value })}
+                  placeholder="Écrire au chauffeur..."
+                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                />
+                <button type="submit" className="px-3 rounded-xl bg-emerald-600 text-white cursor-pointer">
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs">
+              {onOpenDashcam && (
+                <button
+                  onClick={() => onOpenDashcam()}
+                  className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Camera className="w-4 h-4" /> Ouvrir Flux Live AI DualCam
+                </button>
+              )}
+              {mediaList.length === 0 ? (
+                <p className="text-center text-slate-500 py-8">Aucune capture Dashcam archivée.</p>
+              ) : (
+                mediaList.map((snap) => (
+                  <div
+                    key={snap.id}
+                    onClick={() => snap.latitude && snap.longitude && onFocusCoords(snap.latitude, snap.longitude)}
+                    className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1 cursor-pointer hover:border-cyan-500/40"
+                  >
+                    <div className="flex justify-between items-center">
+                      <span className="font-bold text-cyan-300">{snap.vehicle_name}</span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDelete('/api/v1/fleet-tools/media', snap.id);
+                        }}
+                        className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-200">{snap.notes}</p>
+                    <p className="text-[10px] text-slate-500 font-mono">
+                      {new Date(snap.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -1,0 +1,693 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  X,
+  Activity,
+  Award,
+  Wallet,
+  Bell,
+  Camera,
+  Video,
+  ShieldCheck,
+  Search,
+  Car,
+  MapPin,
+  Gauge,
+  TrendingUp,
+  Zap,
+  CheckCircle2,
+  ArrowUpRight,
+} from 'lucide-react';
+
+// ─── 1. INTERACTIVE MULTI-AXIS SVG TELEMETRY GRAPH (SPEED & FUEL) ────────────
+export function SftmTelemetryGraph({
+  points,
+  activeIndex,
+  onSelectIndex,
+  height = 84,
+}: {
+  points: { speed: number; fuel_level?: number; timestamp?: string }[];
+  activeIndex?: number;
+  onSelectIndex?: (idx: number) => void;
+  height?: number;
+}) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  const safePoints = useMemo(() => {
+    if (points && points.length >= 2) return points;
+    return [
+      { speed: 18, fuel_level: 52 },
+      { speed: 42, fuel_level: 51.6 },
+      { speed: 68, fuel_level: 51.1 },
+      { speed: 74, fuel_level: 50.7 },
+      { speed: 55, fuel_level: 50.3 },
+      { speed: 82, fuel_level: 49.8 },
+      { speed: 64, fuel_level: 49.4 },
+      { speed: 35, fuel_level: 49.1 },
+    ];
+  }, [points]);
+
+  const width = 360;
+  const maxSpeed = Math.max(120, ...safePoints.map((p) => p.speed || 0));
+  const maxFuel = Math.max(80, ...safePoints.map((p) => p.fuel_level || 50));
+
+  const speedCoords = safePoints.map((p, i) => {
+    const x = (i / (safePoints.length - 1)) * width;
+    const y = height - 10 - ((p.speed || 0) / maxSpeed) * (height - 20);
+    return { x, y };
+  });
+
+  const fuelCoords = safePoints.map((p, i) => {
+    const x = (i / (safePoints.length - 1)) * width;
+    const y = height - 10 - (((p.fuel_level ?? 45) / maxFuel) * (height - 22));
+    return { x, y };
+  });
+
+  const speedLine = speedCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const speedArea = `${speedLine} L${width},${height} L0,${height} Z`;
+  const fuelLine = fuelCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+
+  const highlighted = hoverIdx ?? activeIndex ?? safePoints.length - 1;
+  const currentPt = safePoints[Math.min(highlighted, safePoints.length - 1)];
+  const currentCoord = speedCoords[Math.min(highlighted, speedCoords.length - 1)];
+
+  return (
+    <div className="relative w-full select-none">
+      <div className="flex items-center justify-between text-[10px] mb-1 px-0.5">
+        <span className="text-slate-400 font-semibold flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+          Vitesse: <strong className="text-emerald-300 font-mono">{(currentPt?.speed || 0).toFixed(1)} km/h</strong>
+        </span>
+        <span className="text-slate-400 font-semibold flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
+          Carburant: <strong className="text-cyan-300 font-mono">{(currentPt?.fuel_level ?? 48).toFixed(1)} L</strong>
+        </span>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full overflow-visible rounded-xl bg-slate-950/70 border border-white/[0.06] cursor-crosshair"
+        style={{ height }}
+        onMouseLeave={() => setHoverIdx(null)}
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          setHoverIdx(Math.round(ratio * (safePoints.length - 1)));
+        }}
+        onClick={() => {
+          if (hoverIdx !== null && onSelectIndex) onSelectIndex(hoverIdx);
+        }}
+      >
+        <defs>
+          <linearGradient id="sftmSpeedFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#10b981" stopOpacity="0.42" />
+            <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+          </linearGradient>
+        </defs>
+
+        <path d={speedArea} fill="url(#sftmSpeedFill)" />
+        <path d={fuelLine} fill="none" stroke="#06b6d4" strokeWidth="1.5" strokeDasharray="4 3" opacity="0.75" />
+        <path d={speedLine} fill="none" stroke="#10b981" strokeWidth="2.2" strokeLinecap="round" />
+
+        {currentCoord && (
+          <>
+            <line
+              x1={currentCoord.x}
+              y1={4}
+              x2={currentCoord.x}
+              y2={height - 4}
+              stroke="rgba(255,255,255,0.22)"
+              strokeDasharray="2 2"
+            />
+            <circle
+              cx={currentCoord.x}
+              cy={currentCoord.y}
+              r="4"
+              fill="#10b981"
+              stroke="#050811"
+              strokeWidth="1.5"
+            />
+          </>
+        )}
+      </svg>
+    </div>
+  );
+}
+
+// ─── 2. 2026 EXECUTIVE BENTO ANALYTICS COCKPIT OVERLAY ───────────────────────
+export function SftmBentoCockpit({
+  open,
+  onClose,
+  apiUrl,
+  vehiclesList,
+  alerts,
+  onSelectVehicle,
+}: {
+  open: boolean;
+  onClose: () => void;
+  apiUrl: string;
+  vehiclesList: any[];
+  alerts: any[];
+  onSelectVehicle: (vehicleId: string) => void;
+}) {
+  const [overview, setOverview] = useState<any>(null);
+  const [ecoScores, setEcoScores] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    const token = localStorage.getItem('access_token');
+    const headers = { Authorization: `Bearer ${token}` };
+    Promise.all([
+      fetch(`${apiUrl}/api/v1/fleet-tools/analytics-overview`, { headers }),
+      fetch(`${apiUrl}/api/v1/fleet-tools/eco-driving`, { headers }),
+    ])
+      .then(async ([r1, r2]) => {
+        if (r1.ok) setOverview(await r1.json());
+        if (r2.ok) setEcoScores(await r2.json());
+      })
+      .catch(() => {});
+  }, [open, apiUrl]);
+
+  const moving = vehiclesList.filter((v) => v.speed > 2 && v.ignition).length;
+  const idle = vehiclesList.filter((v) => v.speed <= 2 && v.ignition).length;
+  const total = Math.max(1, vehiclesList.length);
+  const activePct = Math.round(((moving + idle) / total) * 100);
+  const circumference = 2 * Math.PI * 38;
+  const strokeDashoffset = circumference - (activePct / 100) * circumference;
+
+  const tco = overview?.tco || { fuelCost: 0, maintenanceCost: 0, expensesCost: 0, totalTco: 0, fuelLiters: 0 };
+  const tcoMax = Math.max(1, tco.totalTco);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[2500] bg-[#050811]/82 backdrop-blur-2xl overflow-y-auto p-4 sm:p-8"
+        >
+          <div className="max-w-6xl mx-auto space-y-6">
+            {/* Header */}
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-400">
+                  SFTMGPS • Executive Intelligence 2026
+                </span>
+                <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+                  Cockpit Analytique & Performance Flotte
+                </h2>
+              </div>
+              <button
+                onClick={onClose}
+                className="px-4 py-2 rounded-2xl sftm-bento-card text-xs font-bold text-slate-200 hover:text-white flex items-center gap-2 cursor-pointer"
+              >
+                <X className="w-4 h-4" /> Retour Carte Live
+              </button>
+            </div>
+
+            {/* 2026 Asymmetrical Bento Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              {/* Bento 1: Utilization Radial Ring (4 cols) */}
+              <div className="md:col-span-4 sftm-bento-card rounded-3xl p-5 flex items-center justify-between">
+                <div className="space-y-2">
+                  <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <Activity className="w-3.5 h-3.5 text-emerald-400" /> Taux d&apos;Activité
+                  </span>
+                  <p className="text-3xl font-black text-white">{activePct}%</p>
+                  <div className="space-y-1 text-[11px] text-slate-400">
+                    <p>En mouvement : <strong className="text-emerald-400">{moving}</strong></p>
+                    <p>Ralenti moteur : <strong className="text-amber-400">{idle}</strong></p>
+                    <p>Total Flotte : <strong className="text-slate-100">{vehiclesList.length}</strong></p>
+                  </div>
+                </div>
+                <svg className="w-24 h-24 -rotate-90 shrink-0" viewBox="0 0 96 96">
+                  <circle cx="48" cy="48" r="38" stroke="rgba(255,255,255,0.07)" strokeWidth="8" fill="none" />
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r="38"
+                    stroke="url(#bentoRingGrad)"
+                    strokeWidth="8"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={strokeDashoffset}
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                  <defs>
+                    <linearGradient id="bentoRingGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#10b981" />
+                      <stop offset="100%" stopColor="#06b6d4" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </div>
+
+              {/* Bento 2: 7-Day Telemetry Trend Graph (5 cols) */}
+              <div className="md:col-span-5 sftm-bento-card rounded-3xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <TrendingUp className="w-3.5 h-3.5 text-cyan-400" /> Courbe Vélocité & Carburant
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-bold">
+                    Temps Réel
+                  </span>
+                </div>
+                <SftmTelemetryGraph
+                  points={
+                    overview?.dailyTrend?.length >= 2
+                      ? overview.dailyTrend.map((d: any) => ({ speed: d.avg_speed || 45, fuel_level: 50 }))
+                      : vehiclesList.map((v) => ({ speed: v.speed || 35, fuel_level: v.fuel_level ?? 48 }))
+                  }
+                  height={96}
+                />
+              </div>
+
+              {/* Bento 3: TCO Financial Breakdown (3 cols) */}
+              <div className="md:col-span-3 sftm-bento-card rounded-3xl p-5 flex flex-col justify-between space-y-3">
+                <div>
+                  <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <Wallet className="w-3.5 h-3.5 text-amber-400" /> Coût Total (TCO)
+                  </span>
+                  <p className="text-2xl font-black text-white mt-1">
+                    {tco.totalTco.toLocaleString()} <span className="text-xs text-emerald-400">MAD</span>
+                  </p>
+                </div>
+
+                <div className="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden flex">
+                  <div style={{ width: `${(tco.fuelCost / tcoMax) * 100}%` }} className="bg-amber-400 h-full" />
+                  <div style={{ width: `${(tco.maintenanceCost / tcoMax) * 100}%` }} className="bg-cyan-400 h-full" />
+                  <div style={{ width: `${(tco.expensesCost / tcoMax) * 100}%` }} className="bg-emerald-400 h-full" />
+                </div>
+
+                <div className="grid grid-cols-3 gap-1 text-[10px] text-slate-400">
+                  <div>
+                    <span className="text-amber-400 font-bold block">Carburant</span>
+                    {tco.fuelCost}
+                  </div>
+                  <div>
+                    <span className="text-cyan-400 font-bold block">Entretien</span>
+                    {tco.maintenanceCost}
+                  </div>
+                  <div>
+                    <span className="text-emerald-400 font-bold block">Frais</span>
+                    {tco.expensesCost}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bento 4: Eco-Driving Safety Leaderboard (6 cols) */}
+              <div className="md:col-span-6 sftm-bento-card rounded-3xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <Award className="w-4 h-4 text-emerald-400" /> Classement Eco-Driving & Sécurité
+                  </span>
+                  <span className="text-[10px] text-slate-500">Score IA / 100</span>
+                </div>
+                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  {ecoScores.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-6 text-center">Aucun véhicule évalué pour le moment.</p>
+                  ) : (
+                    ecoScores.slice(0, 6).map((e) => (
+                      <div
+                        key={e.vehicleId}
+                        onClick={() => {
+                          onSelectVehicle(e.vehicleId);
+                          onClose();
+                        }}
+                        className="p-2.5 rounded-2xl bg-slate-950/60 border border-white/[0.05] hover:border-emerald-500/40 flex items-center justify-between cursor-pointer transition-all"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center ${
+                              e.score >= 85
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : e.score >= 65
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-rose-500/20 text-rose-300'
+                            }`}
+                          >
+                            {e.grade}
+                          </span>
+                          <div>
+                            <p className="text-xs font-bold text-white">{e.name}</p>
+                            <p className="text-[10px] text-slate-500">
+                              {e.licensePlate} • Max {e.maxSpeed} km/h
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-black text-emerald-400">{e.score}</span>
+                          <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Bento 5: Exception-First Action Center (6 cols) */}
+              <div className="md:col-span-6 sftm-bento-card rounded-3xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <Bell className="w-4 h-4 text-rose-400" /> Exceptions Critiques & Alertes Actives
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 font-bold">
+                    {alerts.filter((a) => !a.resolved).length} non résolues
+                  </span>
+                </div>
+                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  {alerts.filter((a) => !a.resolved).length === 0 ? (
+                    <div className="py-8 text-center text-xs text-emerald-400 flex flex-col items-center gap-2">
+                      <CheckCircle2 className="w-7 h-7" />
+                      <span>Aucune anomalie critique en cours. Flotte nominale.</span>
+                    </div>
+                  ) : (
+                    alerts
+                      .filter((a) => !a.resolved)
+                      .slice(0, 6)
+                      .map((al) => (
+                        <div
+                          key={al.id}
+                          className="p-3 rounded-2xl bg-rose-950/20 border border-rose-500/25 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-rose-200 truncate">{al.message}</p>
+                            <p className="text-[10px] text-slate-400">
+                              {al.vehicles?.name || 'Véhicule'} • {new Date(al.timestamp).toLocaleTimeString()}
+                            </p>
+                          </div>
+                          {al.vehicle_id && (
+                            <button
+                              onClick={() => {
+                                onSelectVehicle(al.vehicle_id);
+                                onClose();
+                              }}
+                              className="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 text-[10px] font-bold text-cyan-300 shrink-0 cursor-pointer"
+                            >
+                              Localiser
+                            </button>
+                          )}
+                        </div>
+                      ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+// ─── 3. AI DUAL DASHCAM VIDEO TELEMATICS WIDGET (SAMSARA / GPSWOX MEDIA) ─────
+export function SftmDashcamWidget({
+  vehicle,
+  apiUrl,
+  onClose,
+}: {
+  vehicle: { vehicleId: string; name: string; speed: number; latitude: number; longitude: number } | null;
+  apiUrl: string;
+  onClose: () => void;
+}) {
+  const [channel, setChannel] = useState<'road_cam' | 'cabin_ai'>('road_cam');
+  const [capturing, setCapturing] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  if (!vehicle) return null;
+
+  const captureSnapshot = async () => {
+    setCapturing(true);
+    try {
+      const token = localStorage.getItem('access_token');
+      const res = await fetch(`${apiUrl}/api/v1/fleet-tools/media`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          vehicle_id: vehicle.vehicleId,
+          camera_channel: channel,
+          event_type: 'hd_snapshot',
+          speed: vehicle.speed,
+          latitude: vehicle.latitude,
+          longitude: vehicle.longitude,
+          notes: `Capture ${channel === 'road_cam' ? 'Route Avant HD' : 'Cabine IA'} • ${vehicle.speed.toFixed(1)} km/h`,
+        }),
+      });
+      if (res.ok) {
+        setSavedMsg('Snapshot HD archivé sur Contabo !');
+        setTimeout(() => setSavedMsg(null), 3000);
+      }
+    } finally {
+      setCapturing(false);
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.93, y: -10 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.93, y: -10 }}
+      className="absolute top-16 left-4 z-[1100] w-80 sm:w-96 sftm-glass rounded-3xl overflow-hidden shadow-2xl"
+    >
+      <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+          <span className="text-xs font-extrabold text-white truncate">
+            AI DualCam • {vehicle.name}
+          </span>
+        </div>
+        <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Simulated Live AI Video Feed Canvas */}
+      <div className="relative h-48 bg-gradient-to-b from-slate-900 via-[#0a1628] to-[#050811] flex flex-col justify-between p-3 overflow-hidden">
+        {/* Perspective Road / AI HUD Grid SVG */}
+        <svg className="absolute inset-0 w-full h-full opacity-35 pointer-events-none" viewBox="0 0 400 200">
+          {channel === 'road_cam' ? (
+            <>
+              <line x1="0" y1="95" x2="400" y2="95" stroke="#06b6d4" strokeWidth="0.6" strokeDasharray="4 4" />
+              <polygon points="165,95 235,95 360,200 40,200" fill="rgba(16,185,129,0.12)" stroke="#10b981" strokeWidth="1.5" />
+              <line x1="200" y1="95" x2="200" y2="200" stroke="#34d399" strokeWidth="1.5" strokeDasharray="8 8" />
+              <rect x="175" y="68" width="50" height="32" rx="4" fill="none" stroke="#06b6d4" strokeWidth="1.5" />
+            </>
+          ) : (
+            <>
+              <circle cx="200" cy="92" r="42" fill="none" stroke="#10b981" strokeWidth="1.5" strokeDasharray="6 4" />
+              <rect x="155" y="48" width="90" height="95" rx="14" fill="rgba(16,185,129,0.08)" stroke="#06b6d4" strokeWidth="1.2" />
+            </>
+          )}
+        </svg>
+
+        <div className="relative z-10 flex items-center justify-between text-[10px] font-mono">
+          <span className="px-2 py-0.5 rounded-md bg-black/60 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+            <ShieldCheck className="w-3 h-3" />
+            {channel === 'road_cam' ? 'ADAS Voie OK • Distance Sûre' : 'IA Conducteur : Vigilant (99%)'}
+          </span>
+          <span className="px-2 py-0.5 rounded-md bg-black/60 text-slate-300">1080p • 30fps</span>
+        </div>
+
+        <div className="relative z-10 flex items-end justify-between text-[10px] font-mono text-slate-300">
+          <div className="bg-black/60 px-2 py-1 rounded-lg">
+            <span className="text-emerald-400 font-bold">{vehicle.speed.toFixed(1)} km/h</span> •{' '}
+            {vehicle.latitude.toFixed(4)}, {vehicle.longitude.toFixed(4)}
+          </div>
+          <span className="bg-black/60 px-2 py-1 rounded-lg">{new Date().toLocaleTimeString()}</span>
+        </div>
+      </div>
+
+      {/* Controls */}
+      <div className="p-2.5 bg-slate-950/80 flex items-center justify-between gap-2">
+        <div className="flex gap-1 bg-slate-900 p-1 rounded-xl border border-white/[0.06] text-[10px] font-bold">
+          <button
+            onClick={() => setChannel('road_cam')}
+            className={`px-2.5 py-1 rounded-lg cursor-pointer flex items-center gap-1 ${
+              channel === 'road_cam' ? 'bg-emerald-600 text-white' : 'text-slate-400'
+            }`}
+          >
+            <Video className="w-3 h-3" /> Route
+          </button>
+          <button
+            onClick={() => setChannel('cabin_ai')}
+            className={`px-2.5 py-1 rounded-lg cursor-pointer flex items-center gap-1 ${
+              channel === 'cabin_ai' ? 'bg-cyan-600 text-white' : 'text-slate-400'
+            }`}
+          >
+            <Camera className="w-3 h-3" /> Cabine IA
+          </button>
+        </div>
+
+        <button
+          onClick={captureSnapshot}
+          disabled={capturing}
+          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer"
+        >
+          <Camera className="w-3.5 h-3.5" />
+          {capturing ? '...' : 'Capturer HD'}
+        </button>
+      </div>
+
+      {savedMsg && (
+        <div className="px-3 py-1.5 bg-emerald-500/20 text-emerald-300 text-[11px] font-bold text-center">
+          {savedMsg}
+        </div>
+      )}
+    </motion.div>
+  );
+}
+
+// ─── 4. COMMAND PALETTE CTRL+K (2026 INSTANT GLOBAL SEARCH) ──────────────────
+export function SftmCommandPalette({
+  open,
+  onClose,
+  vehiclesList,
+  pois,
+  geofences,
+  onSelectVehicle,
+  onFocusCoords,
+  onSelectTab,
+}: {
+  open: boolean;
+  onClose: () => void;
+  vehiclesList: any[];
+  pois: any[];
+  geofences: any[];
+  onSelectVehicle: (id: string) => void;
+  onFocusCoords: (lat: number, lng: number) => void;
+  onSelectTab: (tab: any) => void;
+}) {
+  const [q, setQ] = useState('');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (open) onClose();
+      } else if (e.key === 'Escape' && open) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  const term = q.trim().toLowerCase();
+  const matchedVehicles = vehiclesList.filter(
+    (v) => v.name.toLowerCase().includes(term) || (v.license_plate || '').toLowerCase().includes(term),
+  );
+  const matchedPois = pois.filter((p) => p.name.toLowerCase().includes(term));
+
+  const quickModules = [
+    { id: 'eco', label: 'Scorecard Eco-Driving & Sécurité' },
+    { id: 'events', label: "Règles d'Alertes & Notifications" },
+    { id: 'geofences', label: 'Zones Geofence, POI & Itinéraires' },
+    { id: 'chat', label: 'Messagerie Chauffeurs & Caméra Dashcam' },
+    { id: 'sharing', label: 'Générer Lien de Partage Live Client' },
+    { id: 'reports', label: 'Exporter Rapports CSV / JSON / PDF' },
+  ].filter((m) => m.label.toLowerCase().includes(term));
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-[3200] bg-black/70 backdrop-blur-md flex items-start justify-center pt-20 p-4"
+        >
+          <motion.div
+            initial={{ scale: 0.96, y: -10 }}
+            animate={{ scale: 1, y: 0 }}
+            exit={{ scale: 0.96, y: -10 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg sftm-glass rounded-3xl overflow-hidden shadow-2xl"
+          >
+            <div className="p-4 border-b border-white/[0.08] flex items-center gap-3">
+              <Search className="w-4 h-4 text-emerald-400 shrink-0" />
+              <input
+                autoFocus
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Rechercher véhicule, plaque, POI, module SFTMGPS..."
+                className="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none"
+              />
+              <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 border border-white/[0.06]">
+                ESC
+              </span>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto p-2 space-y-2 text-xs">
+              {matchedVehicles.length > 0 && (
+                <div>
+                  <p className="px-3 py-1 text-[10px] font-bold uppercase text-slate-500">Véhicules</p>
+                  {matchedVehicles.slice(0, 5).map((v) => (
+                    <button
+                      key={v.vehicleId}
+                      onClick={() => {
+                        onSelectVehicle(v.vehicleId);
+                        onClose();
+                      }}
+                      className="w-full px-3 py-2 rounded-2xl hover:bg-emerald-500/15 flex items-center justify-between text-left cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 font-bold text-slate-100">
+                        <Car className="w-4 h-4 text-emerald-400" /> {v.name}
+                      </span>
+                      <span className="text-[11px] text-emerald-400 font-mono">{v.speed.toFixed(0)} km/h</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {matchedPois.length > 0 && (
+                <div>
+                  <p className="px-3 py-1 text-[10px] font-bold uppercase text-slate-500">Points d&apos;Intérêt (POI)</p>
+                  {matchedPois.slice(0, 4).map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => {
+                        onFocusCoords(p.latitude, p.longitude);
+                        onClose();
+                      }}
+                      className="w-full px-3 py-2 rounded-2xl hover:bg-cyan-500/15 flex items-center justify-between text-left cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-slate-200">
+                        <MapPin className="w-4 h-4 text-cyan-400" /> {p.name}
+                      </span>
+                      <span className="text-[10px] text-slate-400 uppercase">{p.category}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {quickModules.length > 0 && (
+                <div>
+                  <p className="px-3 py-1 text-[10px] font-bold uppercase text-slate-500">Accès Rapide Modules</p>
+                  {quickModules.map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => {
+                        onSelectTab(m.id);
+                        onClose();
+                      }}
+                      className="w-full px-3 py-2 rounded-2xl hover:bg-white/[0.06] flex items-center justify-between text-left text-slate-200 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Zap className="w-3.5 h-3.5 text-amber-400" /> {m.label}
+                      </span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

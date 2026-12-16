@@ -1,28 +1,62 @@
 @import "tailwindcss";
 
 :root {
-  --background: #020617; /* Slate 950 base */
-  --foreground: #f8fafc; /* Slate 50 text */
-  --card-bg: rgba(15, 23, 42, 0.65); /* Slate 900 semi-transparent */
+  --background: #050811;
+  --foreground: #f8fafc;
+  --card-bg: rgba(10, 17, 34, 0.78);
   --card-border: rgba(255, 255, 255, 0.08);
+  --accent-emerald: #10b981;
+  --accent-cyan: #06b6d4;
 }
 
 body {
   background-color: var(--background);
+  background-image:
+    radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 45%),
+    radial-gradient(at 100% 0%, rgba(6, 182, 212, 0.08) 0px, transparent 45%),
+    radial-gradient(at 50% 100%, rgba(59, 130, 246, 0.05) 0px, transparent 50%);
   color: var(--foreground);
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-geist-sans), 'Inter', system-ui, -apple-system, sans-serif;
   margin: 0;
   padding: 0;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Glassmorphism panel styling */
+/* 2026 Spatial Aurora Glassmorphism */
+.sftm-glass {
+  background: linear-gradient(155deg, rgba(11, 19, 38, 0.88) 0%, rgba(5, 9, 20, 0.94) 100%);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 20px 50px -12px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+}
+
+.sftm-bento-card {
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.72) 0%, rgba(7, 12, 25, 0.86) 100%);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 12px 32px -8px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sftm-bento-card:hover {
+  border-color: rgba(16, 185, 129, 0.32);
+  box-shadow:
+    0 16px 40px -8px rgba(6, 182, 212, 0.14),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+}
+
 .glass-panel {
   background: var(--card-bg);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(16px);
   border: 1px solid var(--card-border);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-  border-radius: 12px;
+  box-shadow: 0 12px 36px 0 rgba(0, 0, 0, 0.45);
+  border-radius: 16px;
 }
 
 .glass-card-hover {
@@ -31,39 +65,69 @@ body {
 
 .glass-card-hover:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.15);
-  box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.5);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 16px 44px 0 rgba(0, 0, 0, 0.55);
 }
 
-/* Custom Scrollbar for modern feel */
+/* Ultra-thin refined scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.18);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(16, 185, 129, 0.45);
 }
 
-/* Leaflet map styling overrides */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Leaflet 2026 Spatial Overrides */
 .leaflet-container {
-  background-color: #020617 !important;
+  background-color: #050811 !important;
   font-family: inherit;
 }
+
 .leaflet-popup-content-wrapper {
-  background: rgba(15, 23, 42, 0.9) !important;
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(155deg, rgba(11, 19, 38, 0.94), rgba(5, 9, 20, 0.97)) !important;
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  border-radius: 16px !important;
   color: #f8fafc !important;
-  box-shadow: 0 4px 20px 0 rgba(0, 0, 0, 0.5) !important;
+  box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.75) !important;
 }
+
 .leaflet-popup-tip {
-  background: rgba(15, 23, 42, 0.9) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(11, 19, 38, 0.95) !important;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.leaflet-control-zoom {
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5) !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: rgba(8, 15, 30, 0.92) !important;
+  color: #e2e8f0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  transition: all 0.2s ease;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+  color: #34d399 !important;
 }

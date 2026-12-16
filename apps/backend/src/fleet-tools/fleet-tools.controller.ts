@@ -219,4 +219,89 @@ export class FleetToolsController {
   async getEcoDriving(@Req() req: any) {
     return this.service.getEcoDrivingScores(req.user.tenant_id);
   }
+
+  // ─── Object Groups ─────────────────────────────────────────────────────────
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('groups')
+  async listGroups(@Req() req: any) {
+    return this.service.listGroups(req.user.tenant_id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('groups')
+  async createGroup(@Req() req: any, @Body() body: any) {
+    return this.service.createGroup(req.user.tenant_id, body);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Put('groups/assign')
+  async assignGroup(@Req() req: any, @Body() body: { vehicle_id: string; group_id: string | null }) {
+    return this.service.assignVehicleGroup(req.user.tenant_id, body.vehicle_id, body.group_id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Delete('groups/:id')
+  async deleteGroup(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteGroup(req.user.tenant_id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Put('drivers/:id/rfid')
+  async updateDriverRfid(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() body: { full_name?: string; rfid_tag?: string },
+  ) {
+    return this.service.updateDriverRfid(req.user.tenant_id, id, body);
+  }
+
+  // ─── Dispatcher ↔ Driver Chat ──────────────────────────────────────────────
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('chat')
+  async listChat(@Req() req: any, @Query('vehicleId') vehicleId?: string) {
+    return this.service.listChatMessages(req.user.tenant_id, vehicleId);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('chat')
+  async sendChat(@Req() req: any, @Body() body: any) {
+    return this.service.sendChatMessage(req.user.tenant_id, body);
+  }
+
+  // ─── AI Dashcam & Media Snapshots ──────────────────────────────────────────
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('media')
+  async listMedia(@Req() req: any, @Query('vehicleId') vehicleId?: string) {
+    return this.service.listMediaSnapshots(req.user.tenant_id, vehicleId);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('media')
+  async createMedia(@Req() req: any, @Body() body: any) {
+    return this.service.createMediaSnapshot(req.user.tenant_id, body);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Delete('media/:id')
+  async deleteMedia(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteMediaSnapshot(req.user.tenant_id, id);
+  }
+
+  // ─── Executive Bento Analytics Overview ────────────────────────────────────
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('analytics-overview')
+  async getAnalyticsOverview(@Req() req: any) {
+    return this.service.getAnalyticsOverview(req.user.tenant_id);
+  }
 }

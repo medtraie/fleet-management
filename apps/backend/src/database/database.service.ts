@@ -102,6 +102,44 @@ CREATE TABLE IF NOT EXISTS public.command_logs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS public.vehicle_groups (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    color VARCHAR(20) NOT NULL DEFAULT '#10b981',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS group_id UUID REFERENCES public.vehicle_groups(id) ON DELETE SET NULL;
+ALTER TABLE public.drivers ADD COLUMN IF NOT EXISTS rfid_tag VARCHAR(64);
+ALTER TABLE public.drivers ADD COLUMN IF NOT EXISTS full_name VARCHAR(120);
+
+CREATE TABLE IF NOT EXISTS public.driver_messages (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE CASCADE,
+    sender_role VARCHAR(30) NOT NULL DEFAULT 'dispatcher',
+    message TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.media_snapshots (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+    camera_channel VARCHAR(30) NOT NULL DEFAULT 'road_cam',
+    event_type VARCHAR(50) NOT NULL DEFAULT 'manual_capture',
+    speed NUMERIC(6,2) DEFAULT 0,
+    latitude NUMERIC(9,6),
+    longitude NUMERIC(9,6),
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vehicle_groups_tenant ON public.vehicle_groups(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_driver_messages_tenant ON public.driver_messages(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_media_snapshots_tenant ON public.media_snapshots(tenant_id);
+
 CREATE INDEX IF NOT EXISTS idx_pois_tenant ON public.pois(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_planned_routes_tenant ON public.planned_routes(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_alert_rules_tenant ON public.alert_rules(tenant_id);

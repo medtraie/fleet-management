@@ -450,4 +450,182 @@ export class FleetToolsService {
 
     return results.sort((a, b) => b.score - a.score);
   }
+
+  // ─── 10. Object Groups (GPSWOX Groups) ─────────────────────────────────────
+  async listGroups(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT g.*,
+              (SELECT COUNT(*)::int FROM public.vehicles v WHERE v.group_id = g.id AND v.deleted_at IS NULL) AS vehicle_count
+       FROM public.vehicle_groups g
+       WHERE g.tenant_id = $1
+       ORDER BY g.created_at ASC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createGroup(tenantId: string, dto: any) {
+    if (!dto.name) throw new BadRequestException('Nom du groupe requis.');
+    return this.db.queryOne(
+      `INSERT INTO public.vehicle_groups (tenant_id, name, color)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [tenantId, dto.name, dto.color || '#10b981'],
+    );
+  }
+
+  async assignVehicleGroup(tenantId: string, vehicleId: string, groupId: string | null) {
+    return this.db.queryOne(
+      `UPDATE public.vehicles
+       SET group_id = $1
+       WHERE id = $2 AND tenant_id = $3
+       RETURNING id, name, group_id`,
+      [groupId || null, vehicleId, tenantId],
+    );
+  }
+
+  async deleteGroup(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.vehicle_groups WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  async updateDriverRfid(tenantId: string, driverId: string, dto: { full_name?: string; rfid_tag?: string }) {
+    return this.db.queryOne(
+      `UPDATE public.drivers
+       SET full_name = COALESCE($1, full_name),
+           rfid_tag = COALESCE($2, rfid_tag)
+       WHERE id = $3 AND tenant_id = $4
+       RETURNING *`,
+      [dto.full_name ?? null, dto.rfid_tag ?? null, driverId, tenantId],
+    );
+  }
+
+  // ─── 11. Dispatcher ↔ Driver Chat ──────────────────────────────────────────
+  async listChatMessages(tenantId: string, vehicleId?: string) {
+    const params: any[] = [tenantId];
+    let sql = `SELECT m.*, v.name AS vehicle_name
+               FROM public.driver_messages m
+               LEFT JOIN public.vehicles v ON v.id = m.vehicle_id
+               WHERE m.tenant_id = $1`;
+    if (vehicleId) {
+      params.push(vehicleId);
+      sql += ` AND m.vehicle_id = $2`;
+    }
+    sql += ` ORDER BY m.created_at ASC LIMIT 100`;
+    const { rows } = await this.db.query(sql, params);
+    return rows;
+  }
+
+  async sendChatMessage(tenantId: string, dto: any) {
+    if (!dto.message) throw new BadRequestException('Message vide.');
+    return this.db.queryOne(
+      `INSERT INTO public.driver_messages (tenant_id, vehicle_id, sender_role, message)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [tenantId, dto.vehicle_id || null, dto.sender_role || 'dispatcher', dto.message],
+    );
+  }
+
+  // ─── 12. AI Dashcam & Video Telematics Snapshots ───────────────────────────
+  async listMediaSnapshots(tenantId: string, vehicleId?: string) {
+    const params: any[] = [tenantId];
+    let sql = `SELECT m.*, m.speed::float AS speed,
+                      m.latitude::float AS latitude, m.longitude::float AS longitude,
+                      v.name AS vehicle_name
+               FROM public.media_snapshots m
+               JOIN public.vehicles v ON v.id = m.vehicle_id
+               WHERE m.tenant_id = $1`;
+    if (vehicleId) {
+      params.push(vehicleId);
+      sql += ` AND m.vehicle_id = $2`;
+    }
+    sql += ` ORDER BY m.created_at DESC LIMIT 50`;
+    const { rows } = await this.db.query(sql, params);
+    return rows;
+  }
+
+  async createMediaSnapshot(tenantId: string, dto: any) {
+    if (!dto.vehicle_id) throw new BadRequestException('Véhicule requis.');
+    return this.db.queryOne(
+      `INSERT INTO public.media_snapshots
+         (tenant_id, vehicle_id, camera_channel, event_type, speed, latitude, longitude, notes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING *`,
+      [
+        tenantId,
+        dto.vehicle_id,
+        dto.camera_channel || 'road_cam',
+        dto.event_type || 'manual_capture',
+        dto.speed ?? 0,
+        dto.latitude ?? null,
+        dto.longitude ?? null,
+        dto.notes || 'Capture Dashcam HD SFTMGPS',
+      ],
+    );
+  }
+
+  async deleteMediaSnapshot(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.media_snapshots WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── 13. 2026 Executive Bento Analytics Overview ───────────────────────────
+  async getAnalyticsOverview(tenantId: string) {
+    const [counts, fuelSum, maintSum, expSum, dailyTrend] = await Promise.all([
+      this.db.queryOne(
+        `SELECT
+           (SELECT COUNT(*)::int FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL) AS vehicles,
+           (SELECT COUNT(*)::int FROM public.drivers WHERE tenant_id = $1 AND deleted_at IS NULL) AS drivers,
+           (SELECT COUNT(*)::int FROM public.gps_devices WHERE tenant_id = $1 AND deleted_at IS NULL) AS devices,
+           (SELECT COUNT(*)::int FROM public.geofences WHERE tenant_id = $1 AND deleted_at IS NULL) AS geofences,
+           (SELECT COUNT(*)::int FROM public.pois WHERE tenant_id = $1) AS pois,
+           (SELECT COUNT(*)::int FROM public.fleet_tasks WHERE tenant_id = $1 AND status != 'completed') AS open_tasks,
+           (SELECT COUNT(*)::int FROM public.alerts WHERE tenant_id = $1 AND resolved = false) AS open_alerts`,
+        [tenantId],
+      ),
+      this.db.queryOne(
+        `SELECT COALESCE(SUM(cost), 0)::float AS cost, COALESCE(SUM(liters), 0)::float AS liters
+         FROM public.fuel_logs WHERE tenant_id = $1`,
+        [tenantId],
+      ),
+      this.db.queryOne(
+        `SELECT COALESCE(SUM(cost), 0)::float AS cost
+         FROM public.maintenance_logs WHERE tenant_id = $1 AND deleted_at IS NULL`,
+        [tenantId],
+      ),
+      this.db.queryOne(
+        `SELECT COALESCE(SUM(amount), 0)::float AS cost
+         FROM public.fleet_expenses WHERE tenant_id = $1`,
+        [tenantId],
+      ),
+      this.db.query(
+        `SELECT to_char(date_trunc('day', t.timestamp), 'DD/MM') AS day,
+                COUNT(*)::int AS points,
+                ROUND(AVG(t.speed)::numeric, 1)::float AS avg_speed,
+                ROUND(MAX(t.speed)::numeric, 1)::float AS max_speed
+         FROM public.gps_telemetry t
+         JOIN public.vehicles v ON v.id = t.vehicle_id
+         WHERE v.tenant_id = $1 AND t.timestamp >= now() - interval '7 days'
+         GROUP BY date_trunc('day', t.timestamp)
+         ORDER BY date_trunc('day', t.timestamp) ASC`,
+        [tenantId],
+      ),
+    ]);
+
+    const fuelCost = fuelSum?.cost || 0;
+    const maintCost = maintSum?.cost || 0;
+    const otherCost = expSum?.cost || 0;
+
+    return {
+      counts: counts || {},
+      tco: {
+        fuelCost,
+        fuelLiters: fuelSum?.liters || 0,
+        maintenanceCost: maintCost,
+        expensesCost: otherCost,
+        totalTco: parseFloat((fuelCost + maintCost + otherCost).toFixed(2)),
+      },
+      dailyTrend: dailyTrend.rows,
+    };
+  }
 }

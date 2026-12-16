@@ -444,3 +444,41 @@ CREATE TABLE IF NOT EXISTS public.command_logs (
     status VARCHAR(30) NOT NULL DEFAULT 'acknowledged',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+
+-- ==========================================
+-- SFTMGPS 2026 ENTERPRISE MODULES (GROUPS, CHAT, RFID, AI DASHCAM MEDIA)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS public.vehicle_groups (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    name VARCHAR(120) NOT NULL,
+    color VARCHAR(20) NOT NULL DEFAULT '#10b981',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.vehicles ADD COLUMN IF NOT EXISTS group_id UUID REFERENCES public.vehicle_groups(id) ON DELETE SET NULL;
+ALTER TABLE public.drivers ADD COLUMN IF NOT EXISTS rfid_tag VARCHAR(64);
+ALTER TABLE public.drivers ADD COLUMN IF NOT EXISTS full_name VARCHAR(120);
+
+CREATE TABLE IF NOT EXISTS public.driver_messages (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE CASCADE,
+    sender_role VARCHAR(30) NOT NULL DEFAULT 'dispatcher',
+    message TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.media_snapshots (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+    camera_channel VARCHAR(30) NOT NULL DEFAULT 'road_cam',
+    event_type VARCHAR(50) NOT NULL DEFAULT 'manual_capture',
+    speed NUMERIC(6,2) DEFAULT 0,
+    latitude NUMERIC(9,6),
+    longitude NUMERIC(9,6),
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

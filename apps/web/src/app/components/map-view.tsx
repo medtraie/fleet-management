@@ -48,10 +48,20 @@ import {
   Compass,
   ExternalLink,
   PlayCircle,
+  LayoutGrid,
+  MessageSquare,
+  Camera,
+  FolderTree,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
 import { SftmModulePanel } from './sftm-panels';
+import {
+  SftmBentoCockpit,
+  SftmTelemetryGraph,
+  SftmDashcamWidget,
+  SftmCommandPalette,
+} from './sftm-bento-cockpit';
 
 interface TelemetryUpdate {
   vehicleId: string;
@@ -67,6 +77,7 @@ interface TelemetryUpdate {
   altitude?: number;
   satellites?: number;
   license_plate?: string;
+  group_id?: string | null;
 }
 
 type TabId =
@@ -75,6 +86,7 @@ type TabId =
   | 'history'
   | 'geofences'
   | 'eco'
+  | 'chat'
   | 'vehicles'
   | 'devices'
   | 'sensors'
@@ -233,6 +245,23 @@ export default function MapView() {
   const [geofences, setGeofences] = useState<any[]>([]);
   const [pois, setPois] = useState<any[]>([]);
   const [plannedRoutes, setPlannedRoutes] = useState<any[]>([]);
+  const [vehicleGroups, setVehicleGroups] = useState<any[]>([]);
+  const [groupByFolder, setGroupByFolder] = useState(false);
+  const [showBentoCockpit, setShowBentoCockpit] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [dashcamVehicleId, setDashcamVehicleId] = useState<string | null>(null);
+  const [telemetrySamples, setTelemetrySamples] = useState<{ [key: string]: { speed: number; fuel_level?: number }[] }>({});
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [historyRange, setHistoryRange] = useState('today');
   const [historyPoints, setHistoryPoints] = useState<any[]>([]);
   const [historyStats, setHistoryStats] = useState({ distance: 0, maxSpeed: 0, avgSpeed: 0, stopCount: 0 });
@@ -514,19 +543,25 @@ export default function MapView() {
     const headers = { Authorization: `Bearer ${token}` };
 
     try {
-      const [latestRes, vehiclesRes, alertsRes, geofencesRes, poisRes, routesRes] = await Promise.all([
+      const [latestRes, vehiclesRes, alertsRes, geofencesRes, poisRes, routesRes, groupsRes] = await Promise.all([
         fetch(`${apiUrl}/api/v1/telemetry/latest`, { headers }),
         fetch(`${apiUrl}/api/v1/vehicles`, { headers }),
         fetch(`${apiUrl}/api/v1/alerts`, { headers }),
         fetch(`${apiUrl}/api/v1/geofences`, { headers }),
         fetch(`${apiUrl}/api/v1/fleet-tools/pois`, { headers }),
         fetch(`${apiUrl}/api/v1/fleet-tools/routes`, { headers }),
+        fetch(`${apiUrl}/api/v1/fleet-tools/groups`, { headers }),
       ]);
 
       if (latestRes.status === 401 || vehiclesRes.status === 401) {
         localStorage.removeItem('access_token');
         router.push('/login');
         return;
+      }
+
+      if (groupsRes.ok) {
+        const gData = await groupsRes.json();
+        if (Array.isArray(gData)) setVehicleGroups(gData);
       }
 
       const initialMap: { [key: string]: TelemetryUpdate } = {};
@@ -539,6 +574,7 @@ export default function MapView() {
               vehicleId: v.id,
               name: v.name,
               license_plate: v.license_plate,
+              group_id: v.group_id || null,
               latitude: 33.5731,
               longitude: -7.5898,
               speed: 0,
@@ -1049,6 +1085,14 @@ export default function MapView() {
         });
         return nextState;
       });
+      setTelemetrySamples((prev) => {
+        const next = { ...prev };
+        updates.forEach((u) => {
+          const arr = next[u.vehicleId] || [];
+          next[u.vehicleId] = [...arr.slice(-19), { speed: u.speed || 0, fuel_level: u.fuel_level ?? 48 }];
+        });
+        return next;
+      });
       if (L && mapRef.current) {
         updates.forEach((p) => {
           upsertVehicleMarker(L, p);
@@ -1220,6 +1264,7 @@ export default function MapView() {
     { id: 'history', label: 'Trajets', icon: History },
     { id: 'geofences', label: 'Zones/POI', icon: ShieldAlert },
     { id: 'eco', label: 'Eco-Drive', icon: Award },
+    { id: 'chat', label: 'Cam/Chat', icon: MessageSquare },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
     { id: 'devices', label: 'Boîtiers', icon: Cpu },
     { id: 'sensors', label: 'Capteurs', icon: Activity },
@@ -1237,10 +1282,11 @@ export default function MapView() {
     history: 'Historique & Replay',
     geofences: 'Zones, POI & Routes',
     eco: 'Scorecard Eco-Driving',
-    vehicles: 'Gestion des Véhicules',
+    chat: 'Caméra IA & Chat Chauffeurs',
+    vehicles: 'Véhicules & Groupes',
     devices: 'Boîtiers & Simulateur GPS',
     sensors: 'Capteurs IO & Commandes',
-    drivers: 'Gestion des Chauffeurs',
+    drivers: 'Chauffeurs & Badges RFID',
     assignments: 'Missions & Affectations',
     fuel: 'Carburant, Entretien & TCO',
     sharing: 'Partage Live Client',
@@ -1249,87 +1295,86 @@ export default function MapView() {
   };
 
   return (
-    <div className="relative w-screen h-screen flex flex-col overflow-hidden bg-[#060b16] text-slate-100 font-sans">
-      {/* ─── 1. HEADER COMMAND CENTER SFTMGPS ───────────────────────────────── */}
-      <header className="h-14 bg-[#080f1e]/95 backdrop-blur-xl border-b border-slate-800/80 flex items-center justify-between px-4 z-40 shrink-0 shadow-2xl">
-        <div className="flex items-center gap-3">
+    <div className="relative w-screen h-screen flex flex-col overflow-hidden bg-[#050811] text-slate-100 font-sans">
+      {/* ─── 1. 2026 SPATIAL HEADER COMMAND CENTER ──────────────────────────── */}
+      <header className="h-14 sftm-glass border-b border-white/[0.07] flex items-center justify-between px-3 sm:px-4 z-40 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <motion.div
             whileHover={{ rotate: 180 }}
             transition={{ duration: 0.6 }}
-            className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 via-teal-500 to-cyan-500 flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/25"
+            className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-400 to-cyan-500 flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/30 shrink-0"
           >
             <Radar className="w-5 h-5 stroke-[2.5]" />
           </motion.div>
           <div>
-            <h1 className="text-sm font-black tracking-wider text-white flex items-center gap-2">
+            <h1 className="text-sm font-black tracking-wider text-white flex items-center gap-1.5">
               SFTMGPS
-              <span className="text-[9px] bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 text-emerald-300 font-bold px-2 py-0.5 rounded-full border border-emerald-500/40">
-                ENTERPRISE
+              <span className="text-[9px] bg-gradient-to-r from-emerald-500/25 to-cyan-500/25 text-emerald-300 font-extrabold px-2 py-0.5 rounded-full border border-emerald-400/35">
+                2026
               </span>
             </h1>
-            <p className="text-[10px] text-slate-400 font-medium">Smart Fleet Telematics</p>
+            <p className="hidden sm:block text-[10px] text-slate-400 font-medium">Connected Telematics Cloud</p>
           </div>
 
-          <div className="hidden xl:flex items-center gap-2 ml-4 pl-4 border-l border-slate-800/90 text-[11px] font-bold">
-            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 flex items-center gap-1.5">
+          <div className="hidden 2xl:flex items-center gap-2 ml-3 pl-3 border-l border-white/[0.08] text-[11px] font-bold">
+            <span className="px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              {movingCount} En marche
+              {movingCount} Actifs
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-400 flex items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-400 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-amber-400" />
-              {stoppedCount} Arrêt
+              {stoppedCount} Ralenti
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-400 flex items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-400 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-rose-400" />
-              {offlineCount} Hors ligne
+              {offlineCount} Off
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/25 text-cyan-300 flex items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-xl bg-cyan-500/10 border border-cyan-500/25 text-cyan-300 flex items-center gap-1.5">
               <Gauge className="w-3.5 h-3.5" />
               {avgFleetSpeed} km/h
             </span>
           </div>
         </div>
 
-        {/* Center Primary Tabs */}
-        <nav className="hidden lg:flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
-          {railItems.slice(0, 5).map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(active ? null : item.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  active
-                    ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span className="bg-slate-950/60 text-white text-[9px] px-1.5 rounded-full">
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Right Actions */}
+        {/* Center Global Search Omnibar (Ctrl+K) + Executive Bento Trigger */}
         <div className="flex items-center gap-2">
           <button
+            onClick={() => setShowCommandPalette(true)}
+            className="hidden md:flex items-center justify-between gap-4 px-3.5 py-1.5 rounded-2xl bg-slate-950/75 hover:bg-slate-900 border border-white/[0.08] hover:border-emerald-500/40 text-xs text-slate-400 w-56 lg:w-72 transition-all cursor-pointer"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Rechercher flotte, POI...</span>
+            </span>
+            <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-white/[0.06]">
+              ⌘K
+            </kbd>
+          </button>
+
+          <motion.button
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={() => setShowBentoCockpit(true)}
+            className="px-3 py-1.5 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/15 hover:from-cyan-500/25 hover:to-emerald-500/25 border border-cyan-400/35 text-cyan-200 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-cyan-950/30"
+          >
+            <LayoutGrid className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="hidden sm:inline">Cockpit</span>
+          </motion.button>
+        </div>
+
+        {/* Right Actions */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
             onClick={() => toggleDemoSimulation()}
-            className={`hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+            className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
               simulatingDemo
                 ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 animate-pulse'
-                : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-emerald-400'
+                : 'bg-slate-900/80 hover:bg-slate-800 border-white/[0.08] text-emerald-400'
             }`}
             title="Simuler un véhicule GPS en direct"
           >
             <PlayCircle className="w-4 h-4" />
-            <span>{simulatingDemo ? 'Stop Démo' : 'Démo Live'}</span>
+            <span className="hidden lg:inline">{simulatingDemo ? 'Stop Démo' : 'Démo Live'}</span>
           </button>
 
           <motion.button
@@ -1339,18 +1384,18 @@ export default function MapView() {
               setShowAddTrackerModal(true);
               setWizardStep(1);
             }}
-            className="bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-lg shadow-emerald-500/20 flex items-center gap-1.5 cursor-pointer"
+            className="bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:brightness-110 text-slate-950 font-black text-xs px-3 sm:px-3.5 py-2 rounded-2xl shadow-lg shadow-emerald-500/25 flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Ajouter Boîtier</span>
+            <span className="hidden sm:inline">Ajouter Boîtier</span>
           </motion.button>
 
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+            className={`w-9 h-9 rounded-2xl border flex items-center justify-center transition-all cursor-pointer ${
               soundEnabled
-                ? 'bg-slate-900 border-slate-800 text-emerald-400 hover:border-emerald-500/40'
-                : 'bg-slate-900/40 border-slate-800 text-slate-500'
+                ? 'bg-slate-900/80 border-white/[0.08] text-emerald-400'
+                : 'bg-slate-900/40 border-white/[0.05] text-slate-500'
             }`}
             title={soundEnabled ? 'Alerte sonore activée' : 'Alerte sonore coupée'}
           >
@@ -1359,15 +1404,15 @@ export default function MapView() {
 
           <button
             onClick={toggleFullscreen}
-            className="w-9 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 flex items-center justify-center transition-all cursor-pointer"
-            title={isFullscreen ? 'Quitter plein écran' : 'Plein écran'}
+            className="hidden sm:flex w-9 h-9 rounded-2xl bg-slate-900/80 hover:bg-slate-800 border border-white/[0.08] text-slate-300 items-center justify-center transition-all cursor-pointer"
+            title="Plein écran"
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
 
           <button
             onClick={handleLogout}
-            className="w-9 h-9 rounded-xl bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-800/60 text-slate-400 hover:text-rose-400 flex items-center justify-center transition-all cursor-pointer"
+            className="w-9 h-9 rounded-2xl bg-slate-900/80 hover:bg-rose-950/50 border border-white/[0.08] hover:border-rose-700/50 text-slate-400 hover:text-rose-400 flex items-center justify-center transition-all cursor-pointer"
             title="Déconnexion"
           >
             <LogOut className="w-4 h-4" />
@@ -1375,31 +1420,31 @@ export default function MapView() {
         </div>
       </header>
 
-      {/* ─── 2. CORPS PRINCIPAL (RAIL + DRAWER + MAP) ────────────────────────── */}
+      {/* ─── 2. CORPS PRINCIPAL (DESKTOP RAIL + RESPONSIVE DRAWER + MAP) ────── */}
       <div className="flex-1 flex relative overflow-hidden">
-        {/* Left Always-Visible All-Features Command Rail */}
-        <nav className="w-[68px] h-full bg-[#080f1e] border-r border-slate-800/80 flex flex-col items-center py-2 gap-1 z-30 shrink-0 overflow-y-auto">
+        {/* Desktop Always-Visible Command Rail */}
+        <nav className="hidden md:flex w-[70px] h-full sftm-glass border-r border-white/[0.07] flex-col items-center py-2.5 gap-1 z-30 shrink-0 overflow-y-auto no-scrollbar">
           {railItems.map((item, idx) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
               <React.Fragment key={item.id}>
-                {idx === 5 && <div className="w-9 h-px bg-slate-800 my-1 shrink-0" />}
+                {idx === 6 && <div className="w-9 h-px bg-white/[0.08] my-1 shrink-0" />}
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
+                  whileHover={{ scale: 1.06 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={() => setActiveTab(active ? null : item.id)}
-                  className={`relative w-14 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[9px] font-bold transition-all cursor-pointer shrink-0 ${
+                  className={`relative w-14 py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[9px] font-bold transition-all cursor-pointer shrink-0 ${
                     active
-                      ? 'bg-gradient-to-b from-emerald-500/20 to-cyan-500/10 text-emerald-400 border border-emerald-500/40 shadow-md shadow-emerald-950/40'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+                      ? 'bg-gradient-to-b from-emerald-500/25 to-cyan-500/15 text-emerald-300 border border-emerald-400/40 shadow-lg shadow-emerald-950/50'
+                      : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05]'
                   }`}
                   title={item.label}
                 >
                   <Icon className="w-4 h-4" />
                   <span className="truncate max-w-[52px]">{item.label}</span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="absolute top-1 right-1.5 min-w-[14px] h-[14px] px-1 rounded-full bg-emerald-500 text-slate-950 text-[8px] font-black flex items-center justify-center">
+                    <span className="absolute top-1 right-1.5 min-w-[14px] h-[14px] px-1 rounded-full bg-emerald-400 text-slate-950 text-[8px] font-black flex items-center justify-center">
                       {item.badge}
                     </span>
                   )}
@@ -1409,18 +1454,38 @@ export default function MapView() {
           })}
         </nav>
 
-        {/* Animated Side Panel Drawer */}
+        {/* Mobile Bottom Navigation Bar (2026 Responsive Ergonomics) */}
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 h-14 sftm-glass border-t border-white/[0.08] z-[1200] flex items-center gap-1 px-2 overflow-x-auto no-scrollbar">
+          {railItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(active ? null : item.id)}
+                className={`relative px-3 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[9px] font-bold shrink-0 cursor-pointer ${
+                  active ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'text-slate-400'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Responsive Animated Side / Sheet Panel Drawer */}
         <AnimatePresence initial={false}>
           {activeTab && (
             <motion.aside
               key="sftm-drawer"
               initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 356, opacity: 1 }}
+              animate={{ width: 364, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-              className="h-full bg-[#0a1224]/95 backdrop-blur-xl border-r border-slate-800/80 flex flex-col z-20 shrink-0 shadow-2xl overflow-hidden"
+              className="fixed md:relative inset-x-0 top-14 bottom-14 md:inset-auto md:h-full !w-full md:!w-[364px] sftm-glass border-r border-white/[0.07] flex flex-col z-30 shrink-0 shadow-2xl overflow-hidden"
             >
-              <div className="w-[356px] h-full flex flex-col">
+              <div className="w-full md:w-[364px] h-full flex flex-col">
                 <div className="p-3.5 border-b border-slate-800 bg-slate-950/50 flex justify-between items-center shrink-0">
                   <h2 className="text-xs font-extrabold text-slate-100 uppercase tracking-wider flex items-center gap-2">
                     <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
@@ -1474,19 +1539,45 @@ export default function MapView() {
                         </button>
                       </div>
 
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
-                        <input
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Rechercher véhicule / plaque..."
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                        />
+                      <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1">
+                          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
+                          <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="Rechercher véhicule / plaque..."
+                            className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                        <button
+                          onClick={() => setGroupByFolder(!groupByFolder)}
+                          className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${
+                            groupByFolder
+                              ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
+                              : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                          title="Grouper par Dossiers / Groupes"
+                        >
+                          <FolderTree className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
 
                     <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                      {groupByFolder && vehicleGroups.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pb-1">
+                          {vehicleGroups.map((g) => (
+                            <span
+                              key={g.id}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-full border border-white/[0.08] bg-slate-950/70 flex items-center gap-1"
+                            >
+                              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: g.color || '#10b981' }} />
+                              {g.name} ({g.vehicle_count || 0})
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       {filteredVehicles.length === 0 ? (
                         <div className="text-center py-10 text-slate-500 text-xs space-y-3">
                           <Car className="w-10 h-10 mx-auto text-slate-700" />
@@ -1556,6 +1647,17 @@ export default function MapView() {
                               </div>
 
                               <div className="flex items-center justify-end gap-1.5 pt-1">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedVehicleId(vehicle.vehicleId);
+                                    setDashcamVehicleId(vehicle.vehicleId);
+                                  }}
+                                  className="px-2 py-1 bg-slate-900 hover:bg-cyan-600/20 text-slate-300 hover:text-cyan-300 border border-slate-800 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  title="Caméra IA DualCam"
+                                >
+                                  <Camera className="w-3 h-3" /> Cam
+                                </button>
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -1662,11 +1764,33 @@ export default function MapView() {
 
                         <div className="bg-slate-950/80 p-4 rounded-2xl border border-slate-800 space-y-3">
                           <div className="text-xs font-bold text-slate-200 flex items-center justify-between">
-                            <span>SFTMGPS Replay</span>
+                            <span>SFTMGPS Replay & Graphe</span>
                             <span className="text-[10px] text-emerald-400 font-mono">
                               {playbackIndex + 1} / {historyPoints.length}
                             </span>
                           </div>
+
+                          <SftmTelemetryGraph
+                            points={historyPoints}
+                            activeIndex={playbackIndex}
+                            onSelectIndex={(idx) => {
+                              setPlaybackIndex(idx);
+                              const pt = historyPoints[idx];
+                              if (pt && mapRef.current && LRef.current) {
+                                const icon = buildCarIcon(LRef.current, true, pt.speed || 30, pt.course || 0);
+                                if (!playbackMarkerRef.current) {
+                                  playbackMarkerRef.current = LRef.current
+                                    .marker([pt.latitude, pt.longitude], { icon })
+                                    .addTo(mapRef.current);
+                                } else {
+                                  playbackMarkerRef.current.setLatLng([pt.latitude, pt.longitude]);
+                                  playbackMarkerRef.current.setIcon(icon);
+                                }
+                                mapRef.current.panTo([pt.latitude, pt.longitude]);
+                              }
+                            }}
+                            height={78}
+                          />
 
                           <input
                             type="range"
@@ -1732,6 +1856,14 @@ export default function MapView() {
                     geofences={geofences}
                     pois={pois}
                     plannedRoutes={plannedRoutes}
+                    groups={vehicleGroups}
+                    onOpenDashcam={(vid) => {
+                      const target = vid || selectedVehicleId || Object.keys(activeVehicles)[0] || null;
+                      if (target) {
+                        setSelectedVehicleId(target);
+                        setDashcamVehicleId(target);
+                      }
+                    }}
                     onRefreshAll={() => loadInitialData()}
                     onOpenWizard={() => {
                       setShowAddTrackerModal(true);
@@ -2021,14 +2153,25 @@ export default function MapView() {
             </button>
           </div>
 
-          {/* ─── 3. SFTMGPS BOTTOM TELEMETRY DOCK ─────────────────────────────── */}
+          {/* AI DualCam Live Video Telematics PiP Widget */}
+          <AnimatePresence>
+            {dashcamVehicleId && activeVehicles[dashcamVehicleId] && (
+              <SftmDashcamWidget
+                vehicle={activeVehicles[dashcamVehicleId]}
+                apiUrl={getApiUrl()}
+                onClose={() => setDashcamVehicleId(null)}
+              />
+            )}
+          </AnimatePresence>
+
+          {/* ─── 3. 2026 SPATIAL BOTTOM TELEMETRY DOCK ────────────────────────── */}
           <AnimatePresence>
             {selectedVehicle && (
               <motion.div
                 initial={{ y: 40, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: 40, opacity: 0 }}
-                className="absolute bottom-4 left-4 right-16 z-[1000] bg-[#080f1e]/95 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl p-4 flex flex-col lg:flex-row gap-5 max-h-[300px] overflow-y-auto"
+                className="absolute bottom-16 md:bottom-4 left-3 right-14 z-[1000] sftm-glass rounded-3xl p-4 flex flex-col lg:flex-row gap-4 max-h-[320px] overflow-y-auto"
               >
                 <button
                   onClick={() => {
@@ -2040,14 +2183,14 @@ export default function MapView() {
                   <X className="w-4 h-4" />
                 </button>
 
-                <div className="flex-1 space-y-2 min-w-[190px]">
+                <div className="flex-1 space-y-2 min-w-[195px]">
                   <div className="flex items-center justify-between pr-4">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                      <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/15 border border-emerald-400/35 flex items-center justify-center text-emerald-400">
                         <Car className="w-5 h-5" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-bold text-slate-100">{selectedVehicle.name}</h3>
+                        <h3 className="text-sm font-black text-white">{selectedVehicle.name}</h3>
                         <span className="text-[10px] text-slate-400 font-mono">
                           {selectedVehicle.license_plate || selectedVehicle.vehicleId.slice(0, 8)}
                         </span>
@@ -2055,15 +2198,22 @@ export default function MapView() {
                     </div>
                     <div className="flex gap-1">
                       <button
+                        onClick={() => setDashcamVehicleId(selectedVehicle.vehicleId)}
+                        className="p-1.5 rounded-xl bg-slate-900/90 border border-white/[0.08] text-emerald-300 hover:bg-slate-800 cursor-pointer"
+                        title="AI DualCam Live"
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                      </button>
+                      <button
                         onClick={openStreetViewForSelection}
-                        className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-amber-300 hover:bg-slate-800 cursor-pointer"
+                        className="p-1.5 rounded-xl bg-slate-900/90 border border-white/[0.08] text-amber-300 hover:bg-slate-800 cursor-pointer"
                         title="Street View"
                       >
                         <Compass className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={() => setActiveTab('sharing')}
-                        className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-cyan-300 hover:bg-slate-800 cursor-pointer"
+                        className="p-1.5 rounded-xl bg-slate-900/90 border border-white/[0.08] text-cyan-300 hover:bg-slate-800 cursor-pointer"
                         title="Partager la position en direct"
                       >
                         <Share2 className="w-3.5 h-3.5" />
@@ -2071,15 +2221,15 @@ export default function MapView() {
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-slate-900/70 p-2 rounded-xl border border-slate-800">
-                      <span className="text-slate-500 block text-[9px] uppercase font-bold">Vitesse</span>
-                      <span className="text-emerald-400 font-extrabold text-sm mt-0.5 block">
-                        {selectedVehicle.speed.toFixed(1)} km/h
+                    <div className="bg-slate-950/70 p-2.5 rounded-2xl border border-white/[0.06]">
+                      <span className="text-slate-500 block text-[9px] uppercase font-bold">Vitesse Live</span>
+                      <span className="text-emerald-400 font-black text-base mt-0.5 block font-mono">
+                        {selectedVehicle.speed.toFixed(1)} <span className="text-[10px]">km/h</span>
                       </span>
                     </div>
-                    <div className="bg-slate-900/70 p-2 rounded-xl border border-slate-800">
+                    <div className="bg-slate-950/70 p-2.5 rounded-2xl border border-white/[0.06]">
                       <span className="text-slate-500 block text-[9px] uppercase font-bold">Contact (ACC)</span>
-                      <span className={`font-bold text-xs mt-1 flex items-center gap-1 ${selectedVehicle.ignition ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      <span className={`font-bold text-xs mt-1.5 flex items-center gap-1 ${selectedVehicle.ignition ? 'text-emerald-400' : 'text-rose-400'}`}>
                         <Power className="w-3.5 h-3.5" />
                         {selectedVehicle.ignition ? 'Allumé' : 'Éteint'}
                       </span>
@@ -2087,70 +2237,50 @@ export default function MapView() {
                   </div>
                 </div>
 
-                <div className="flex-1 min-w-[230px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-slate-800 lg:pl-5 pt-3 lg:pt-0">
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-cyan-400" /> Localisation SFTMGPS
-                  </h4>
-                  <div className="bg-slate-900/70 p-2.5 rounded-xl border border-slate-800 min-h-[54px] flex items-center">
-                    <p className="text-xs text-slate-200 leading-relaxed font-medium">{selectedAddress}</p>
-                  </div>
-                  <div className="flex justify-between text-[10px] text-slate-500 font-mono">
-                    <span>LAT: {selectedVehicle.latitude.toFixed(6)}</span>
-                    <span>LON: {selectedVehicle.longitude.toFixed(6)}</span>
-                  </div>
-                </div>
-
-                <div className="flex-1 min-w-[180px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-slate-800 lg:pl-5 pt-3 lg:pt-0">
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <Gauge className="w-3.5 h-3.5 text-amber-400" /> Capteurs & Télémétrie
-                  </h4>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-slate-900/70 p-2 rounded-xl border border-slate-800">
-                      <span className="text-slate-500 block text-[9px] uppercase font-bold">Carburant</span>
-                      <span className="text-cyan-400 font-extrabold text-xs block">
-                        {selectedVehicle.fuel_level !== undefined ? `${selectedVehicle.fuel_level} L` : '--'}
-                      </span>
-                    </div>
-                    <div className="bg-slate-900/70 p-2 rounded-xl border border-slate-800">
-                      <span className="text-slate-500 block text-[9px] uppercase font-bold">Odomètre</span>
-                      <span className="text-amber-400 font-extrabold text-xs block">
-                        {selectedVehicle.odometer !== undefined ? `${selectedVehicle.odometer} km` : '--'}
-                      </span>
-                    </div>
+                {/* Col 2: Live Interactive Speed & Fuel Sparkline Graph */}
+                <div className="flex-1 min-w-[230px] space-y-1 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
+                  <SftmTelemetryGraph
+                    points={telemetrySamples[selectedVehicle.vehicleId] || [{ speed: selectedVehicle.speed, fuel_level: selectedVehicle.fuel_level ?? 48 }]}
+                    height={72}
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400 font-mono px-1">
+                    <span>Odo: {selectedVehicle.odometer !== undefined ? `${selectedVehicle.odometer} km` : '--'}</span>
+                    <span className="truncate max-w-[150px]" title={selectedAddress}>{selectedAddress}</span>
                   </div>
                 </div>
 
-                <div className="flex-1 min-w-[220px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-slate-800 lg:pl-5 pt-3 lg:pt-0">
+                {/* Col 3: Commandes GPRS */}
+                <div className="flex-1 min-w-[210px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
                   <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                     <Zap className="w-3.5 h-3.5 text-emerald-400" /> Commandes GPRS
                   </h4>
                   {commandSentStatus ? (
-                    <div className="bg-emerald-950/60 border border-emerald-800 text-emerald-300 text-xs p-2.5 rounded-xl flex items-center justify-center text-center animate-pulse min-h-[50px]">
+                    <div className="bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs p-2.5 rounded-2xl flex items-center justify-center text-center animate-pulse min-h-[54px]">
                       {commandSentStatus}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-1.5">
                       <button
                         onClick={() => handleSendCommand('Couper Moteur', 'engine_stop', 'RELAY,1#')}
-                        className="bg-rose-950/30 hover:bg-rose-900/50 border border-rose-900/60 text-rose-400 font-bold py-1.5 rounded-lg text-xs cursor-pointer"
+                        className="bg-rose-950/35 hover:bg-rose-900/55 border border-rose-500/35 text-rose-300 font-bold py-1.5 rounded-xl text-xs cursor-pointer"
                       >
                         Couper Moteur
                       </button>
                       <button
                         onClick={() => handleSendCommand('Rétablir Moteur', 'engine_resume', 'RELAY,0#')}
-                        className="bg-emerald-950/30 hover:bg-emerald-900/50 border border-emerald-900/60 text-emerald-400 font-bold py-1.5 rounded-lg text-xs cursor-pointer"
+                        className="bg-emerald-950/35 hover:bg-emerald-900/55 border border-emerald-500/35 text-emerald-300 font-bold py-1.5 rounded-xl text-xs cursor-pointer"
                       >
                         Rétablir Moteur
                       </button>
                       <button
                         onClick={() => handleSendCommand('Sirène / Alarme', 'alarm', 'ALARM,ON#')}
-                        className="bg-slate-900 hover:bg-slate-800 text-slate-300 font-bold py-1.5 rounded-lg text-[10px] cursor-pointer"
+                        className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1.5 rounded-xl text-[10px] cursor-pointer"
                       >
                         Alarme
                       </button>
                       <button
                         onClick={() => handleSendCommand('Reboot Traceur', 'reboot', 'RESET#')}
-                        className="bg-slate-900 hover:bg-slate-800 text-slate-300 font-bold py-1.5 rounded-lg text-[10px] cursor-pointer"
+                        className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1.5 rounded-xl text-[10px] cursor-pointer"
                       >
                         Reboot
                       </button>
@@ -2162,6 +2292,38 @@ export default function MapView() {
           </AnimatePresence>
         </main>
       </div>
+
+      {/* ─── 2026 EXECUTIVE BENTO ANALYTICS COCKPIT ───────────────────────────── */}
+      <SftmBentoCockpit
+        open={showBentoCockpit}
+        onClose={() => setShowBentoCockpit(false)}
+        apiUrl={getApiUrl()}
+        vehiclesList={vehicleList}
+        alerts={alerts}
+        onSelectVehicle={(vid) => {
+          setSelectedVehicleId(vid);
+          const v = activeVehicles[vid];
+          if (v && mapRef.current) mapRef.current.setView([v.latitude, v.longitude], 16);
+        }}
+      />
+
+      {/* ─── 2026 COMMAND PALETTE CTRL+K ──────────────────────────────────────── */}
+      <SftmCommandPalette
+        open={showCommandPalette}
+        onClose={() => setShowCommandPalette(false)}
+        vehiclesList={vehicleList}
+        pois={pois}
+        geofences={geofences}
+        onSelectVehicle={(vid) => {
+          setSelectedVehicleId(vid);
+          const v = activeVehicles[vid];
+          if (v && mapRef.current) mapRef.current.setView([v.latitude, v.longitude], 16);
+        }}
+        onFocusCoords={(lat, lng) => {
+          if (mapRef.current) mapRef.current.setView([lat, lng], 16);
+        }}
+        onSelectTab={(tab) => setActiveTab(tab)}
+      />
 
       {/* ─── 4. MODALE WIZARD D'ACTIVATION SFTMGPS ───────────────────────────── */}
       <AnimatePresence>

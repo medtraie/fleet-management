@@ -1,9 +1,8 @@
 import { Injectable, BadRequestException, NotFoundException, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { randomBytes, scryptSync } from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
 import { DatabaseService } from '../database/database.service';
 import { sendSmtpMail } from './smtp.helper';
+import { SCDB_MOROCCO_RADARS } from './scdb-morocco-radars';
 
 interface Pt {
   ts: number;
@@ -46,23 +45,15 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   private async seedScdbRadarsIfEmpty() {
     const cnt = await this.db.queryOne<{ cnt: string }>(`SELECT COUNT(*) AS cnt FROM public.radars`);
     if (Number(cnt?.cnt || 0) > 0) return;
-    const candidates = [
-      path.join(__dirname, 'scdb-morocco-radars.json'),
-      path.resolve(process.cwd(), 'src/fleet-intel/scdb-morocco-radars.json'),
-      path.resolve(process.cwd(), 'apps/backend/src/fleet-intel/scdb-morocco-radars.json'),
-    ];
-    const file = candidates.find((p) => fs.existsSync(p));
-    if (!file) return;
-    const list = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-    if (!Array.isArray(list) || !list.length) return;
-    for (const r of list) {
+    if (!SCDB_MOROCCO_RADARS.length) return;
+    for (const r of SCDB_MOROCCO_RADARS) {
       await this.db.query(
         `INSERT INTO public.radars (tenant_id, name, radar_type, speed_limit, latitude, longitude, radius_m)
          VALUES (NULL, $1, $2, $3, $4, $5, 180)`,
         [r.name, r.radar_type || 'speed', Number(r.speed_limit || 60), Number(r.latitude), Number(r.longitude)],
       );
     }
-    this.logger.log(`✅ Seeded ${list.length} SCDB Morocco radars into PostgreSQL`);
+    this.logger.log(`✅ Seeded ${SCDB_MOROCCO_RADARS.length} SCDB Morocco radars into PostgreSQL`);
   }
 
   onModuleDestroy() {

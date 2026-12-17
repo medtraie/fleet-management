@@ -258,6 +258,7 @@ export default function MapView() {
   const [radars, setRadars] = useState<RadarItem[]>([]);
   const [radarAlerts, setRadarAlerts] = useState<RadarAlertItem[]>([]);
   const [showRadarsOnMap, setShowRadarsOnMap] = useState(true);
+  const [mapReady, setMapReady] = useState(false);
   const [activeViolationBanner, setActiveViolationBanner] = useState<RadarAlertItem | null>(null);
   const radarsLayerRef = useRef<any>(null);
   const violationPulseRef = useRef<any>(null);
@@ -1139,6 +1140,7 @@ export default function MapView() {
 
         tileLayerRef.current = tileLayer;
         mapRef.current = map;
+        setMapReady(true);
 
         setTimeout(() => map.invalidateSize(), 150);
         setTimeout(() => map.invalidateSize(), 500);
@@ -1157,6 +1159,7 @@ export default function MapView() {
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
+        setMapReady(false);
       }
     };
   }, []);
@@ -1439,7 +1442,7 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     const L = LRef.current;
-    if (!map || !L) return;
+    if (!mapReady || !map || !L) return;
 
     const renderRadars = () => {
       if (radarsLayerRef.current) {
@@ -1451,7 +1454,7 @@ export default function MapView() {
       const bounds = map.getBounds();
       const visible = radars
         .filter((r) => bounds.contains([r.latitude, r.longitude]))
-        .slice(0, 120);
+        .slice(0, 180);
 
       const group = L.layerGroup();
       for (const r of visible) {
@@ -1459,16 +1462,19 @@ export default function MapView() {
         const icon = L.divIcon({
           className: 'sftm-radar-icon',
           html: `
-            <div style="width:28px;height:28px;border-radius:9999px;background:rgba(7,13,28,0.9);border:2.5px solid ${isRed ? '#f43f5e' : '#ef4444'};box-shadow:0 0 12px rgba(239,68,68,0.55),inset 0 0 8px rgba(6,182,212,0.25);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:900;font-family:monospace;">
-              ${isRed ? '🚦' : r.speed_limit}
+            <div style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
+              <div style="position:absolute;inset:-3px;border-radius:9999px;border:1.5px dashed ${isRed ? 'rgba(244,63,94,0.65)' : 'rgba(56,189,248,0.65)'};animation:sftm-radar-sweep 6s linear infinite;"></div>
+              <div style="width:26px;height:26px;border-radius:9999px;background:rgba(7,13,28,0.92);border:2px solid ${isRed ? '#f43f5e' : '#ef4444'};box-shadow:0 0 12px rgba(239,68,68,0.6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:9px;font-weight:900;font-family:monospace;">
+                ${isRed ? '🚦' : r.speed_limit}
+              </div>
             </div>
           `,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
         });
         const marker = L.marker([r.latitude, r.longitude], { icon });
         marker.bindPopup(
-          `<div style="font-size:12px"><b>📡 ${r.name}</b><br/>Type: ${isRed ? 'Feu Rouge' : 'Vitesse'}<br/>Limite: <b style="color:#34d399">${r.speed_limit} km/h</b></div>`,
+          `<div style="font-size:12px"><b>📡 ${r.name}</b><br/>Type: ${isRed ? 'Feu Rouge' : 'Radar Vitesse'}<br/>Limite: <b style="color:#34d399">${r.speed_limit} km/h</b></div>`,
         );
         group.addLayer(marker);
       }
@@ -1481,7 +1487,7 @@ export default function MapView() {
     return () => {
       map.off('moveend', renderRadars);
     };
-  }, [radars, showRadarsOnMap]);
+  }, [radars, showRadarsOnMap, mapReady]);
 
   // Real-time Speeding Check against nearby Radars
   useEffect(() => {

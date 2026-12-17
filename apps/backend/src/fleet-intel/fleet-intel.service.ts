@@ -42,18 +42,71 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     }, 60_000);
   }
 
+  private seedingRadars: Promise<void> | null = null;
+
   private async seedScdbRadarsIfEmpty() {
-    const cnt = await this.db.queryOne<{ cnt: string }>(`SELECT COUNT(*) AS cnt FROM public.radars`);
-    if (Number(cnt?.cnt || 0) > 0) return;
-    if (!SCDB_MOROCCO_RADARS.length) return;
-    for (const r of SCDB_MOROCCO_RADARS) {
-      await this.db.query(
-        `INSERT INTO public.radars (tenant_id, name, radar_type, speed_limit, latitude, longitude, radius_m)
-         VALUES (NULL, $1, $2, $3, $4, $5, 180)`,
-        [r.name, r.radar_type || 'speed', Number(r.speed_limit || 60), Number(r.latitude), Number(r.longitude)],
-      );
-    }
-    this.logger.log(`✅ Seeded ${SCDB_MOROCCO_RADARS.length} SCDB Morocco radars into PostgreSQL`);
+    if (this.seedingRadars) return this.seedingRadars;
+    this.seedingRadars = (async () => {
+      await this.db.query(`
+        CREATE TABLE IF NOT EXISTS public.radars (
+          id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+          tenant_id UUID,
+          name VARCHAR(150) NOT NULL,
+          radar_type VARCHAR(30) NOT NULL DEFAULT 'speed',
+          speed_limit INT NOT NULL DEFAULT 60,
+          latitude DOUBLE PRECISION NOT NULL,
+          longitude DOUBLE PRECISION NOT NULL,
+          radius_m INT NOT NULL DEFAULT 150,
+          is_active BOOLEAN NOT NULL DEFAULT TRUE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      await this.db.query(`
+        CREATE TABLE IF NOT EXISTS public.radar_alerts (
+          id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+          tenant_id UUID NOT NULL,
+          vehicle_id UUID NOT NULL,
+          radar_id UUID,
+          vehicle_name VARCHAR(150),
+          radar_name VARCHAR(150),
+          speed_kmh NUMERIC(6,1) NOT NULL,
+          speed_limit INT NOT NULL,
+          excess_kmh NUMERIC(6,1) NOT NULL,
+          latitude DOUBLE PRECISION NOT NULL,
+          longitude DOUBLE PRECISION NOT NULL,
+          is_acknowledged BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+      `);
+      const cnt = await this.db.queryOne<{ cnt: string }>(`SELECT COUNT(*) AS cnt FROM public.radars`);
+      if (Number(cnt?.cnt || 0) > 0 || !SCDB_MOROCCO_RADARS.length) return;
+
+      const chunkSize = 100;
+      for (let i = 0; i < SCDB_MOROCCO_RADARS.length; i += chunkSize) {
+        const chunk = SCDB_MOROCCO_RADARS.slice(i, i + chunkSize);
+        const values: string[] = [];
+        const params: any[] = [];
+        chunk.forEach((r, idx) => {
+          const b = idx * 4;
+          values.push(`(NULL, $${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, 180)`);
+        });
+        // Build flat params with 5 placeholders per row
+        values.length = 0;
+        chunk.forEach((r, idx) => {
+          const b = idx * 5;
+          values.push(`(NULL, $${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, 180)`);
+          params.push(r.name, r.radar_type || 'speed', Number(r.speed_limit || 60), Number(r.latitude), Number(r.longitude));
+        });
+        await this.db.query(
+          `INSERT INTO public.radars (tenant_id, name, radar_type, speed_limit, latitude, longitude, radius_m) VALUES ${values.join(',')}`,
+          params,
+        );
+      }
+      this.logger.log(`✅ Seeded ${SCDB_MOROCCO_RADARS.length} SCDB Morocco radars into PostgreSQL`);
+    })().finally(() => {
+      this.seedingRadars = null;
+    });
+    return this.seedingRadars;
   }
 
   onModuleDestroy() {
@@ -1122,11 +1175,10 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   // ─── SaaS Super Admin / Billing / Device Quota / SMS Gateway / Locale ─────
   async getSaasAdmin(tenantId: string) {
     const tenant = await this.db.queryOne<any>(
-      `SELECT id, name, subdomain, plan_name, max_devices, expires_at, billing_status,
-              sms_gateway_url, sms_enabled, preferred_language, settings
-       FROM public.tenants WHERE id = $1`,
+      `SELECT id, name, subdomain, settings FROM public.tenants WHERE id = $1`,
       [tenantId],
     );
+    const s = (tenant?.settings && typeof tenant.settings === 'object' ? tenant.settings : {}) as any;
     const devCount = await this.db.queryOne<{ cnt: string }>(
       `SELECT COUNT(*) AS cnt FROM public.gps_devices WHERE tenant_id = $1`,
       [tenantId],
@@ -1136,7 +1188,15 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       [tenantId],
     );
     return {
-      ...tenant,
+      id: tenant?.id,
+      name: tenant?.name || 'Entreprise',
+      subdomain: tenant?.subdomain,
+      plan_name: s.plan_name || 'Enterprise',
+      max_devices: Number(s.max_devices || 50),
+      billing_status: s.billing_status || 'active',
+      sms_gateway_url: s.sms_gateway_url || '',
+      sms_enabled: !!s.sms_enabled,
+      preferred_language: s.preferred_language || 'fr',
       usedDevices: Number(devCount?.cnt || 0),
       usedVehicles: Number(vehCount?.cnt || 0),
       smtpConfigured: !!process.env.SMTP_HOST,
@@ -1150,45 +1210,36 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       Fleet: 250,
       Enterprise: 9999,
     };
-    const maxDevices =
+    const tenant = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const cur = (tenant?.settings && typeof tenant.settings === 'object' ? tenant.settings : {}) as any;
+    const nextPlan = dto.plan_name || cur.plan_name || 'Enterprise';
+    const nextMax =
       dto.max_devices !== undefined
         ? Number(dto.max_devices)
         : dto.plan_name && planLimits[dto.plan_name]
           ? planLimits[dto.plan_name]
-          : undefined;
+          : Number(cur.max_devices || 50);
 
-    return this.db.queryOne(
-      `UPDATE public.tenants
-       SET plan_name = COALESCE($1, plan_name),
-           max_devices = COALESCE($2, max_devices),
-           billing_status = COALESCE($3, billing_status),
-           sms_gateway_url = COALESCE($4, sms_gateway_url),
-           sms_enabled = COALESCE($5, sms_enabled),
-           preferred_language = COALESCE($6, preferred_language)
-       WHERE id = $7
-       RETURNING id, name, plan_name, max_devices, expires_at, billing_status, sms_gateway_url, sms_enabled, preferred_language`,
-      [
-        dto.plan_name || null,
-        maxDevices ?? null,
-        dto.billing_status || null,
-        dto.sms_gateway_url !== undefined ? dto.sms_gateway_url : null,
-        dto.sms_enabled !== undefined ? !!dto.sms_enabled : null,
-        dto.preferred_language || null,
-        tenantId,
-      ],
-    );
+    const merged = {
+      ...cur,
+      plan_name: nextPlan,
+      max_devices: nextMax,
+      billing_status: dto.billing_status || cur.billing_status || 'active',
+      sms_gateway_url: dto.sms_gateway_url !== undefined ? dto.sms_gateway_url : cur.sms_gateway_url || '',
+      sms_enabled: dto.sms_enabled !== undefined ? !!dto.sms_enabled : !!cur.sms_enabled,
+      preferred_language: dto.preferred_language || cur.preferred_language || 'fr',
+    };
+    await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [JSON.stringify(merged), tenantId]);
+    return this.getSaasAdmin(tenantId);
   }
 
   async sendTestSms(tenantId: string, dto: any) {
-    const t = await this.db.queryOne<any>(
-      `SELECT sms_gateway_url, sms_enabled FROM public.tenants WHERE id = $1`,
-      [tenantId],
-    );
-    if (!t?.sms_gateway_url) {
+    const admin = await this.getSaasAdmin(tenantId);
+    if (!admin?.sms_gateway_url) {
       throw new BadRequestException('Configurez d’abord l’URL de la passerelle SMS.');
     }
     const phone = String(dto.phone || '+212600000000');
-    const url = t.sms_gateway_url
+    const url = admin.sms_gateway_url
       .replace('{phone}', encodeURIComponent(phone))
       .replace('{message}', encodeURIComponent(dto.message || 'Test SMS SFTMGPS 2027'));
     try {

@@ -60,6 +60,7 @@ import { useSocket } from '../../providers/root-providers';
 import { SftmModulePanel } from './sftm-panels';
 import { SftmIntelPanel } from './sftm-intel-panel';
 import { SftmRadarPanel, RadarItem, RadarAlertItem } from './sftm-radar-panel';
+import { DEFAULT_MOROCCO_RADARS } from '../../lib/scdb-morocco-radars';
 import { SFTM_LANGUAGES, SFTM_DICT, SftmLang } from '../../lib/sftm-i18n';
 import {
   SftmBentoCockpit,
@@ -255,7 +256,7 @@ export default function MapView() {
   const [pois, setPois] = useState<any[]>([]);
   const [plannedRoutes, setPlannedRoutes] = useState<any[]>([]);
   const [vehicleGroups, setVehicleGroups] = useState<any[]>([]);
-  const [radars, setRadars] = useState<RadarItem[]>([]);
+  const [radars, setRadars] = useState<RadarItem[]>(DEFAULT_MOROCCO_RADARS);
   const [radarAlerts, setRadarAlerts] = useState<RadarAlertItem[]>([]);
   const [showRadarsOnMap, setShowRadarsOnMap] = useState(true);
   const [mapReady, setMapReady] = useState(false);
@@ -638,14 +639,14 @@ export default function MapView() {
           fetch(`${apiUrl}/api/v1/fleet-tools/pois`, { headers }),
           fetch(`${apiUrl}/api/v1/fleet-tools/routes`, { headers }),
           fetch(`${apiUrl}/api/v1/fleet-tools/groups`, { headers }),
-          fetch(`${apiUrl}/api/v1/fleet-intel/radars`, { headers }),
-          fetch(`${apiUrl}/api/v1/fleet-intel/radar-alerts`, { headers }),
+          fetch(`${apiUrl}/api/v1/fleet-intel/radars`, { headers }).catch(() => null),
+          fetch(`${apiUrl}/api/v1/fleet-intel/radar-alerts`, { headers }).catch(() => null),
         ]);
-      if (radarsRes.ok) {
+      if (radarsRes && radarsRes.ok) {
         const rd = await radarsRes.json();
-        if (Array.isArray(rd)) setRadars(rd);
+        if (Array.isArray(rd) && rd.length > 0) setRadars(rd);
       }
-      if (rAlertsRes.ok) {
+      if (rAlertsRes && rAlertsRes.ok) {
         const ra = await rAlertsRes.json();
         if (Array.isArray(ra)) setRadarAlerts(ra);
       }
@@ -1451,30 +1452,44 @@ export default function MapView() {
       }
       if (!showRadarsOnMap || radars.length === 0) return;
 
-      const bounds = map.getBounds();
-      const visible = radars
-        .filter((r) => bounds.contains([r.latitude, r.longitude]))
-        .slice(0, 180);
+      const bounds = map.getBounds().pad(0.08);
+      const zoom = map.getZoom();
+      const visible = radars.filter((r) => bounds.contains([r.latitude, r.longitude]));
 
       const group = L.layerGroup();
+      const compact = zoom <= 8;
       for (const r of visible) {
         const isRed = r.radar_type === 'redlight';
-        const icon = L.divIcon({
-          className: 'sftm-radar-icon',
-          html: `
-            <div style="position:relative;width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
-              <div style="position:absolute;inset:-3px;border-radius:9999px;border:1.5px dashed ${isRed ? 'rgba(244,63,94,0.65)' : 'rgba(56,189,248,0.65)'};animation:sftm-radar-sweep 6s linear infinite;"></div>
-              <div style="width:26px;height:26px;border-radius:9999px;background:rgba(7,13,28,0.92);border:2px solid ${isRed ? '#f43f5e' : '#ef4444'};box-shadow:0 0 12px rgba(239,68,68,0.6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:9px;font-weight:900;font-family:monospace;">
+        const html = compact
+          ? `<div style="width:20px;height:20px;border-radius:9999px;background:rgba(7,13,28,0.92);border:2px solid ${
+              isRed ? '#f43f5e' : '#ef4444'
+            };box-shadow:0 0 8px rgba(239,68,68,0.65);display:flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:900;font-family:monospace;">${
+              isRed ? 'R' : r.speed_limit
+            }</div>`
+          : `<div style="position:relative;width:34px;height:34px;display:flex;align-items:center;justify-content:center;">
+              <svg viewBox="0 0 36 36" style="position:absolute;inset:0;width:34px;height:34px;overflow:visible;">
+                <circle cx="18" cy="18" r="16" fill="rgba(6,182,212,0.10)" stroke="${
+                  isRed ? 'rgba(244,63,94,0.55)' : 'rgba(56,189,248,0.55)'
+                }" stroke-width="1.4" stroke-dasharray="4 3" />
+                <path d="M18 3 A15 15 0 0 1 31 11" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <div style="width:24px;height:24px;border-radius:9999px;background:#070d1c;border:2.2px solid ${
+                isRed ? '#f43f5e' : '#ef4444'
+              };box-shadow:0 2px 10px rgba(239,68,68,0.55);display:flex;align-items:center;justify-content:center;color:#ffffff;font-size:9px;font-weight:900;font-family:monospace;">
                 ${isRed ? '🚦' : r.speed_limit}
               </div>
-            </div>
-          `,
-          iconSize: [30, 30],
-          iconAnchor: [15, 15],
+            </div>`;
+        const size = compact ? 20 : 34;
+        const half = compact ? 10 : 17;
+        const icon = L.divIcon({
+          className: 'sftm-radar-icon',
+          html,
+          iconSize: [size, size],
+          iconAnchor: [half, half],
         });
         const marker = L.marker([r.latitude, r.longitude], { icon });
         marker.bindPopup(
-          `<div style="font-size:12px"><b>📡 ${r.name}</b><br/>Type: ${isRed ? 'Feu Rouge' : 'Radar Vitesse'}<br/>Limite: <b style="color:#34d399">${r.speed_limit} km/h</b></div>`,
+          `<div style="font-size:12px"><b>📡 ${r.name}</b><br/>Type: ${isRed ? 'Radar Feu Rouge' : 'Radar Vitesse'}<br/>Limite: <b style="color:#34d399">${r.speed_limit} km/h</b></div>`,
         );
         group.addLayer(marker);
       }
@@ -1484,8 +1499,10 @@ export default function MapView() {
 
     renderRadars();
     map.on('moveend', renderRadars);
+    map.on('zoomend', renderRadars);
     return () => {
       map.off('moveend', renderRadars);
+      map.off('zoomend', renderRadars);
     };
   }, [radars, showRadarsOnMap, mapReady]);
 

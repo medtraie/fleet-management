@@ -293,8 +293,17 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     try {
       await this.pool.query('SELECT 1');
       this.logger.log('✅ Connecté à la base de données PostgreSQL locale (Contabo)');
-      await this.pool.query(EXTENDED_SCHEMA_SQL);
-      this.logger.log('✅ Schéma étendu SFTMGPS (POI, Routes, Capteurs, Tâches, Dépenses, Partage, Commandes) synchronisé');
+      const statements = EXTENDED_SCHEMA_SQL.split(';')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      for (const stmt of statements) {
+        try {
+          await this.pool.query(stmt);
+        } catch (stmtErr: any) {
+          this.logger.warn(`DDL ignoré (${stmt.slice(0, 48)}...): ${stmtErr.message}`);
+        }
+      }
+      this.logger.log('✅ Schéma étendu SFTMGPS (Radars, POI, Routes, Capteurs, Tâches, Dépenses) synchronisé');
     } catch (err: any) {
       this.logger.error(
         `❌ Erreur PostgreSQL lors de l'initialisation: ${err.message}`,

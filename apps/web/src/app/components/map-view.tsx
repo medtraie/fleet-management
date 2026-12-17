@@ -966,55 +966,29 @@ export default function MapView() {
       let totalDist = 0;
       let maxSpd = 0;
       let totalSpd = 0;
-      let stops = 0;
-      let wasStopped = false;
+      let driveCount = 0;
+      let stopCount = 0;
       const checkpoints: {
         num: number;
         label: string;
         lat: number;
         lng: number;
         time: string;
+        endTime?: string;
+        durationMin?: number;
+        distanceKm?: number;
         speed: number;
         type: 'start' | 'stop' | 'end' | 'point';
       }[] = [];
 
+      const fmtT = (ts: any) =>
+        ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
+
+      // Segment history into GPSWOX-style alternating Drives (Départ 1, 2...) & Stops (Arrêt 1, 2...)
+      let i = 0;
       const latlngs = historyData.map((p: any, idx: number) => {
         if (p.speed > maxSpd) maxSpd = p.speed;
         totalSpd += p.speed;
-        const timeStr = p.timestamp
-          ? new Date(p.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          : '--:--';
-
-        if (idx === 0) {
-          checkpoints.push({
-            num: 1,
-            label: 'Départ',
-            lat: p.latitude,
-            lng: p.longitude,
-            time: timeStr,
-            speed: p.speed,
-            type: 'start',
-          });
-        }
-
-        if (p.speed <= 2 && !wasStopped) {
-          stops++;
-          wasStopped = true;
-          if (idx > 0 && idx < historyData.length - 1) {
-            checkpoints.push({
-              num: checkpoints.length + 1,
-              label: `Arrêt #${stops}`,
-              lat: p.latitude,
-              lng: p.longitude,
-              time: timeStr,
-              speed: p.speed,
-              type: 'stop',
-            });
-          }
-        } else if (p.speed > 2) {
-          wasStopped = false;
-        }
-
         if (idx > 0) {
           const prev = historyData[idx - 1];
           totalDist += L.latLng(prev.latitude, prev.longitude).distanceTo(L.latLng(p.latitude, p.longitude)) / 1000;
@@ -1022,49 +996,107 @@ export default function MapView() {
         return [p.latitude, p.longitude];
       });
 
-      // Add intermediate numbered route points if route has few stops
-      if (checkpoints.length < 4 && historyData.length >= 6) {
-        const step = Math.max(2, Math.floor(historyData.length / 6));
-        for (let i = step; i < historyData.length - 1; i += step) {
-          const pt = historyData[i];
+      while (i < historyData.length) {
+        const cur = historyData[i];
+        const isMoving = cur.speed > 2;
+        let j = i + 1;
+        let segDist = 0;
+        let segMaxSpd = cur.speed;
+        while (j < historyData.length && (historyData[j].speed > 2) === isMoving) {
+          segDist +=
+            L.latLng(historyData[j - 1].latitude, historyData[j - 1].longitude).distanceTo(
+              L.latLng(historyData[j].latitude, historyData[j].longitude),
+            ) / 1000;
+          if (historyData[j].speed > segMaxSpd) segMaxSpd = historyData[j].speed;
+          j++;
+        }
+        const segEnd = historyData[j - 1];
+        const tStart = cur.timestamp ? new Date(cur.timestamp).getTime() : 0;
+        const tEnd = segEnd.timestamp ? new Date(segEnd.timestamp).getTime() : tStart;
+        const durMin = Math.max(1, Math.round((tEnd - tStart) / 60000));
+
+        if (isMoving) {
+          driveCount++;
           checkpoints.push({
             num: 0,
-            label: `Point ${Math.round(pt.speed)} km/h`,
-            lat: pt.latitude,
-            lng: pt.longitude,
-            time: pt.timestamp
-              ? new Date(pt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-              : '--:--',
-            speed: pt.speed,
-            type: 'point',
+            label: `Départ Trajet #${driveCount}`,
+            lat: cur.latitude,
+            lng: cur.longitude,
+            time: fmtT(cur.timestamp),
+            endTime: fmtT(segEnd.timestamp),
+            durationMin: durMin,
+            distanceKm: parseFloat(segDist.toFixed(2)),
+            speed: segMaxSpd,
+            type: 'start',
+          });
+          // Add intermediate cyan checkpoints if a single drive is long
+          if (j - i >= 12) {
+            const step = Math.max(4, Math.floor((j - i) / 4));
+            for (let k = i + step; k < j - 2; k += step) {
+              const pt = historyData[k];
+              checkpoints.push({
+                num: 0,
+                label: `Passage • ${Math.round(pt.speed)} km/h`,
+                lat: pt.latitude,
+                lng: pt.longitude,
+                time: fmtT(pt.timestamp),
+                speed: pt.speed,
+                type: 'point',
+              });
+            }
+          }
+        } else if (i > 0 && j < historyData.length) {
+          stopCount++;
+          checkpoints.push({
+            num: 0,
+            label: `Arrêt #${stopCount}`,
+            lat: cur.latitude,
+            lng: cur.longitude,
+            time: fmtT(cur.timestamp),
+            endTime: fmtT(segEnd.timestamp),
+            durationMin: durMin,
+            speed: 0,
+            type: 'stop',
           });
         }
+        i = j;
+      }
+
+      if (checkpoints.length === 0 && historyData.length > 0) {
+        const firstPt = historyData[0];
+        checkpoints.push({
+          num: 1,
+          label: 'Départ #1',
+          lat: firstPt.latitude,
+          lng: firstPt.longitude,
+          time: fmtT(firstPt.timestamp),
+          speed: firstPt.speed,
+          type: 'start',
+        });
       }
 
       const lastPt = historyData[historyData.length - 1];
       if (historyData.length > 1) {
         checkpoints.push({
-          num: checkpoints.length + 1,
-          label: 'Arrivée',
+          num: 0,
+          label: 'Arrivée Finale',
           lat: lastPt.latitude,
           lng: lastPt.longitude,
-          time: lastPt.timestamp
-            ? new Date(lastPt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            : '--:--',
+          time: fmtT(lastPt.timestamp),
           speed: lastPt.speed,
           type: 'end',
         });
       }
 
-      // Re-number sequentially 1..N
-      const numbered = checkpoints.map((c, i) => ({ ...c, num: i + 1 }));
+      // Sequential GPSWOX numbering 1..N
+      const numbered = checkpoints.map((c, idx) => ({ ...c, num: idx + 1 }));
       setHistoryStopsList(numbered);
 
       setHistoryStats({
         distance: parseFloat(totalDist.toFixed(2)),
         maxSpeed: parseFloat(maxSpd.toFixed(1)),
         avgSpeed: parseFloat((totalSpd / historyData.length).toFixed(1)),
-        stopCount: stops,
+        stopCount,
       });
 
       const polyline = L.polyline(latlngs, { color: '#10b981', weight: 5, opacity: 0.92 }).addTo(mapRef.current);
@@ -1080,16 +1112,60 @@ export default function MapView() {
               : wp.type === 'stop'
                 ? '#f59e0b'
                 : '#06b6d4';
+        const badgeText = wp.type === 'stop' ? `${wp.num}` : `${wp.num}`;
         const icon = L.divIcon({
           className: 'sftm-history-wp',
-          html: `<div style="width:24px;height:24px;border-radius:9999px;background:${bg};color:#050811;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;font-family:monospace;">${wp.num}</div>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
+          html: `<div style="width:26px;height:26px;border-radius:9999px;background:${bg};color:#050811;border:2.5px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;font-family:monospace;">${badgeText}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13],
         });
         const m = L.marker([wp.lat, wp.lng], { icon, zIndexOffset: 900 });
-        m.bindPopup(
-          `<div style="font-size:12px"><b>#${wp.num} • ${wp.label}</b><br/>Heure: <b>${wp.time}</b><br/>Vitesse: ${Math.round(wp.speed)} km/h</div>`,
-        );
+        const addrId = `wp-addr-${wp.num}`;
+        const cacheKey = `${wp.lat.toFixed(4)},${wp.lng.toFixed(4)}`;
+        const initialAddr = addressCacheRef.current[cacheKey] || 'Chargement adresse...';
+
+        m.bindPopup(`
+          <div style="min-width:210px;font-family:system-ui,sans-serif;font-size:12px;line-height:1.45;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,0.12);">
+              <span style="font-weight:900;color:#fff;">#${wp.num} • ${wp.label}</span>
+              <span style="background:${bg};color:#050811;font-size:9px;font-weight:900;padding:2px 7px;border-radius:999px;">
+                ${wp.type === 'start' ? 'DÉPART' : wp.type === 'stop' ? 'ARRÊT' : wp.type === 'end' ? 'FIN' : 'POINT'}
+              </span>
+            </div>
+            <div style="color:#cbd5e1;font-size:11px;space-y:3px;">
+              <div>🕒 <b>Heure :</b> ${wp.time}${wp.endTime ? ` → ${wp.endTime}` : ''}</div>
+              ${wp.durationMin ? `<div>⏱️ <b>Durée :</b> ${wp.durationMin} min</div>` : ''}
+              ${wp.distanceKm !== undefined ? `<div>📏 <b>Distance :</b> ${wp.distanceKm} km</div>` : ''}
+              <div>⚡ <b>Vitesse :</b> <span style="color:#34d399;font-weight:800;">${Math.round(wp.speed)} km/h</span></div>
+              <div style="margin-top:4px;color:#94a3b8;font-size:10px;">📍 <span id="${addrId}">${initialAddr}</span></div>
+            </div>
+            <div style="margin-top:7px;padding-top:5px;border-top:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;font-size:10px;">
+              <span style="color:#64748b;font-family:monospace;">${wp.lat.toFixed(5)}, ${wp.lng.toFixed(5)}</span>
+              <a href="https://www.google.com/maps?q=${wp.lat},${wp.lng}" target="_blank" rel="noreferrer" style="color:#38bdf8;font-weight:700;text-decoration:none;">Maps ↗</a>
+            </div>
+          </div>
+        `);
+
+        m.on('popupopen', async () => {
+          if (addressCacheRef.current[cacheKey]) {
+            const el = document.getElementById(addrId);
+            if (el) el.textContent = addressCacheRef.current[cacheKey];
+            return;
+          }
+          try {
+            const resp = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${wp.lat}&lon=${wp.lng}&zoom=18`,
+            );
+            if (resp.ok) {
+              const geo = await resp.json();
+              const addr = geo.display_name ? String(geo.display_name).split(',').slice(0, 3).join(', ') : `${wp.lat.toFixed(4)}, ${wp.lng.toFixed(4)}`;
+              addressCacheRef.current[cacheKey] = addr;
+              const el = document.getElementById(addrId);
+              if (el) el.textContent = addr;
+            }
+          } catch {}
+        });
+
         wpGroup.addLayer(m);
       }
       wpGroup.addTo(mapRef.current);

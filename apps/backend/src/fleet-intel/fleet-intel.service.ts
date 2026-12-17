@@ -394,4 +394,160 @@ export class FleetIntelService {
 
     return out.sort((a, b) => b.drivingMinutes - a.drivingMinutes);
   }
+
+  // ─── Samsara AI Safety Score + Wialon Weighted Eco-Driving ─────────────────
+  async getSafetyScores(tenantId: string, days: number) {
+    const { rows: vehicles } = await this.db.query(
+      `SELECT id, name, license_plate FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL`,
+      [tenantId],
+    );
+    const out: any[] = [];
+
+    for (const v of vehicles) {
+      const pts = await this.loadPoints(tenantId, v.id, days);
+      let harshBraking = 0;
+      let rapidAccel = 0;
+      let overspeed = 0;
+      let idleEvents = 0;
+
+      for (let i = 1; i < pts.length; i++) {
+        const dtSec = Math.max(1, (pts[i].ts - pts[i - 1].ts) / 1000);
+        if (dtSec <= 30) {
+          const dv = pts[i].speed - pts[i - 1].speed;
+          if (dv <= -18) harshBraking++;
+          else if (dv >= 18) rapidAccel++;
+        }
+        if (pts[i].speed > 115) overspeed++;
+        if (pts[i].ignition && pts[i].speed <= 2) idleEvents++;
+      }
+
+      const penalty =
+        harshBraking * 4 + rapidAccel * 3 + Math.min(25, Math.floor(overspeed / 2) * 3) + Math.min(15, Math.floor(idleEvents / 20));
+      const safetyScore = Math.max(35, Math.min(100, 100 - penalty));
+      const grade =
+        safetyScore >= 92 ? 'A+' : safetyScore >= 85 ? 'A' : safetyScore >= 75 ? 'B' : safetyScore >= 60 ? 'C' : 'D';
+      const coachingTip =
+        overspeed > 4
+          ? 'Réduire les pointes > 115 km/h sur autoroute'
+          : harshBraking > 3
+            ? 'Anticiper le freinage pour économiser plaquettes & carburant'
+            : rapidAccel > 3
+              ? 'Adopter une accélération progressive au démarrage'
+              : 'Conduite exemplaire — éco-conduite optimale';
+
+      out.push({
+        vehicleId: v.id,
+        name: v.name,
+        licensePlate: v.license_plate,
+        safetyScore,
+        grade,
+        harshBraking,
+        rapidAccel,
+        overspeed,
+        idleMinutes: Math.round(idleEvents * 0.5),
+        coachingTip,
+      });
+    }
+
+    return out.sort((a, b) => a.safetyScore - b.safetyScore);
+  }
+
+  // ─── Samsara OBD-II / EV + Navixy Cold-Chain Diagnostics ───────────────────
+  async getDiagnosticsAndColdChain(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT v.id, v.name, v.license_plate,
+              t.speed::float AS speed, t.ignition, t.fuel_level::float AS fuel_level,
+              t.battery_level::float AS battery_level, t.raw_data, t.timestamp
+       FROM public.vehicles v
+       LEFT JOIN LATERAL (
+         SELECT speed, ignition, fuel_level, battery_level, raw_data, timestamp
+         FROM public.gps_telemetry
+         WHERE vehicle_id = v.id
+         ORDER BY timestamp DESC
+         LIMIT 1
+       ) t ON TRUE
+       WHERE v.tenant_id = $1 AND v.deleted_at IS NULL
+       ORDER BY v.name ASC`,
+      [tenantId],
+    );
+
+    return rows.map((r: any) => {
+      const raw = r.raw_data && typeof r.raw_data === 'object' ? r.raw_data : {};
+      const batteryPct = r.battery_level !== null && r.battery_level !== undefined ? Math.round(r.battery_level) : null;
+      const fuelLiters = r.fuel_level !== null && r.fuel_level !== undefined ? Math.round(r.fuel_level * 10) / 10 : null;
+      const tempC =
+        typeof raw.temperature === 'number'
+          ? raw.temperature
+          : typeof raw.temp === 'number'
+            ? raw.temp
+            : null;
+      const dtcCount = typeof raw.dtc_count === 'number' ? raw.dtc_count : 0;
+      const coldChainStatus =
+        tempC === null ? 'N/A' : tempC > 8 || tempC < -25 ? 'Alerte' : 'Normal';
+
+      return {
+        vehicleId: r.id,
+        name: r.name,
+        licensePlate: r.license_plate,
+        ignition: !!r.ignition,
+        speed: Math.round((r.speed || 0) * 10) / 10,
+        batteryPct,
+        fuelLiters,
+        tempC,
+        coldChainStatus,
+        dtcCount,
+        engineHealth: dtcCount > 0 ? 'Vérifier OBD' : 'Optimal',
+        lastSeen: r.timestamp,
+      };
+    });
+  }
+
+  // ─── GPSWOX / Navixy Automation Alert Rules Engine ─────────────────────────
+  async listAlertRules(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT *, threshold_value::float AS threshold_value
+       FROM public.alert_rules
+       WHERE tenant_id = $1
+       ORDER BY created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createAlertRule(tenantId: string, dto: any) {
+    if (!dto.name || !dto.rule_type) {
+      throw new BadRequestException('Nom et type de règle requis.');
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.alert_rules
+         (tenant_id, name, rule_type, threshold_value, notify_email, notify_webhook, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+       RETURNING *, threshold_value::float AS threshold_value`,
+      [
+        tenantId,
+        dto.name,
+        dto.rule_type,
+        dto.threshold_value !== undefined && dto.threshold_value !== '' ? Number(dto.threshold_value) : null,
+        dto.notify_email !== false,
+        !!dto.notify_webhook,
+      ],
+    );
+  }
+
+  async toggleAlertRule(tenantId: string, id: string) {
+    const updated = await this.db.queryOne(
+      `UPDATE public.alert_rules
+       SET is_active = NOT is_active
+       WHERE id = $1 AND tenant_id = $2
+       RETURNING *, threshold_value::float AS threshold_value`,
+      [id, tenantId],
+    );
+    if (!updated) throw new NotFoundException('Règle introuvable.');
+    return updated;
+  }
+
+  async deleteAlertRule(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.alert_rules WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
 }

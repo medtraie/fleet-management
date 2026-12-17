@@ -19,6 +19,8 @@ import {
   Zap,
   CheckCircle2,
   ArrowUpRight,
+  Printer,
+  Cpu,
 } from 'lucide-react';
 
 // ─── 1. INTERACTIVE MULTI-AXIS SVG TELEMETRY GRAPH (SPEED & FUEL) ────────────
@@ -154,6 +156,8 @@ export function SftmBentoCockpit({
 }) {
   const [overview, setOverview] = useState<any>(null);
   const [ecoScores, setEcoScores] = useState<any[]>([]);
+  const [safetyAvg, setSafetyAvg] = useState<number>(96);
+  const [diagIssues, setDiagIssues] = useState<number>(0);
 
   useEffect(() => {
     if (!open) return;
@@ -162,10 +166,24 @@ export function SftmBentoCockpit({
     Promise.all([
       fetch(`${apiUrl}/api/v1/fleet-tools/analytics-overview`, { headers }),
       fetch(`${apiUrl}/api/v1/fleet-tools/eco-driving`, { headers }),
+      fetch(`${apiUrl}/api/v1/fleet-intel/safety-scores?days=7`, { headers }),
+      fetch(`${apiUrl}/api/v1/fleet-intel/diagnostics`, { headers }),
     ])
-      .then(async ([r1, r2]) => {
+      .then(async ([r1, r2, r3, r4]) => {
         if (r1.ok) setOverview(await r1.json());
         if (r2.ok) setEcoScores(await r2.json());
+        if (r3.ok) {
+          const s = await r3.json();
+          if (Array.isArray(s) && s.length > 0) {
+            setSafetyAvg(Math.round(s.reduce((a: number, b: any) => a + (b.safetyScore || 0), 0) / s.length));
+          }
+        }
+        if (r4.ok) {
+          const d = await r4.json();
+          if (Array.isArray(d)) {
+            setDiagIssues(d.filter((x: any) => x.dtcCount > 0 || x.coldChainStatus === 'Alerte').length);
+          }
+        }
       })
       .catch(() => {});
   }, [open, apiUrl]);
@@ -191,21 +209,41 @@ export function SftmBentoCockpit({
         >
           <div className="max-w-6xl mx-auto space-y-6">
             {/* Header */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-400">
-                  SFTMGPS • Executive Intelligence 2026
+                  SFTMGPS • Hyperion Intelligence 2027
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
                   Cockpit Analytique & Performance Flotte
                 </h2>
               </div>
-              <button
-                onClick={onClose}
-                className="px-4 py-2 rounded-2xl sftm-bento-card text-xs font-bold text-slate-200 hover:text-white flex items-center gap-2 cursor-pointer"
-              >
-                <X className="w-4 h-4" /> Retour Carte Live
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-extrabold flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> AI Safety: {safetyAvg}/100
+                </span>
+                <span
+                  className={`px-3 py-1.5 rounded-2xl border text-xs font-extrabold flex items-center gap-1.5 ${
+                    diagIssues > 0
+                      ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                      : 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
+                  }`}
+                >
+                  <Cpu className="w-3.5 h-3.5" /> OBD/Froid: {diagIssues > 0 ? `${diagIssues} alerte(s)` : 'Optimal'}
+                </span>
+                <button
+                  onClick={() => window.print()}
+                  className="px-3.5 py-2 rounded-2xl sftm-bento-card text-xs font-bold text-cyan-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" /> Imprimer / PDF
+                </button>
+                <button
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-2xl sftm-bento-card text-xs font-bold text-slate-200 hover:text-white flex items-center gap-2 cursor-pointer"
+                >
+                  <X className="w-4 h-4" /> Retour Carte Live
+                </button>
+              </div>
             </div>
 
             {/* 2026 Asymmetrical Bento Grid */}

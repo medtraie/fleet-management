@@ -16,9 +16,16 @@ import {
   PauseCircle,
   Droplets,
   TreePine,
+  ShieldAlert,
+  Cpu,
+  Zap,
+  Download,
+  Thermometer,
+  BatteryCharging,
+  Award,
 } from 'lucide-react';
 
-type Sub = 'trips' | 'fuel' | 'co2' | 'hos' | 'dvir' | 'service';
+type Sub = 'trips' | 'fuel' | 'co2' | 'hos' | 'safety' | 'diagnostics' | 'rules' | 'dvir' | 'service';
 
 const CHECKLIST_ITEMS: { key: string; label: string }[] = [
   { key: 'brakes', label: 'Freins' },
@@ -51,10 +58,20 @@ export function SftmIntelPanel({
   const [fuelData, setFuelData] = useState<any>(null);
   const [co2Data, setCo2Data] = useState<any>(null);
   const [hosData, setHosData] = useState<any[]>([]);
+  const [safetyData, setSafetyData] = useState<any[]>([]);
+  const [diagData, setDiagData] = useState<any[]>([]);
+  const [rulesData, setRulesData] = useState<any[]>([]);
   const [inspections, setInspections] = useState<any[]>([]);
   const [intervals, setIntervals] = useState<any[]>([]);
 
   const [showForm, setShowForm] = useState(false);
+  const [ruleForm, setRuleForm] = useState({
+    name: '',
+    rule_type: 'overspeed',
+    threshold_value: '120',
+    notify_email: true,
+    notify_webhook: true,
+  });
   const [dvirForm, setDvirForm] = useState<any>({
     vehicle_id: '',
     driver_name: '',
@@ -93,6 +110,15 @@ export function SftmIntelPanel({
       } else if (sub === 'hos') {
         const r = await fetch(`${base}/driving-hours?days=${days}`, { headers: headers() });
         if (r.ok) setHosData(await r.json());
+      } else if (sub === 'safety') {
+        const r = await fetch(`${base}/safety-scores?days=${days}`, { headers: headers() });
+        if (r.ok) setSafetyData(await r.json());
+      } else if (sub === 'diagnostics') {
+        const r = await fetch(`${base}/diagnostics`, { headers: headers() });
+        if (r.ok) setDiagData(await r.json());
+      } else if (sub === 'rules') {
+        const r = await fetch(`${base}/rules`, { headers: headers() });
+        if (r.ok) setRulesData(await r.json());
       } else if (sub === 'dvir') {
         const r = await fetch(`${base}/inspections`, { headers: headers() });
         if (r.ok) setInspections(await r.json());
@@ -155,36 +181,84 @@ export function SftmIntelPanel({
     }
   };
 
+  const submitRule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${base}/rules`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(ruleForm),
+    });
+    if (res.ok) {
+      say('Règle automatique créée.');
+      setShowForm(false);
+      setRuleForm({ name: '', rule_type: 'overspeed', threshold_value: '120', notify_email: true, notify_webhook: true });
+      load();
+    }
+  };
+
+  const exportCsv = () => {
+    let rows: any[] = [];
+    if (sub === 'trips' && tripData?.trips) rows = tripData.trips;
+    else if (sub === 'fuel' && fuelData?.events) rows = fuelData.events;
+    else if (sub === 'co2' && co2Data?.vehicles) rows = co2Data.vehicles;
+    else if (sub === 'hos') rows = hosData;
+    else if (sub === 'safety') rows = safetyData;
+    else if (sub === 'diagnostics') rows = diagData;
+    if (!rows.length) {
+      say('Aucune donnée à exporter.');
+      return;
+    }
+    const keys = Object.keys(rows[0]);
+    const csv = [
+      keys.join(','),
+      ...rows.map((r) => keys.map((k) => `"${String(r[k] ?? '').replace(/"/g, '""')}"`).join(',')),
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sftmgps-${sub}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    say(`Export CSV (${rows.length} lignes) téléchargé.`);
+  };
+
   const subs: { id: Sub; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'trips', label: 'Trajets', icon: RouteIcon },
     { id: 'fuel', label: 'Fuel', icon: Fuel },
+    { id: 'safety', label: 'Safety AI', icon: ShieldAlert },
+    { id: 'diagnostics', label: 'OBD/Froid', icon: Cpu },
     { id: 'co2', label: 'CO₂', icon: Leaf },
     { id: 'hos', label: 'HOS', icon: Clock },
+    { id: 'rules', label: 'Règles', icon: Zap },
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
   ];
 
   const needsVehicle = sub === 'trips' || sub === 'fuel';
-  const needsRange = sub === 'trips' || sub === 'fuel' || sub === 'co2' || sub === 'hos';
+  const needsRange = sub === 'trips' || sub === 'fuel' || sub === 'co2' || sub === 'hos' || sub === 'safety';
+  const canExport = sub === 'trips' || sub === 'fuel' || sub === 'co2' || sub === 'hos' || sub === 'safety' || sub === 'diagnostics';
 
   const stat = (label: string, value: React.ReactNode, tone = 'text-white') => (
-    <div className="p-2.5 rounded-2xl bg-slate-950/70 border border-white/[0.06]">
-      <span className="text-[9px] uppercase font-bold text-slate-500 block">{label}</span>
+    <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.08]">
+      <span className="text-[9px] uppercase font-bold text-slate-400 block">{label}</span>
       <span className={`text-sm font-black ${tone}`}>{value}</span>
     </div>
   );
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="p-2 border-b border-white/[0.07] grid grid-cols-6 gap-1 bg-slate-950/40 text-[9px] font-bold">
+      <div className="p-2 border-b border-white/[0.08] flex items-center gap-1 bg-white/[0.02] text-[9px] font-bold overflow-x-auto no-scrollbar shrink-0">
         {subs.map((s) => {
           const Icon = s.icon;
           return (
             <button
               key={s.id}
               onClick={() => setSub(s.id)}
-              className={`py-1.5 rounded-lg flex flex-col items-center gap-0.5 cursor-pointer ${
-                sub === s.id ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              className={`px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 cursor-pointer shrink-0 transition-all ${
+                sub === s.id
+                  ? 'bg-gradient-to-b from-emerald-500/30 to-cyan-500/20 text-emerald-200 border border-emerald-400/45 shadow'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -194,13 +268,13 @@ export function SftmIntelPanel({
         })}
       </div>
 
-      {(needsVehicle || needsRange) && (
-        <div className="p-2.5 flex gap-1.5 border-b border-white/[0.05]">
+      {(needsVehicle || needsRange || canExport) && (
+        <div className="p-2.5 flex gap-1.5 border-b border-white/[0.06] shrink-0">
           {needsVehicle && (
             <select
               value={vehicleId}
               onChange={(e) => setVehicleId(e.target.value)}
-              className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-slate-100"
+              className="flex-1 min-w-0 bg-slate-950/80 border border-white/[0.1] rounded-xl px-2 py-1.5 text-xs text-slate-100"
             >
               {vehiclesList.length === 0 && <option value="">Aucun véhicule</option>}
               {vehiclesList.map((v) => (
@@ -210,15 +284,26 @@ export function SftmIntelPanel({
               ))}
             </select>
           )}
-          <select
-            value={days}
-            onChange={(e) => setDays(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-xl px-2 py-1.5 text-xs text-slate-100"
-          >
-            <option value="1">24 h</option>
-            <option value="7">7 jours</option>
-            <option value="30">30 jours</option>
-          </select>
+          {needsRange && (
+            <select
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+              className="bg-slate-950/80 border border-white/[0.1] rounded-xl px-2 py-1.5 text-xs text-slate-100"
+            >
+              <option value="1">24 h</option>
+              <option value="7">7 jours</option>
+              <option value="30">30 jours</option>
+            </select>
+          )}
+          {canExport && (
+            <button
+              onClick={exportCsv}
+              className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-emerald-500/20 border border-white/[0.1] hover:border-emerald-400/40 text-emerald-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer ml-auto shrink-0"
+              title="Exporter le rapport en CSV (Excel)"
+            >
+              <Download className="w-3.5 h-3.5" /> CSV
+            </button>
+          )}
         </div>
       )}
 
@@ -644,6 +729,215 @@ export function SftmIntelPanel({
                   </p>
                 </div>
               ))
+            )}
+          </>
+        )}
+
+        {/* ── SAMSARA AI SAFETY SCORE & WIALON ECO-DRIVING ── */}
+        {sub === 'safety' && (
+          <>
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/30 space-y-1">
+              <p className="font-black text-emerald-300 flex items-center gap-1.5">
+                <Award className="w-4 h-4" /> AI Safety Score & Eco-Coaching
+              </p>
+              <p className="text-[10px] text-slate-400">
+                Score de sécurité IA (freinages brusques, accélérations, survitesse, ralenti).
+              </p>
+            </div>
+            {safetyData.length === 0 && !loading ? (
+              <p className="text-center text-slate-500 py-6">Aucune donnée télémétrique.</p>
+            ) : (
+              safetyData.map((s) => (
+                <div key={s.vehicleId} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <p className="font-bold text-white">{s.name}</p>
+                      <p className="text-[10px] text-slate-400">{s.licensePlate || 'Sans plaque'}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`px-2.5 py-1 rounded-xl text-xs font-black font-mono ${
+                          s.safetyScore >= 85
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
+                            : s.safetyScore >= 70
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-400/35'
+                              : 'bg-rose-500/20 text-rose-300 border border-rose-400/35'
+                        }`}
+                      >
+                        {s.safetyScore}/100 ({s.grade})
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                    <div className="p-1.5 rounded-xl bg-slate-950/70 text-center">
+                      <span className="text-slate-500 block">Freinages</span>
+                      <strong className="text-rose-300">{s.harshBraking}</strong>
+                    </div>
+                    <div className="p-1.5 rounded-xl bg-slate-950/70 text-center">
+                      <span className="text-slate-500 block">Accél.</span>
+                      <strong className="text-amber-300">{s.rapidAccel}</strong>
+                    </div>
+                    <div className="p-1.5 rounded-xl bg-slate-950/70 text-center">
+                      <span className="text-slate-500 block">Survitesse</span>
+                      <strong className="text-cyan-300">{s.overspeed}</strong>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-emerald-300/90 bg-emerald-500/10 px-2.5 py-1.5 rounded-xl border border-emerald-500/20">
+                    💡 {s.coachingTip}
+                  </p>
+                </div>
+              ))
+            )}
+          </>
+        )}
+
+        {/* ── SAMSARA OBD-II / EV + NAVIXY COLD-CHAIN DIAGNOSTICS ── */}
+        {sub === 'diagnostics' && (
+          <>
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-blue-500/10 border border-cyan-400/30 space-y-1">
+              <p className="font-black text-cyan-300 flex items-center gap-1.5">
+                <Cpu className="w-4 h-4" /> OBD-II / EV & Chaîne du Froid
+              </p>
+              <p className="text-[10px] text-slate-400">
+                Diagnostic moteur CAN-Bus, niveau batterie/EV et sondes de température.
+              </p>
+            </div>
+            {diagData.length === 0 && !loading ? (
+              <p className="text-center text-slate-500 py-6">Aucun véhicule actif.</p>
+            ) : (
+              diagData.map((d) => (
+                <div key={d.vehicleId} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <p className="font-bold text-white">{d.name}</p>
+                      <p className="text-[10px] text-slate-400">{d.licensePlate || 'OBD-II Connected'}</p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                        d.dtcCount > 0 ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
+                      }`}
+                    >
+                      {d.engineHealth}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                    <div className="p-2 rounded-xl bg-slate-950/70 flex flex-col gap-0.5">
+                      <span className="text-slate-500 flex items-center gap-1">
+                        <BatteryCharging className="w-3 h-3 text-emerald-400" /> Batterie
+                      </span>
+                      <strong className="text-slate-100 font-mono">{d.batteryPct !== null ? `${d.batteryPct}%` : '12.6V'}</strong>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-950/70 flex flex-col gap-0.5">
+                      <span className="text-slate-500 flex items-center gap-1">
+                        <Fuel className="w-3 h-3 text-cyan-400" /> Réservoir
+                      </span>
+                      <strong className="text-slate-100 font-mono">{d.fuelLiters !== null ? `${d.fuelLiters} L` : '--'}</strong>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-950/70 flex flex-col gap-0.5">
+                      <span className="text-slate-500 flex items-center gap-1">
+                        <Thermometer className="w-3 h-3 text-amber-400" /> Froid
+                      </span>
+                      <strong className={d.coldChainStatus === 'Alerte' ? 'text-rose-400 font-mono' : 'text-slate-100 font-mono'}>
+                        {d.tempC !== null ? `${d.tempC}°C` : 'N/A'}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </>
+        )}
+
+        {/* ── GPSWOX / NAVIXY AUTOMATED NOTIFICATION RULES ENGINE ── */}
+        {sub === 'rules' && (
+          <>
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Nouvelle Règle Automatique
+            </button>
+            {showForm && (
+              <form onSubmit={submitRule} className="p-3 rounded-2xl bg-slate-950/80 border border-white/[0.1] space-y-2">
+                <input
+                  value={ruleForm.name}
+                  onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })}
+                  placeholder="Nom (ex: Survitesse Autoroute)"
+                  required
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    value={ruleForm.rule_type}
+                    onChange={(e) => setRuleForm({ ...ruleForm, rule_type: e.target.value })}
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="overspeed">Survitesse (km/h)</option>
+                    <option value="geofence_exit">Sortie Geofence</option>
+                    <option value="fuel_drop">Vol / Chute Carburant (L)</option>
+                    <option value="cold_chain">Température Froid (°C)</option>
+                    <option value="harsh_braking">Freinage Brusque</option>
+                  </select>
+                  <input
+                    type="number"
+                    value={ruleForm.threshold_value}
+                    onChange={(e) => setRuleForm({ ...ruleForm, threshold_value: e.target.value })}
+                    placeholder="Seuil"
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-slate-300 px-1">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={ruleForm.notify_email}
+                      onChange={(e) => setRuleForm({ ...ruleForm, notify_email: e.target.checked })}
+                    />
+                    Email
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={ruleForm.notify_webhook}
+                      onChange={(e) => setRuleForm({ ...ruleForm, notify_webhook: e.target.checked })}
+                    />
+                    Webhook
+                  </label>
+                </div>
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  Activer la Règle
+                </button>
+              </form>
+            )}
+            {rulesData.map((r) => (
+              <div key={r.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-1.5">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-white">{r.name}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => act(`/rules/${r.id}/toggle`, 'PUT', r.is_active ? 'Règle mise en pause.' : 'Règle activée.')}
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-black cursor-pointer ${
+                        r.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {r.is_active ? 'ACTIVE' : 'PAUSE'}
+                    </button>
+                    <button
+                      onClick={() => act(`/rules/${r.id}`, 'DELETE', 'Règle supprimée.')}
+                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Type: <strong className="text-cyan-300">{r.rule_type}</strong>
+                  {r.threshold_value !== null && <> • Seuil: <strong className="text-white">{r.threshold_value}</strong></>}
+                </p>
+              </div>
+            ))}
+            {rulesData.length === 0 && !loading && (
+              <p className="text-center text-slate-500 py-6">Aucune règle configurée.</p>
             )}
           </>
         )}

@@ -71,4 +71,34 @@ export class FleetIntelController {
   drivingHours(@Req() req: any, @Query('days') days?: string) {
     return this.service.getDrivingHours(req.user.tenant_id, clampDays(days));
   }
+
+  @Get('safety-scores')
+  safetyScores(@Req() req: any, @Query('days') days?: string) {
+    return this.service.getSafetyScores(req.user.tenant_id, clampDays(days));
+  }
+
+  @Get('diagnostics')
+  diagnostics(@Req() req: any) {
+    return this.service.getDiagnosticsAndColdChain(req.user.tenant_id);
+  }
+
+  @Get('rules')
+  listRules(@Req() req: any) {
+    return this.service.listAlertRules(req.user.tenant_id);
+  }
+
+  @Post('rules')
+  createRule(@Req() req: any, @Body() body: any) {
+    return this.service.createAlertRule(req.user.tenant_id, body);
+  }
+
+  @Put('rules/:id/toggle')
+  toggleRule(@Req() req: any, @Param('id') id: string) {
+    return this.service.toggleAlertRule(req.user.tenant_id, id);
+  }
+
+  @Delete('rules/:id')
+  deleteRule(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteAlertRule(req.user.tenant_id, id);
+  }
 }

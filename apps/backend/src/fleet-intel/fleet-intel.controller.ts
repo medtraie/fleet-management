@@ -170,4 +170,14 @@ export class FleetIntelController {
   deleteUser(@Req() req: any, @Param('id') id: string) {
     return this.service.deleteSubUser(req.user.tenant_id, req.user.id || req.user.sub, id);
   }
+
+  @Get('commands')
+  listCommands(@Req() req: any) {
+    return this.service.listCommandLogs(req.user.tenant_id);
+  }
+
+  @Post('commands')
+  sendCommand(@Req() req: any, @Body() body: any) {
+    return this.service.sendCommandTemplate(req.user.tenant_id, body);
+  }
 }

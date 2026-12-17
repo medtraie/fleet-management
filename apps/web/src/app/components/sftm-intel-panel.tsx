@@ -27,6 +27,8 @@ import {
   BookOpen,
   Users,
   FileText,
+  Terminal,
+  Printer,
 } from 'lucide-react';
 
 type Sub =
@@ -40,6 +42,7 @@ type Sub =
   | 'rules'
   | 'scheduled'
   | 'logbook'
+  | 'commands'
   | 'users'
   | 'dvir'
   | 'service';
@@ -84,6 +87,8 @@ export function SftmIntelPanel({
   const [reportData, setReportData] = useState<any>(null);
   const [logbookData, setLogbookData] = useState<any[]>([]);
   const [usersData, setUsersData] = useState<any[]>([]);
+  const [commandsData, setCommandsData] = useState<any[]>([]);
+  const [cmdForm, setCmdForm] = useState({ vehicle_id: '', command_type: 'custom_gprs', command_payload: 'getinfo' });
   const [inspections, setInspections] = useState<any[]>([]);
   const [intervals, setIntervals] = useState<any[]>([]);
 
@@ -124,7 +129,7 @@ export function SftmIntelPanel({
     defects: '',
     checklist: Object.fromEntries(CHECKLIST_ITEMS.map((c) => [c.key, true])),
   });
-  const [svcForm, setSvcForm] = useState({ vehicle_id: '', name: '', every_km: '10000', every_days: '' });
+  const [svcForm, setSvcForm] = useState({ vehicle_id: '', name: '', every_km: '10000', every_days: '', every_hours: '' });
 
   const headers = () => ({
     'Content-Type': 'application/json',
@@ -179,6 +184,9 @@ export function SftmIntelPanel({
       } else if (sub === 'users') {
         const r = await fetch(`${base}/users`, { headers: headers() });
         if (r.ok) setUsersData(await r.json());
+      } else if (sub === 'commands') {
+        const r = await fetch(`${base}/commands`, { headers: headers() });
+        if (r.ok) setCommandsData(await r.json());
       } else if (sub === 'dvir') {
         const r = await fetch(`${base}/inspections`, { headers: headers() });
         if (r.ok) setInspections(await r.json());
@@ -220,16 +228,30 @@ export function SftmIntelPanel({
         name: svcForm.name,
         every_km: svcForm.every_km ? parseInt(svcForm.every_km, 10) : null,
         every_days: svcForm.every_days ? parseInt(svcForm.every_days, 10) : null,
+        every_hours: svcForm.every_hours ? parseFloat(svcForm.every_hours) : null,
       }),
     });
     if (res.ok) {
       setShowForm(false);
-      setSvcForm({ vehicle_id: '', name: '', every_km: '10000', every_days: '' });
+      setSvcForm({ vehicle_id: '', name: '', every_km: '10000', every_days: '', every_hours: '' });
       say('Intervalle de maintenance créé.');
       load();
     } else {
       const err = await res.json().catch(() => ({}));
       say(err.message || 'Erreur.');
+    }
+  };
+
+  const submitCommand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${base}/commands`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(cmdForm),
+    });
+    if (res.ok) {
+      say('Commande GPRS envoyée.');
+      load();
     }
   };
 
@@ -344,6 +366,7 @@ export function SftmIntelPanel({
     { id: 'rules', label: 'Règles', icon: Zap },
     { id: 'scheduled', label: 'Planifiés', icon: CalendarClock },
     { id: 'logbook', label: 'Carnet', icon: BookOpen },
+    { id: 'commands', label: 'Commandes', icon: Terminal },
     { id: 'users', label: 'Accès', icon: Users },
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
@@ -716,20 +739,27 @@ export function SftmIntelPanel({
                   onChange={(e) => setSvcForm({ ...svcForm, name: e.target.value })}
                   className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   <input
                     type="number"
-                    placeholder="Tous les X km"
+                    placeholder="Km"
                     value={svcForm.every_km}
                     onChange={(e) => setSvcForm({ ...svcForm, every_km: e.target.value })}
-                    className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                    className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
                   />
                   <input
                     type="number"
-                    placeholder="Tous les X jours"
+                    placeholder="Heures"
+                    value={svcForm.every_hours}
+                    onChange={(e) => setSvcForm({ ...svcForm, every_hours: e.target.value })}
+                    className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                  />
+                  <input
+                    type="number"
+                    placeholder="Jours"
                     value={svcForm.every_days}
                     onChange={(e) => setSvcForm({ ...svcForm, every_days: e.target.value })}
-                    className="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                    className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
                   />
                 </div>
                 <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
@@ -770,7 +800,12 @@ export function SftmIntelPanel({
                 <p className="text-[11px] text-slate-300 flex items-center gap-3">
                   {s.kmRemaining !== null && (
                     <span className="flex items-center gap-1">
-                      <RouteIcon className="w-3 h-3" /> {s.kmRemaining} km restants
+                      <RouteIcon className="w-3 h-3" /> {s.kmRemaining} km
+                    </span>
+                  )}
+                  {s.hoursRemaining !== null && s.hoursRemaining !== undefined && (
+                    <span className="flex items-center gap-1 text-cyan-300">
+                      <Cpu className="w-3 h-3" /> {s.hoursRemaining} h moteur
                     </span>
                   )}
                   {s.daysRemaining !== null && (
@@ -1080,9 +1115,17 @@ export function SftmIntelPanel({
         {sub === 'report' && (
           <>
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
-              <p className="font-black text-cyan-300 flex items-center gap-1.5">
-                <FileText className="w-4 h-4" /> Générateur de Rapports
-              </p>
+              <div className="flex items-center justify-between">
+                <p className="font-black text-cyan-300 flex items-center gap-1.5">
+                  <FileText className="w-4 h-4" /> Générateur de Rapports
+                </p>
+                <button
+                  onClick={() => window.print()}
+                  className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <Printer className="w-3 h-3" /> PDF
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <select
                   value={reportType}
@@ -1090,9 +1133,14 @@ export function SftmIntelPanel({
                   className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                 >
                   <option value="general">Informations générales</option>
-                  <option value="travel_sheet">Feuille de route</option>
+                  <option value="travel_sheet">Feuille de route (Trajets/Arrêts)</option>
                   <option value="overspeeds">Excès de vitesse</option>
                   <option value="underspeeds">Vitesse insuffisante</option>
+                  <option value="events">Événements & Alertes</option>
+                  <option value="fuel">Carburant (Plein / Vol)</option>
+                  <option value="odometer">Odomètre journalier</option>
+                  <option value="engine_hours">Heures moteur / jour</option>
+                  <option value="geofences">Entrées / Sorties Geofence</option>
                 </select>
                 {(reportType === 'overspeeds' || reportType === 'underspeeds') && (
                   <input
@@ -1408,6 +1456,76 @@ export function SftmIntelPanel({
                 </div>
               </div>
             ))}
+          </>
+        )}
+
+        {/* ── GPSWOX SEND COMMAND (TEMPLATES & LOGS) ── */}
+        {sub === 'commands' && (
+          <>
+            <form onSubmit={submitCommand} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+              <p className="font-black text-emerald-300 flex items-center gap-1.5">
+                <Terminal className="w-4 h-4" /> Envoyer Commande GPRS / Modèles
+              </p>
+              <select
+                required
+                value={cmdForm.vehicle_id}
+                onChange={(e) => setCmdForm({ ...cmdForm, vehicle_id: e.target.value })}
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+              >
+                <option value="">-- Véhicule --</option>
+                {vehiclesList.map((v) => (
+                  <option key={v.vehicleId} value={v.vehicleId}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { label: 'Couper (Teltonika)', payload: 'setdigout 1' },
+                  { label: 'Rétablir (Teltonika)', payload: 'setdigout 0' },
+                  { label: 'Couper (Concox/GT06)', payload: 'RELAY,1#' },
+                  { label: 'Rétablir (Concox)', payload: 'RELAY,0#' },
+                  { label: 'Info / Version', payload: 'getinfo' },
+                  { label: 'Reboot', payload: 'cpureset' },
+                ].map((tpl) => (
+                  <button
+                    type="button"
+                    key={tpl.payload}
+                    onClick={() => setCmdForm({ ...cmdForm, command_payload: tpl.payload })}
+                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-cyan-500/20 border border-white/[0.08] text-[9px] font-bold text-cyan-300 cursor-pointer"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  value={cmdForm.command_payload}
+                  onChange={(e) => setCmdForm({ ...cmdForm, command_payload: e.target.value })}
+                  placeholder="Commande GPRS..."
+                  required
+                  className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 font-mono"
+                />
+                <button type="submit" className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  Envoyer
+                </button>
+              </div>
+            </form>
+            <p className="text-[10px] font-bold uppercase text-slate-400 px-1">Historique des commandes</p>
+            {commandsData.map((c) => (
+              <div key={c.id} className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-white">{c.vehicle_name || 'Véhicule'}</p>
+                  <p className="text-[10px] text-cyan-300 font-mono">{c.command_payload}</p>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                  {c.status}
+                </span>
+              </div>
+            ))}
+            {commandsData.length === 0 && !loading && (
+              <p className="text-center text-slate-500 py-4">Aucune commande envoyée.</p>
+            )}
           </>
         )}
       </div>

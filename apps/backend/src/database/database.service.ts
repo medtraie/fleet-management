@@ -156,10 +156,17 @@ CREATE TABLE IF NOT EXISTS public.service_intervals (
     name VARCHAR(150) NOT NULL,
     every_km NUMERIC(10,0),
     every_days INT,
+    every_hours NUMERIC(10,1),
     last_service_km NUMERIC(12,2) NOT NULL DEFAULT 0,
+    last_service_hours NUMERIC(12,1) NOT NULL DEFAULT 0,
     last_service_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    renew_auto BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.service_intervals ADD COLUMN IF NOT EXISTS every_hours NUMERIC(10,1);
+ALTER TABLE public.service_intervals ADD COLUMN IF NOT EXISTS last_service_hours NUMERIC(12,1) NOT NULL DEFAULT 0;
+ALTER TABLE public.service_intervals ADD COLUMN IF NOT EXISTS renew_auto BOOLEAN NOT NULL DEFAULT TRUE;
 
 CREATE TABLE IF NOT EXISTS public.scheduled_reports (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

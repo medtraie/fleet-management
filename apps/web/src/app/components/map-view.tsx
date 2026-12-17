@@ -257,6 +257,25 @@ export default function MapView() {
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [dashcamVehicleId, setDashcamVehicleId] = useState<string | null>(null);
   const [telemetrySamples, setTelemetrySamples] = useState<{ [key: string]: { speed: number; fuel_level?: number }[] }>({});
+  const [showWidgetConfig, setShowWidgetConfig] = useState(false);
+  const [hudWidgets, setHudWidgets] = useState<{ graph: boolean; gprs: boolean; sensors: boolean }>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('sftm_hud_widgets');
+        if (saved) return JSON.parse(saved);
+      } catch {}
+    }
+    return { graph: true, gprs: true, sensors: true };
+  });
+  const toggleHudWidget = (key: 'graph' | 'gprs' | 'sensors') => {
+    setHudWidgets((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      try {
+        localStorage.setItem('sftm_hud_widgets', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -2287,15 +2306,46 @@ export default function MapView() {
                   activeTab ? 'md:left-[472px]' : 'md:left-[88px]'
                 } right-14 z-[1000] sftm-glass rounded-[26px] p-4 flex flex-col lg:flex-row gap-4 max-h-[320px] overflow-y-auto`}
               >
-                <button
-                  onClick={() => {
-                    setSelectedVehicleId(null);
-                    clearHistory();
-                  }}
-                  className="absolute top-3 right-3 text-slate-400 hover:text-slate-100 p-1 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="absolute top-3 right-3 flex items-center gap-1 z-20">
+                  <button
+                    onClick={() => setShowWidgetConfig((prev) => !prev)}
+                    className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                      showWidgetConfig ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-400 hover:text-slate-100'
+                    }`}
+                    title="Configurer les Widgets (GPSWOX)"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      setSelectedVehicleId(null);
+                      clearHistory();
+                    }}
+                    className="text-slate-400 hover:text-slate-100 p-1 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {showWidgetConfig && (
+                  <div className="absolute top-10 right-3 z-30 sftm-glass rounded-2xl p-3 w-52 space-y-1.5 text-xs">
+                    <p className="text-[10px] font-black uppercase text-emerald-300 mb-1">Widgets Actifs</p>
+                    {[
+                      { key: 'graph' as const, label: 'Graphe Vitesse & Fuel' },
+                      { key: 'gprs' as const, label: 'Commandes GPRS' },
+                      { key: 'sensors' as const, label: 'Capteurs & Batterie' },
+                    ].map((w) => (
+                      <label key={w.key} className="flex items-center justify-between cursor-pointer text-slate-200 py-0.5">
+                        <span>{w.label}</span>
+                        <input
+                          type="checkbox"
+                          checked={hudWidgets[w.key]}
+                          onChange={() => toggleHudWidget(w.key)}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
 
                 <div className="flex-1 space-y-2 min-w-[195px]">
                   <div className="flex items-center justify-between pr-4">
@@ -2366,55 +2416,80 @@ export default function MapView() {
                 </div>
 
                 {/* Col 2: Live Interactive Speed & Fuel Sparkline Graph */}
-                <div className="flex-1 min-w-[230px] space-y-1 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
-                  <SftmTelemetryGraph
-                    points={telemetrySamples[selectedVehicle.vehicleId] || [{ speed: selectedVehicle.speed, fuel_level: selectedVehicle.fuel_level ?? 48 }]}
-                    height={72}
-                  />
-                  <div className="flex justify-between text-[10px] text-slate-400 font-mono px-1">
-                    <span>Odo: {selectedVehicle.odometer !== undefined ? `${selectedVehicle.odometer} km` : '--'}</span>
-                    <span className="truncate max-w-[150px]" title={selectedAddress}>{selectedAddress}</span>
+                {hudWidgets.graph && (
+                  <div className="flex-1 min-w-[230px] space-y-1 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
+                    <SftmTelemetryGraph
+                      points={telemetrySamples[selectedVehicle.vehicleId] || [{ speed: selectedVehicle.speed, fuel_level: selectedVehicle.fuel_level ?? 48 }]}
+                      height={72}
+                    />
+                    <div className="flex justify-between text-[10px] text-slate-400 font-mono px-1">
+                      <span>Odo: {selectedVehicle.odometer !== undefined ? `${selectedVehicle.odometer} km` : '--'}</span>
+                      <span className="truncate max-w-[150px]" title={selectedAddress}>{selectedAddress}</span>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Col 3: Commandes GPRS */}
-                <div className="flex-1 min-w-[210px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-emerald-400" /> Commandes GPRS
-                  </h4>
-                  {commandSentStatus ? (
-                    <div className="bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs p-2.5 rounded-2xl flex items-center justify-center text-center animate-pulse min-h-[54px]">
-                      {commandSentStatus}
+                {hudWidgets.gprs && (
+                  <div className="flex-1 min-w-[210px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 text-emerald-400" /> Commandes GPRS
+                    </h4>
+                    {commandSentStatus ? (
+                      <div className="bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs p-2.5 rounded-2xl flex items-center justify-center text-center animate-pulse min-h-[54px]">
+                        {commandSentStatus}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          onClick={() => handleSendCommand('Couper Moteur', 'engine_stop', 'RELAY,1#')}
+                          className="bg-rose-950/35 hover:bg-rose-900/55 border border-rose-500/35 text-rose-300 font-bold py-1.5 rounded-xl text-xs cursor-pointer"
+                        >
+                          Couper Moteur
+                        </button>
+                        <button
+                          onClick={() => handleSendCommand('Rétablir Moteur', 'engine_resume', 'RELAY,0#')}
+                          className="bg-emerald-950/35 hover:bg-emerald-900/55 border border-emerald-500/35 text-emerald-300 font-bold py-1.5 rounded-xl text-xs cursor-pointer"
+                        >
+                          Rétablir Moteur
+                        </button>
+                        <button
+                          onClick={() => handleSendCommand('Sirène / Alarme', 'alarm', 'ALARM,ON#')}
+                          className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1.5 rounded-xl text-[10px] cursor-pointer"
+                        >
+                          Alarme
+                        </button>
+                        <button
+                          onClick={() => handleSendCommand('Reboot Traceur', 'reboot', 'RESET#')}
+                          className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1.5 rounded-xl text-[10px] cursor-pointer"
+                        >
+                          Reboot
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Col 4: Capteurs & Batterie (GPSWOX Sensors Widget) */}
+                {hudWidgets.sensors && (
+                  <div className="min-w-[160px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0 text-[11px]">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Capteurs</h4>
+                    <div className="space-y-1 bg-slate-950/60 p-2 rounded-2xl border border-white/[0.06]">
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Carburant</span>
+                        <strong className="text-cyan-300 font-mono">{selectedVehicle.fuel_level ?? '--'} L</strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Batterie</span>
+                        <strong className="text-emerald-300 font-mono">{(selectedVehicle as any).battery_level ?? '100'}%</strong>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-400">Satellites</span>
+                        <strong className="text-slate-200 font-mono">12 GPS</strong>
+                      </div>
                     </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        onClick={() => handleSendCommand('Couper Moteur', 'engine_stop', 'RELAY,1#')}
-                        className="bg-rose-950/35 hover:bg-rose-900/55 border border-rose-500/35 text-rose-300 font-bold py-1.5 rounded-xl text-xs cursor-pointer"
-                      >
-                        Couper Moteur
-                      </button>
-                      <button
-                        onClick={() => handleSendCommand('Rétablir Moteur', 'engine_resume', 'RELAY,0#')}
-                        className="bg-emerald-950/35 hover:bg-emerald-900/55 border border-emerald-500/35 text-emerald-300 font-bold py-1.5 rounded-xl text-xs cursor-pointer"
-                      >
-                        Rétablir Moteur
-                      </button>
-                      <button
-                        onClick={() => handleSendCommand('Sirène / Alarme', 'alarm', 'ALARM,ON#')}
-                        className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1.5 rounded-xl text-[10px] cursor-pointer"
-                      >
-                        Alarme
-                      </button>
-                      <button
-                        onClick={() => handleSendCommand('Reboot Traceur', 'reboot', 'RESET#')}
-                        className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1.5 rounded-xl text-[10px] cursor-pointer"
-                      >
-                        Reboot
-                      </button>
-                    </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>

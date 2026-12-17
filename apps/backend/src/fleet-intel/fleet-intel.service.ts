@@ -246,6 +246,83 @@ export class FleetIntelService {
       return { type, speedLimit, rows: rows.reverse() };
     }
 
+    if (type === 'events') {
+      const { rows } = await this.db.query(
+        `SELECT alert_type AS evenement, severity AS gravite, message, created_at AS date
+         FROM public.alert_events
+         WHERE tenant_id = $1 AND vehicle_id = $2 AND created_at >= now() - ($3 || ' days')::interval
+         ORDER BY created_at DESC LIMIT 200`,
+        [tenantId, vehicleId, String(days)],
+      );
+      return {
+        type,
+        rows: rows.map((r: any) => ({
+          evenement: r.evenement,
+          gravite: r.gravite,
+          message: r.message,
+          date: new Date(r.date).toISOString().replace('T', ' ').slice(0, 19),
+        })),
+      };
+    }
+
+    if (type === 'fuel') {
+      const f = await this.getFuelEvents(tenantId, vehicleId, days);
+      return {
+        type,
+        rows: f.events.map((e: any) => ({
+          evenement: e.type === 'fill' ? 'Remplissage' : 'Vol / Chute',
+          volume_litres: e.liters,
+          avant_L: e.fromLiters,
+          apres_L: e.toLiters,
+          date: fmt(e.ts),
+          position: `${e.lat.toFixed(5)},${e.lng.toFixed(5)}`,
+        })),
+      };
+    }
+
+    if (type === 'odometer' || type === 'engine_hours') {
+      const byDay: Record<string, { km: number; engMin: number; last?: Pt }> = {};
+      for (const p of points) {
+        const day = new Date(p.ts).toISOString().slice(0, 10);
+        if (!byDay[day]) byDay[day] = { km: 0, engMin: 0 };
+        const d = byDay[day];
+        if (d.last) {
+          d.km += haversineKm(d.last, p);
+          if (p.ignition) d.engMin += Math.min(10, (p.ts - d.last.ts) / 60000);
+        }
+        d.last = p;
+      }
+      return {
+        type,
+        rows: Object.entries(byDay)
+          .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+          .map(([jour, d]) =>
+            type === 'odometer'
+              ? { jour, distance_km: Math.round(d.km * 10) / 10 }
+              : { jour, heures_moteur: Math.round((d.engMin / 60) * 10) / 10, minutes_moteur: Math.round(d.engMin) },
+          ),
+      };
+    }
+
+    if (type === 'geofences') {
+      const { rows } = await this.db.query(
+        `SELECT alert_type AS action, message, created_at AS date
+         FROM public.alert_events
+         WHERE tenant_id = $1 AND vehicle_id = $2 AND alert_type ILIKE '%geofence%'
+           AND created_at >= now() - ($3 || ' days')::interval
+         ORDER BY created_at DESC LIMIT 200`,
+        [tenantId, vehicleId, String(days)],
+      );
+      return {
+        type,
+        rows: rows.map((r: any) => ({
+          action: r.action,
+          message: r.message,
+          date: new Date(r.date).toISOString().replace('T', ' ').slice(0, 19),
+        })),
+      };
+    }
+
     throw new BadRequestException('Type de rapport inconnu.');
   }
 
@@ -399,9 +476,18 @@ export class FleetIntelService {
     return v?.off || 0;
   }
 
+  private async currentEngineHours(vehicleId: string): Promise<number> {
+    const row = await this.db.queryOne<{ cnt: string }>(
+      `SELECT COUNT(*) AS cnt FROM public.gps_telemetry WHERE vehicle_id = $1 AND ignition = TRUE`,
+      [vehicleId],
+    );
+    return Math.round((Number(row?.cnt || 0) * 0.5 / 60) * 10) / 10;
+  }
+
   async listServiceIntervals(tenantId: string) {
     const { rows } = await this.db.query(
       `SELECT s.*, s.every_km::float AS every_km, s.last_service_km::float AS last_service_km,
+              s.every_hours::float AS every_hours, s.last_service_hours::float AS last_service_hours,
               v.name AS vehicle_name
        FROM public.service_intervals s
        JOIN public.vehicles v ON v.id = s.vehicle_id
@@ -412,18 +498,27 @@ export class FleetIntelService {
     const result = [];
     for (const s of rows) {
       const odo = await this.currentOdometer(s.vehicle_id);
+      const hrs = await this.currentEngineHours(s.vehicle_id);
       const kmRemaining = s.every_km ? s.last_service_km + s.every_km - odo : null;
+      const hoursRemaining = s.every_hours ? s.last_service_hours + s.every_hours - hrs : null;
       const nextDate = s.every_days
         ? new Date(new Date(s.last_service_date).getTime() + s.every_days * 86400000)
         : null;
       const daysRemaining = nextDate ? Math.ceil((nextDate.getTime() - Date.now()) / 86400000) : null;
-      const overdue = (kmRemaining !== null && kmRemaining <= 0) || (daysRemaining !== null && daysRemaining <= 0);
+      const overdue =
+        (kmRemaining !== null && kmRemaining <= 0) ||
+        (hoursRemaining !== null && hoursRemaining <= 0) ||
+        (daysRemaining !== null && daysRemaining <= 0);
       const soon =
-        (kmRemaining !== null && kmRemaining <= 500) || (daysRemaining !== null && daysRemaining <= 14);
+        (kmRemaining !== null && kmRemaining <= 500) ||
+        (hoursRemaining !== null && hoursRemaining <= 25) ||
+        (daysRemaining !== null && daysRemaining <= 14);
       result.push({
         ...s,
         currentOdometer: Math.round(odo),
+        currentEngineHours: hrs,
         kmRemaining: kmRemaining !== null ? Math.round(kmRemaining) : null,
+        hoursRemaining: hoursRemaining !== null ? Math.round(hoursRemaining * 10) / 10 : null,
         daysRemaining,
         status: overdue ? 'overdue' : soon ? 'soon' : 'ok',
       });
@@ -433,14 +528,27 @@ export class FleetIntelService {
 
   async createServiceInterval(tenantId: string, dto: any) {
     if (!dto.vehicle_id || !dto.name) throw new BadRequestException('Véhicule et nom requis.');
-    if (!dto.every_km && !dto.every_days) throw new BadRequestException('Définissez un intervalle km ou jours.');
+    if (!dto.every_km && !dto.every_days && !dto.every_hours) {
+      throw new BadRequestException('Définissez un intervalle km, heures moteur ou jours.');
+    }
     const odo = await this.currentOdometer(dto.vehicle_id);
+    const hrs = await this.currentEngineHours(dto.vehicle_id);
     return this.db.queryOne(
       `INSERT INTO public.service_intervals
-         (tenant_id, vehicle_id, name, every_km, every_days, last_service_km)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (tenant_id, vehicle_id, name, every_km, every_days, every_hours, last_service_km, last_service_hours, renew_auto)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
-      [tenantId, dto.vehicle_id, dto.name, dto.every_km || null, dto.every_days || null, odo],
+      [
+        tenantId,
+        dto.vehicle_id,
+        dto.name,
+        dto.every_km || null,
+        dto.every_days || null,
+        dto.every_hours || null,
+        odo,
+        hrs,
+        dto.renew_auto !== false,
+      ],
     );
   }
 
@@ -451,11 +559,12 @@ export class FleetIntelService {
     );
     if (!s) throw new NotFoundException('Intervalle introuvable.');
     const odo = await this.currentOdometer(s.vehicle_id);
+    const hrs = await this.currentEngineHours(s.vehicle_id);
     return this.db.queryOne(
       `UPDATE public.service_intervals
-       SET last_service_km = $1, last_service_date = CURRENT_DATE
-       WHERE id = $2 AND tenant_id = $3 RETURNING *`,
-      [odo, id, tenantId],
+       SET last_service_km = $1, last_service_hours = $2, last_service_date = CURRENT_DATE
+       WHERE id = $3 AND tenant_id = $4 RETURNING *`,
+      [odo, hrs, id, tenantId],
     );
   }
 
@@ -786,5 +895,31 @@ export class FleetIntelService {
     }
     await this.db.query(`DELETE FROM public.users WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
     return { deleted: true, id };
+  }
+
+  // ─── GPSWOX Send Command (Logs & GPRS/SMS Templates) ──────────────────────
+  async listCommandLogs(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT c.*, v.name AS vehicle_name
+       FROM public.command_logs c
+       LEFT JOIN public.vehicles v ON v.id = c.vehicle_id
+       WHERE c.tenant_id = $1
+       ORDER BY c.created_at DESC
+       LIMIT 60`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async sendCommandTemplate(tenantId: string, dto: any) {
+    if (!dto.vehicle_id || !dto.command_payload) {
+      throw new BadRequestException('Véhicule et commande requis.');
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.command_logs (tenant_id, vehicle_id, command_type, command_payload, status)
+       VALUES ($1, $2, $3, $4, 'queued')
+       RETURNING *`,
+      [tenantId, dto.vehicle_id, dto.command_type || 'custom_gprs', dto.command_payload],
+    );
   }
 }

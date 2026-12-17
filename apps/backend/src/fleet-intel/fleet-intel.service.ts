@@ -142,6 +142,113 @@ export class FleetIntelService {
     };
   }
 
+  // ─── GPSWOX Report Builder (General / Travel sheet / Over- & Underspeeds) ───
+  async getReport(
+    tenantId: string,
+    vehicleId: string,
+    type: string,
+    days: number,
+    speedLimit: number,
+    minStopMin: number,
+  ) {
+    const points = await this.loadPoints(tenantId, vehicleId, days);
+    const { trips, stops, idleMinutes } = this.detectTrips(points);
+    const fmt = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
+
+    if (type === 'general') {
+      const totalKm = trips.reduce((a, t) => a + t.distanceKm, 0);
+      const drivingMin = trips.reduce((a, t) => a + t.durationMin, 0);
+      const speeds = points.filter((p) => p.speed > MOVE_KMH).map((p) => p.speed);
+      const fuels = points.filter((p) => p.fuel !== null).map((p) => p.fuel as number);
+      return {
+        type,
+        rows: [
+          { metric: 'Distance totale (km)', value: Math.round(totalKm * 10) / 10 },
+          { metric: 'Vitesse max (km/h)', value: Math.round(Math.max(0, ...speeds)) },
+          {
+            metric: 'Vitesse moyenne (km/h)',
+            value: speeds.length ? Math.round(speeds.reduce((a, b) => a + b, 0) / speeds.length) : 0,
+          },
+          { metric: 'Durée de conduite (min)', value: drivingMin },
+          { metric: 'Ralenti moteur (min)', value: idleMinutes },
+          { metric: 'Nombre de trajets', value: trips.length },
+          { metric: 'Nombre d’arrêts', value: stops.length },
+          {
+            metric: 'Carburant consommé estimé (L)',
+            value: fuels.length > 1 ? Math.round(Math.max(0, fuels[0] - fuels[fuels.length - 1]) * 10) / 10 : 0,
+          },
+        ],
+      };
+    }
+
+    if (type === 'travel_sheet') {
+      const rows: any[] = [];
+      for (const t of trips) {
+        rows.push({
+          type: 'Trajet',
+          debut: fmt(t.start),
+          fin: fmt(t.end),
+          duree_min: t.durationMin,
+          distance_km: t.distanceKm,
+          vitesse_max: t.maxSpeed,
+          position: `${t.from.lat.toFixed(5)},${t.from.lng.toFixed(5)} → ${t.to.lat.toFixed(5)},${t.to.lng.toFixed(5)}`,
+        });
+      }
+      for (const s of stops.filter((x) => x.durationMin >= minStopMin)) {
+        rows.push({
+          type: 'Arrêt',
+          debut: fmt(s.start),
+          fin: fmt(s.end),
+          duree_min: s.durationMin,
+          distance_km: 0,
+          vitesse_max: 0,
+          position: `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`,
+        });
+      }
+      rows.sort((a, b) => (a.debut < b.debut ? 1 : -1));
+      return { type, rows };
+    }
+
+    if (type === 'overspeeds' || type === 'underspeeds') {
+      const over = type === 'overspeeds';
+      const rows: any[] = [];
+      let cur: { start: Pt; peak: number; last: Pt } | null = null;
+      const violates = (p: Pt) => (over ? p.speed > speedLimit : p.speed > MOVE_KMH && p.speed < speedLimit);
+      for (const p of points) {
+        if (violates(p)) {
+          if (!cur) cur = { start: p, peak: p.speed, last: p };
+          else {
+            cur.peak = over ? Math.max(cur.peak, p.speed) : Math.min(cur.peak, p.speed);
+            cur.last = p;
+          }
+        } else if (cur) {
+          rows.push({
+            debut: fmt(cur.start.ts),
+            fin: fmt(cur.last.ts),
+            duree_min: Math.max(1, Math.round((cur.last.ts - cur.start.ts) / 60000)),
+            vitesse_extreme: Math.round(cur.peak),
+            ecart_kmh: Math.round(Math.abs(cur.peak - speedLimit)),
+            position: `${cur.start.lat.toFixed(5)},${cur.start.lng.toFixed(5)}`,
+          });
+          cur = null;
+        }
+      }
+      if (cur) {
+        rows.push({
+          debut: fmt(cur.start.ts),
+          fin: fmt(cur.last.ts),
+          duree_min: Math.max(1, Math.round((cur.last.ts - cur.start.ts) / 60000)),
+          vitesse_extreme: Math.round(cur.peak),
+          ecart_kmh: Math.round(Math.abs(cur.peak - speedLimit)),
+          position: `${cur.start.lat.toFixed(5)},${cur.start.lng.toFixed(5)}`,
+        });
+      }
+      return { type, speedLimit, rows: rows.reverse() };
+    }
+
+    throw new BadRequestException('Type de rapport inconnu.');
+  }
+
   // ─── Fuel fillings & theft detection (Wialon style) ────────────────────────
   async getFuelEvents(tenantId: string, vehicleId: string, days: number) {
     const points = (await this.loadPoints(tenantId, vehicleId, days)).filter((p) => p.fuel !== null);

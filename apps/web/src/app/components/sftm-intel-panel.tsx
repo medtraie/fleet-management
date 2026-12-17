@@ -26,10 +26,12 @@ import {
   CalendarClock,
   BookOpen,
   Users,
+  FileText,
 } from 'lucide-react';
 
 type Sub =
   | 'trips'
+  | 'report'
   | 'fuel'
   | 'safety'
   | 'diagnostics'
@@ -77,6 +79,9 @@ export function SftmIntelPanel({
   const [diagData, setDiagData] = useState<any[]>([]);
   const [rulesData, setRulesData] = useState<any[]>([]);
   const [scheduledData, setScheduledData] = useState<any[]>([]);
+  const [reportType, setReportType] = useState('general');
+  const [reportLimit, setReportLimit] = useState('90');
+  const [reportData, setReportData] = useState<any>(null);
   const [logbookData, setLogbookData] = useState<any[]>([]);
   const [usersData, setUsersData] = useState<any[]>([]);
   const [inspections, setInspections] = useState<any[]>([]);
@@ -159,6 +164,12 @@ export function SftmIntelPanel({
       } else if (sub === 'rules') {
         const r = await fetch(`${base}/rules`, { headers: headers() });
         if (r.ok) setRulesData(await r.json());
+      } else if (sub === 'report' && vehicleId) {
+        const r = await fetch(
+          `${base}/report/${vehicleId}?type=${reportType}&days=${days}&speed_limit=${reportLimit}`,
+          { headers: headers() },
+        );
+        setReportData(r.ok ? await r.json() : null);
       } else if (sub === 'scheduled') {
         const r = await fetch(`${base}/scheduled-reports`, { headers: headers() });
         if (r.ok) setScheduledData(await r.json());
@@ -183,7 +194,7 @@ export function SftmIntelPanel({
   useEffect(() => {
     setShowForm(false);
     load();
-  }, [sub, vehicleId, days]);
+  }, [sub, vehicleId, days, reportType, reportLimit]);
 
   const submitDvir = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -302,6 +313,7 @@ export function SftmIntelPanel({
     else if (sub === 'safety') rows = safetyData;
     else if (sub === 'diagnostics') rows = diagData;
     else if (sub === 'logbook') rows = logbookData;
+    else if (sub === 'report' && reportData?.rows) rows = reportData.rows;
     if (!rows.length) {
       say('Aucune donnée à exporter.');
       return;
@@ -323,6 +335,7 @@ export function SftmIntelPanel({
 
   const subs: { id: Sub; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'trips', label: 'Trajets', icon: RouteIcon },
+    { id: 'report', label: 'Rapports', icon: FileText },
     { id: 'fuel', label: 'Fuel', icon: Fuel },
     { id: 'safety', label: 'Safety AI', icon: ShieldAlert },
     { id: 'diagnostics', label: 'OBD/Froid', icon: Cpu },
@@ -336,10 +349,12 @@ export function SftmIntelPanel({
     { id: 'service', label: 'Entretien', icon: Wrench },
   ];
 
-  const needsVehicle = sub === 'trips' || sub === 'fuel';
-  const needsRange = sub === 'trips' || sub === 'fuel' || sub === 'co2' || sub === 'hos' || sub === 'safety';
+  const needsVehicle = sub === 'trips' || sub === 'fuel' || sub === 'report';
+  const needsRange =
+    sub === 'trips' || sub === 'fuel' || sub === 'co2' || sub === 'hos' || sub === 'safety' || sub === 'report';
   const canExport =
     sub === 'trips' ||
+    sub === 'report' ||
     sub === 'fuel' ||
     sub === 'co2' ||
     sub === 'hos' ||
@@ -1057,6 +1072,66 @@ export function SftmIntelPanel({
             ))}
             {rulesData.length === 0 && !loading && (
               <p className="text-center text-slate-500 py-6">Aucune règle configurée.</p>
+            )}
+          </>
+        )}
+
+        {/* ── GPSWOX REPORT BUILDER ── */}
+        {sub === 'report' && (
+          <>
+            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+              <p className="font-black text-cyan-300 flex items-center gap-1.5">
+                <FileText className="w-4 h-4" /> Générateur de Rapports
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                <select
+                  value={reportType}
+                  onChange={(e) => setReportType(e.target.value)}
+                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value="general">Informations générales</option>
+                  <option value="travel_sheet">Feuille de route</option>
+                  <option value="overspeeds">Excès de vitesse</option>
+                  <option value="underspeeds">Vitesse insuffisante</option>
+                </select>
+                {(reportType === 'overspeeds' || reportType === 'underspeeds') && (
+                  <input
+                    type="number"
+                    value={reportLimit}
+                    onChange={(e) => setReportLimit(e.target.value)}
+                    placeholder="Limite km/h"
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                )}
+              </div>
+            </div>
+            {reportData?.rows?.length ? (
+              <div className="overflow-x-auto rounded-2xl border border-white/[0.08]">
+                <table className="w-full text-[10px]">
+                  <thead className="bg-white/[0.05] text-slate-300">
+                    <tr>
+                      {Object.keys(reportData.rows[0]).map((k) => (
+                        <th key={k} className="px-2 py-1.5 text-left font-bold uppercase whitespace-nowrap">
+                          {k.replace(/_/g, ' ')}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportData.rows.map((row: any, i: number) => (
+                      <tr key={i} className="border-t border-white/[0.05] text-slate-200">
+                        {Object.values(row).map((val: any, j: number) => (
+                          <td key={j} className="px-2 py-1.5 whitespace-nowrap">
+                            {String(val)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              !loading && <p className="text-center text-slate-500 py-6">Aucune donnée pour cette période.</p>
             )}
           </>
         )}

@@ -17,6 +17,25 @@ export class FleetIntelController {
     return this.service.getTrips(req.user.tenant_id, vehicleId, clampDays(days));
   }
 
+  @Get('report/:vehicleId')
+  report(
+    @Req() req: any,
+    @Param('vehicleId') vehicleId: string,
+    @Query('type') type?: string,
+    @Query('days') days?: string,
+    @Query('speed_limit') speedLimit?: string,
+    @Query('min_stop') minStop?: string,
+  ) {
+    return this.service.getReport(
+      req.user.tenant_id,
+      vehicleId,
+      type || 'general',
+      clampDays(days),
+      Math.max(10, parseInt(speedLimit || '90', 10) || 90),
+      Math.max(1, parseInt(minStop || '5', 10) || 5),
+    );
+  }
+
   @Get('fuel-events/:vehicleId')
   fuel(@Req() req: any, @Param('vehicleId') vehicleId: string, @Query('days') days?: string) {
     return this.service.getFuelEvents(req.user.tenant_id, vehicleId, clampDays(days));

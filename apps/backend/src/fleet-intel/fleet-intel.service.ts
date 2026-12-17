@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { randomBytes, scryptSync } from 'crypto';
 import { DatabaseService } from '../database/database.service';
 
 interface Pt {
@@ -548,6 +549,135 @@ export class FleetIntelService {
 
   async deleteAlertRule(tenantId: string, id: string) {
     await this.db.query(`DELETE FROM public.alert_rules WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── GPSWOX Scheduled Reports ─────────────────────────────────────────────
+  async listScheduledReports(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT * FROM public.scheduled_reports WHERE tenant_id = $1 ORDER BY created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createScheduledReport(tenantId: string, dto: any) {
+    if (!dto.name || !dto.email) throw new BadRequestException('Nom et email requis.');
+    return this.db.queryOne(
+      `INSERT INTO public.scheduled_reports (tenant_id, name, report_type, frequency, format, email, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, TRUE) RETURNING *`,
+      [
+        tenantId,
+        dto.name,
+        dto.report_type || 'trips',
+        dto.frequency || 'weekly',
+        dto.format || 'pdf',
+        dto.email,
+      ],
+    );
+  }
+
+  async toggleScheduledReport(tenantId: string, id: string) {
+    const row = await this.db.queryOne(
+      `UPDATE public.scheduled_reports SET is_active = NOT is_active WHERE id = $1 AND tenant_id = $2 RETURNING *`,
+      [id, tenantId],
+    );
+    if (!row) throw new NotFoundException('Rapport planifié introuvable.');
+    return row;
+  }
+
+  async deleteScheduledReport(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.scheduled_reports WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── GPSWOX Driver Logbook (Business / Private / Client Trips) ────────────
+  async listTripLogbook(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT l.*, l.distance_km::float AS distance_km, v.name AS vehicle_name
+       FROM public.trip_logbook l
+       JOIN public.vehicles v ON v.id = l.vehicle_id
+       WHERE l.tenant_id = $1
+       ORDER BY l.trip_date DESC, l.created_at DESC
+       LIMIT 100`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createTripLogbookEntry(tenantId: string, dto: any) {
+    if (!dto.vehicle_id) throw new BadRequestException('Véhicule requis.');
+    return this.db.queryOne(
+      `INSERT INTO public.trip_logbook (tenant_id, vehicle_id, driver_name, category, client_name, distance_km, notes, trip_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::date, CURRENT_DATE))
+       RETURNING *, distance_km::float AS distance_km`,
+      [
+        tenantId,
+        dto.vehicle_id,
+        dto.driver_name || null,
+        dto.category || 'business',
+        dto.client_name || null,
+        Number(dto.distance_km || 0),
+        dto.notes || null,
+        dto.trip_date || null,
+      ],
+    );
+  }
+
+  async deleteTripLogbookEntry(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.trip_logbook WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── GPSWOX Sub-Users & Role Management (Contabo PostgreSQL) ──────────────
+  async listSubUsers(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT u.id, u.email, u.role, u.created_at, p.first_name, p.last_name
+       FROM public.users u
+       LEFT JOIN public.profiles p ON p.id = u.id
+       WHERE u.tenant_id = $1
+       ORDER BY u.created_at ASC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createSubUser(tenantId: string, dto: any) {
+    if (!dto.email || !dto.password) {
+      throw new BadRequestException('Email et mot de passe requis.');
+    }
+    const email = String(dto.email).trim().toLowerCase();
+    const existing = await this.db.queryOne(`SELECT id FROM public.users WHERE email = $1`, [email]);
+    if (existing) throw new BadRequestException('Cet email est déjà utilisé.');
+
+    const salt = randomBytes(16).toString('hex');
+    const hash = scryptSync(String(dto.password), salt, 64).toString('hex');
+    const passwordHash = `${salt}:${hash}`;
+    const role = ['admin', 'manager', 'dispatcher', 'viewer'].includes(dto.role) ? dto.role : 'viewer';
+
+    const user = await this.db.queryOne<{ id: string; email: string; role: string }>(
+      `INSERT INTO public.users (email, password_hash, tenant_id, role)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, email, role, created_at`,
+      [email, passwordHash, tenantId, role],
+    );
+
+    if (user) {
+      await this.db.query(
+        `INSERT INTO public.profiles (id, tenant_id, first_name, last_name, role)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id) DO NOTHING`,
+        [user.id, tenantId, dto.first_name || 'Agent', dto.last_name || 'SFTM', role],
+      );
+    }
+    return user;
+  }
+
+  async deleteSubUser(tenantId: string, currentUserId: string, id: string) {
+    if (id === currentUserId) {
+      throw new BadRequestException('Impossible de supprimer votre propre compte.');
+    }
+    await this.db.query(`DELETE FROM public.users WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
     return { deleted: true, id };
   }
 }

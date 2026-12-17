@@ -161,6 +161,35 @@ CREATE TABLE IF NOT EXISTS public.service_intervals (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS public.scheduled_reports (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    name VARCHAR(150) NOT NULL,
+    report_type VARCHAR(50) NOT NULL DEFAULT 'trips',
+    frequency VARCHAR(20) NOT NULL DEFAULT 'weekly',
+    format VARCHAR(10) NOT NULL DEFAULT 'pdf',
+    email VARCHAR(255) NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    last_sent_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.trip_logbook (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+    driver_name VARCHAR(120),
+    category VARCHAR(30) NOT NULL DEFAULT 'business',
+    client_name VARCHAR(150),
+    distance_km NUMERIC(10,2) NOT NULL DEFAULT 0,
+    notes TEXT,
+    trip_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_scheduled_reports_tenant ON public.scheduled_reports(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_trip_logbook_tenant ON public.trip_logbook(tenant_id);
+
 CREATE INDEX IF NOT EXISTS idx_vehicle_inspections_tenant ON public.vehicle_inspections(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_service_intervals_tenant ON public.service_intervals(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_vehicle_groups_tenant ON public.vehicle_groups(tenant_id);

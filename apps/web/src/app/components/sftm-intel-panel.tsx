@@ -23,9 +23,24 @@ import {
   Thermometer,
   BatteryCharging,
   Award,
+  CalendarClock,
+  BookOpen,
+  Users,
 } from 'lucide-react';
 
-type Sub = 'trips' | 'fuel' | 'co2' | 'hos' | 'safety' | 'diagnostics' | 'rules' | 'dvir' | 'service';
+type Sub =
+  | 'trips'
+  | 'fuel'
+  | 'safety'
+  | 'diagnostics'
+  | 'co2'
+  | 'hos'
+  | 'rules'
+  | 'scheduled'
+  | 'logbook'
+  | 'users'
+  | 'dvir'
+  | 'service';
 
 const CHECKLIST_ITEMS: { key: string; label: string }[] = [
   { key: 'brakes', label: 'Freins' },
@@ -61,10 +76,35 @@ export function SftmIntelPanel({
   const [safetyData, setSafetyData] = useState<any[]>([]);
   const [diagData, setDiagData] = useState<any[]>([]);
   const [rulesData, setRulesData] = useState<any[]>([]);
+  const [scheduledData, setScheduledData] = useState<any[]>([]);
+  const [logbookData, setLogbookData] = useState<any[]>([]);
+  const [usersData, setUsersData] = useState<any[]>([]);
   const [inspections, setInspections] = useState<any[]>([]);
   const [intervals, setIntervals] = useState<any[]>([]);
 
   const [showForm, setShowForm] = useState(false);
+  const [schedForm, setSchedForm] = useState({
+    name: '',
+    report_type: 'trips',
+    frequency: 'weekly',
+    format: 'pdf',
+    email: '',
+  });
+  const [logForm, setLogForm] = useState({
+    vehicle_id: '',
+    driver_name: '',
+    category: 'business',
+    client_name: '',
+    distance_km: '',
+    notes: '',
+  });
+  const [userForm, setUserForm] = useState({
+    first_name: '',
+    last_name: '',
+    email: '',
+    password: '',
+    role: 'dispatcher',
+  });
   const [ruleForm, setRuleForm] = useState({
     name: '',
     rule_type: 'overspeed',
@@ -119,6 +159,15 @@ export function SftmIntelPanel({
       } else if (sub === 'rules') {
         const r = await fetch(`${base}/rules`, { headers: headers() });
         if (r.ok) setRulesData(await r.json());
+      } else if (sub === 'scheduled') {
+        const r = await fetch(`${base}/scheduled-reports`, { headers: headers() });
+        if (r.ok) setScheduledData(await r.json());
+      } else if (sub === 'logbook') {
+        const r = await fetch(`${base}/logbook`, { headers: headers() });
+        if (r.ok) setLogbookData(await r.json());
+      } else if (sub === 'users') {
+        const r = await fetch(`${base}/users`, { headers: headers() });
+        if (r.ok) setUsersData(await r.json());
       } else if (sub === 'dvir') {
         const r = await fetch(`${base}/inspections`, { headers: headers() });
         if (r.ok) setInspections(await r.json());
@@ -196,6 +245,54 @@ export function SftmIntelPanel({
     }
   };
 
+  const submitScheduled = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${base}/scheduled-reports`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(schedForm),
+    });
+    if (res.ok) {
+      say('Rapport planifié enregistré.');
+      setShowForm(false);
+      setSchedForm({ name: '', report_type: 'trips', frequency: 'weekly', format: 'pdf', email: '' });
+      load();
+    }
+  };
+
+  const submitLogbook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${base}/logbook`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(logForm),
+    });
+    if (res.ok) {
+      say('Trajet ajouté au carnet de bord.');
+      setShowForm(false);
+      setLogForm({ vehicle_id: '', driver_name: '', category: 'business', client_name: '', distance_km: '', notes: '' });
+      load();
+    }
+  };
+
+  const submitUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch(`${base}/users`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(userForm),
+    });
+    if (res.ok) {
+      say('Sous-utilisateur créé.');
+      setShowForm(false);
+      setUserForm({ first_name: '', last_name: '', email: '', password: '', role: 'dispatcher' });
+      load();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      say(err.message || 'Erreur lors de la création.');
+    }
+  };
+
   const exportCsv = () => {
     let rows: any[] = [];
     if (sub === 'trips' && tripData?.trips) rows = tripData.trips;
@@ -204,6 +301,7 @@ export function SftmIntelPanel({
     else if (sub === 'hos') rows = hosData;
     else if (sub === 'safety') rows = safetyData;
     else if (sub === 'diagnostics') rows = diagData;
+    else if (sub === 'logbook') rows = logbookData;
     if (!rows.length) {
       say('Aucune donnée à exporter.');
       return;
@@ -231,13 +329,23 @@ export function SftmIntelPanel({
     { id: 'co2', label: 'CO₂', icon: Leaf },
     { id: 'hos', label: 'HOS', icon: Clock },
     { id: 'rules', label: 'Règles', icon: Zap },
+    { id: 'scheduled', label: 'Planifiés', icon: CalendarClock },
+    { id: 'logbook', label: 'Carnet', icon: BookOpen },
+    { id: 'users', label: 'Accès', icon: Users },
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
   ];
 
   const needsVehicle = sub === 'trips' || sub === 'fuel';
   const needsRange = sub === 'trips' || sub === 'fuel' || sub === 'co2' || sub === 'hos' || sub === 'safety';
-  const canExport = sub === 'trips' || sub === 'fuel' || sub === 'co2' || sub === 'hos' || sub === 'safety' || sub === 'diagnostics';
+  const canExport =
+    sub === 'trips' ||
+    sub === 'fuel' ||
+    sub === 'co2' ||
+    sub === 'hos' ||
+    sub === 'safety' ||
+    sub === 'diagnostics' ||
+    sub === 'logbook';
 
   const stat = (label: string, value: React.ReactNode, tone = 'text-white') => (
     <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.08]">
@@ -766,6 +874,17 @@ export function SftmIntelPanel({
                       >
                         {s.safetyScore}/100 ({s.grade})
                       </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[9px] font-black uppercase ${
+                          s.safetyScore >= 85
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : s.safetyScore >= 70
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-rose-500/20 text-rose-300'
+                        }`}
+                      >
+                        RAG: {s.safetyScore >= 85 ? 'VERT' : s.safetyScore >= 70 ? 'AMBRE' : 'ROUGE'}
+                      </span>
                     </div>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5 text-[10px]">
@@ -939,6 +1058,281 @@ export function SftmIntelPanel({
             {rulesData.length === 0 && !loading && (
               <p className="text-center text-slate-500 py-6">Aucune règle configurée.</p>
             )}
+          </>
+        )}
+
+        {/* ── GPSWOX SCHEDULED REPORTS ── */}
+        {sub === 'scheduled' && (
+          <>
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Planifier un Rapport Automatique
+            </button>
+            {showForm && (
+              <form onSubmit={submitScheduled} className="p-3 rounded-2xl bg-slate-950/80 border border-white/[0.1] space-y-2">
+                <input
+                  value={schedForm.name}
+                  onChange={(e) => setSchedForm({ ...schedForm, name: e.target.value })}
+                  placeholder="Nom (ex: Rapport Hebdo Flotte)"
+                  required
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-3 gap-1.5">
+                  <select
+                    value={schedForm.report_type}
+                    onChange={(e) => setSchedForm({ ...schedForm, report_type: e.target.value })}
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="trips">Trajets</option>
+                    <option value="fuel">Carburant</option>
+                    <option value="rag">RAG Eco</option>
+                    <option value="hos">Heures HOS</option>
+                  </select>
+                  <select
+                    value={schedForm.frequency}
+                    onChange={(e) => setSchedForm({ ...schedForm, frequency: e.target.value })}
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="daily">Quotidien</option>
+                    <option value="weekly">Hebdo</option>
+                    <option value="monthly">Mensuel</option>
+                  </select>
+                  <select
+                    value={schedForm.format}
+                    onChange={(e) => setSchedForm({ ...schedForm, format: e.target.value })}
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="pdf">PDF</option>
+                    <option value="csv">CSV</option>
+                    <option value="xls">XLS</option>
+                  </select>
+                </div>
+                <input
+                  type="email"
+                  value={schedForm.email}
+                  onChange={(e) => setSchedForm({ ...schedForm, email: e.target.value })}
+                  placeholder="Email destinataire..."
+                  required
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  Enregistrer le Planning
+                </button>
+              </form>
+            )}
+            {scheduledData.map((s) => (
+              <div key={s.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-1.5">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-white">{s.name}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => act(`/scheduled-reports/${s.id}/toggle`, 'PUT', s.is_active ? 'Planning mis en pause.' : 'Planning activé.')}
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-black cursor-pointer ${
+                        s.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {s.is_active ? 'ACTIF' : 'PAUSE'}
+                    </button>
+                    <button
+                      onClick={() => act(`/scheduled-reports/${s.id}`, 'DELETE', 'Rapport planifié supprimé.')}
+                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  {s.report_type.toUpperCase()} • {s.frequency} • {s.format.toUpperCase()} → <strong className="text-cyan-300">{s.email}</strong>
+                </p>
+              </div>
+            ))}
+            {scheduledData.length === 0 && !loading && (
+              <p className="text-center text-slate-500 py-6">Aucun rapport planifié.</p>
+            )}
+          </>
+        )}
+
+        {/* ── GPSWOX DRIVER LOGBOOK (BUSINESS / PRIVATE / CLIENT) ── */}
+        {sub === 'logbook' && (
+          <>
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Enregistrer un Trajet (Carnet)
+            </button>
+            {showForm && (
+              <form onSubmit={submitLogbook} className="p-3 rounded-2xl bg-slate-950/80 border border-white/[0.1] space-y-2">
+                <select
+                  value={logForm.vehicle_id}
+                  onChange={(e) => setLogForm({ ...logForm, vehicle_id: e.target.value })}
+                  required
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">-- Véhicule --</option>
+                  {vehiclesList.map((v) => (
+                    <option key={v.vehicleId} value={v.vehicleId}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    value={logForm.category}
+                    onChange={(e) => setLogForm({ ...logForm, category: e.target.value })}
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="business">Professionnel</option>
+                    <option value="client">Mission Client</option>
+                    <option value="private">Privé</option>
+                  </select>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={logForm.distance_km}
+                    onChange={(e) => setLogForm({ ...logForm, distance_km: e.target.value })}
+                    placeholder="Distance (km)"
+                    required
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                </div>
+                <input
+                  value={logForm.driver_name}
+                  onChange={(e) => setLogForm({ ...logForm, driver_name: e.target.value })}
+                  placeholder="Chauffeur"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <input
+                  value={logForm.client_name}
+                  onChange={(e) => setLogForm({ ...logForm, client_name: e.target.value })}
+                  placeholder="Client / Motif du trajet"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  Ajouter au Carnet
+                </button>
+              </form>
+            )}
+            {logbookData.map((l) => (
+              <div key={l.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-1">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-white">{l.vehicle_name}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                        l.category === 'business'
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : l.category === 'client'
+                            ? 'bg-cyan-500/20 text-cyan-300'
+                            : 'bg-amber-500/20 text-amber-300'
+                      }`}
+                    >
+                      {l.category === 'business' ? 'PRO' : l.category === 'client' ? 'CLIENT' : 'PRIVÉ'}
+                    </span>
+                    <button
+                      onClick={() => act(`/logbook/${l.id}`, 'DELETE', 'Entrée supprimée.')}
+                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-300">
+                  <strong>{l.distance_km} km</strong> • {l.driver_name || 'N/A'} {l.client_name ? `• ${l.client_name}` : ''}
+                </p>
+              </div>
+            ))}
+            {logbookData.length === 0 && !loading && (
+              <p className="text-center text-slate-500 py-6">Carnet de bord vide.</p>
+            )}
+          </>
+        )}
+
+        {/* ── GPSWOX SUB-USERS & PERMISSIONS ── */}
+        {sub === 'users' && (
+          <>
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Créer un Sous-utilisateur
+            </button>
+            {showForm && (
+              <form onSubmit={submitUser} className="p-3 rounded-2xl bg-slate-950/80 border border-white/[0.1] space-y-2">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    value={userForm.first_name}
+                    onChange={(e) => setUserForm({ ...userForm, first_name: e.target.value })}
+                    placeholder="Prénom"
+                    required
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                  <input
+                    value={userForm.last_name}
+                    onChange={(e) => setUserForm({ ...userForm, last_name: e.target.value })}
+                    placeholder="Nom"
+                    required
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                </div>
+                <input
+                  type="email"
+                  value={userForm.email}
+                  onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                  placeholder="Email de connexion"
+                  required
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="password"
+                    value={userForm.password}
+                    onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+                    placeholder="Mot de passe"
+                    required
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                  <select
+                    value={userForm.role}
+                    onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="manager">Manager</option>
+                    <option value="dispatcher">Dispatcheur</option>
+                    <option value="viewer">Lecteur seul</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  Créer le Compte
+                </button>
+              </form>
+            )}
+            {usersData.map((u) => (
+              <div key={u.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between">
+                <div>
+                  <p className="font-bold text-white">
+                    {u.first_name || 'Utilisateur'} {u.last_name || ''}
+                  </p>
+                  <p className="text-[10px] text-slate-400">{u.email}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[9px] font-black uppercase">
+                    {u.role}
+                  </span>
+                  {u.role !== 'admin' && (
+                    <button
+                      onClick={() => act(`/users/${u.id}`, 'DELETE', 'Sous-utilisateur supprimé.')}
+                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
           </>
         )}
       </div>

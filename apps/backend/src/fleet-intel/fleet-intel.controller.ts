@@ -101,4 +101,54 @@ export class FleetIntelController {
   deleteRule(@Req() req: any, @Param('id') id: string) {
     return this.service.deleteAlertRule(req.user.tenant_id, id);
   }
+
+  @Get('scheduled-reports')
+  listScheduledReports(@Req() req: any) {
+    return this.service.listScheduledReports(req.user.tenant_id);
+  }
+
+  @Post('scheduled-reports')
+  createScheduledReport(@Req() req: any, @Body() body: any) {
+    return this.service.createScheduledReport(req.user.tenant_id, body);
+  }
+
+  @Put('scheduled-reports/:id/toggle')
+  toggleScheduledReport(@Req() req: any, @Param('id') id: string) {
+    return this.service.toggleScheduledReport(req.user.tenant_id, id);
+  }
+
+  @Delete('scheduled-reports/:id')
+  deleteScheduledReport(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteScheduledReport(req.user.tenant_id, id);
+  }
+
+  @Get('logbook')
+  listLogbook(@Req() req: any) {
+    return this.service.listTripLogbook(req.user.tenant_id);
+  }
+
+  @Post('logbook')
+  createLogbook(@Req() req: any, @Body() body: any) {
+    return this.service.createTripLogbookEntry(req.user.tenant_id, body);
+  }
+
+  @Delete('logbook/:id')
+  deleteLogbook(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteTripLogbookEntry(req.user.tenant_id, id);
+  }
+
+  @Get('users')
+  listUsers(@Req() req: any) {
+    return this.service.listSubUsers(req.user.tenant_id);
+  }
+
+  @Post('users')
+  createUser(@Req() req: any, @Body() body: any) {
+    return this.service.createSubUser(req.user.tenant_id, body);
+  }
+
+  @Delete('users/:id')
+  deleteUser(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteSubUser(req.user.tenant_id, req.user.id || req.user.sub, id);
+  }
 }

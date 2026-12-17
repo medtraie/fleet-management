@@ -54,12 +54,14 @@ import {
   FolderTree,
   BarChart3,
   Boxes,
+  Stethoscope,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
 import { SftmModulePanel } from './sftm-panels';
 import { SftmIntelPanel } from './sftm-intel-panel';
 import { SftmRadarPanel, RadarItem, RadarAlertItem } from './sftm-radar-panel';
+import { SftmDiagnosticPanel } from './sftm-diagnostic-panel';
 import { DEFAULT_MOROCCO_RADARS } from '../../lib/scdb-morocco-radars';
 import { SFTM_LANGUAGES, SFTM_DICT, SftmLang } from '../../lib/sftm-i18n';
 import {
@@ -94,6 +96,7 @@ type TabId =
   | 'geofences'
   | 'eco'
   | 'intel'
+  | 'diagnostic'
   | 'chat'
   | 'vehicles'
   | 'devices'
@@ -1366,6 +1369,7 @@ export default function MapView() {
     { id: 'geofences', label: 'Zones/POI', icon: ShieldAlert },
     { id: 'eco', label: 'Eco-Drive', icon: Award },
     { id: 'intel', label: 'Analyse', icon: BarChart3 },
+    { id: 'diagnostic', label: 'Diagnostic', icon: Stethoscope },
     { id: 'chat', label: 'Cam/Chat', icon: MessageSquare },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
     { id: 'devices', label: 'Boîtiers', icon: Cpu },
@@ -1386,6 +1390,7 @@ export default function MapView() {
     geofences: 'Zones, POI & Routes',
     eco: 'Scorecard Eco-Driving',
     intel: 'Analyse Trajets, Carburant & CO₂',
+    diagnostic: 'Diagnostic Système, Boîtier & Capteurs',
     chat: 'Caméra IA & Chat Chauffeurs',
     vehicles: 'Véhicules & Groupes',
     devices: 'Boîtiers & Simulateur GPS',
@@ -2194,6 +2199,17 @@ export default function MapView() {
                     }}
                   />
                 )}
+                {activeTab === 'diagnostic' && (
+                  <SftmDiagnosticPanel
+                    apiUrl={getApiUrl()}
+                    vehiclesList={vehicleList}
+                    selectedVehicleId={selectedVehicleId}
+                    socketConnected={!!socket?.connected}
+                    onFocusCoords={(lat, lng) => {
+                      if (mapRef.current) mapRef.current.flyTo([lat, lng], 16, { duration: 0.9 });
+                    }}
+                  />
+                )}
                 {activeTab === 'intel' && (
                   <SftmIntelPanel
                     apiUrl={getApiUrl()}
@@ -2203,7 +2219,11 @@ export default function MapView() {
                     }}
                   />
                 )}
-                {activeTab !== 'objects' && activeTab !== 'history' && activeTab !== 'intel' && activeTab !== 'radar' && (
+                {activeTab !== 'objects' &&
+                  activeTab !== 'history' &&
+                  activeTab !== 'intel' &&
+                  activeTab !== 'radar' &&
+                  activeTab !== 'diagnostic' && (
                   <SftmModulePanel
                     tab={activeTab}
                     apiUrl={getApiUrl()}

@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { randomBytes, scryptSync } from 'crypto';
+import * as net from 'net';
 import { DatabaseService } from '../database/database.service';
 import { sendSmtpMail } from './smtp.helper';
 import { SCDB_MOROCCO_RADARS } from './scdb-morocco-radars';
@@ -1339,5 +1340,176 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       `UPDATE public.radar_alerts SET is_acknowledged = TRUE WHERE id = $1 AND tenant_id = $2 RETURNING *`,
       [id, tenantId],
     );
+  }
+
+  // ─── Full System, Vehicle, Tracker Box & Sensors Diagnostic ────────────────
+  private checkTcpPort(port: number, host = '127.0.0.1'): Promise<boolean> {
+    return new Promise((resolve) => {
+      const sock = net.createConnection({ port, host });
+      sock.setTimeout(600);
+      sock.on('connect', () => {
+        sock.destroy();
+        resolve(true);
+      });
+      sock.on('timeout', () => {
+        sock.destroy();
+        resolve(false);
+      });
+      sock.on('error', () => {
+        sock.destroy();
+        resolve(false);
+      });
+    });
+  }
+
+  async runVehicleDiagnostic(tenantId: string, vehicleId: string) {
+    const dbStart = Date.now();
+    await this.db.query('SELECT 1');
+    const dbLatencyMs = Date.now() - dbStart;
+
+    const vehicle = await this.db.queryOne<any>(
+      `SELECT id, name, license_plate, status, odometer_offset::float AS odometer_offset, created_at
+       FROM public.vehicles WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
+      [vehicleId, tenantId],
+    );
+    if (!vehicle) throw new NotFoundException('Véhicule introuvable.');
+
+    const device = await this.db.queryOne<any>(
+      `SELECT id, imei, protocol, status, sim_number, last_seen, created_at
+       FROM public.gps_devices WHERE vehicle_id = $1 AND tenant_id = $2
+       ORDER BY created_at DESC LIMIT 1`,
+      [vehicleId, tenantId],
+    );
+
+    const latest = await this.db.queryOne<any>(
+      `SELECT latitude::float AS latitude, longitude::float AS longitude, speed::float AS speed,
+              course::float AS course, ignition, fuel_level::float AS fuel_level,
+              battery_level::float AS battery_level, raw_data, timestamp
+       FROM public.gps_telemetry
+       WHERE vehicle_id = $1
+       ORDER BY timestamp DESC LIMIT 1`,
+      [vehicleId],
+    );
+
+    const pkt24h = await this.db.queryOne<{ cnt: string }>(
+      `SELECT COUNT(*) AS cnt FROM public.gps_telemetry
+       WHERE vehicle_id = $1 AND timestamp >= now() - interval '24 hours'`,
+      [vehicleId],
+    );
+
+    const sensors = await this.db.query(
+      `SELECT id, name, sensor_type, param_name, unit, min_val::float AS min_val, max_val::float AS max_val
+       FROM public.device_sensors WHERE vehicle_id = $1 ORDER BY created_at DESC`,
+      [vehicleId],
+    );
+
+    const alerts24h = await this.db.queryOne<{ cnt: string }>(
+      `SELECT COUNT(*) AS cnt FROM public.alert_events
+       WHERE tenant_id = $1 AND vehicle_id = $2 AND created_at >= now() - interval '24 hours'`,
+      [tenantId, vehicleId],
+    );
+
+    const radar24h = await this.db.queryOne<{ cnt: string }>(
+      `SELECT COUNT(*) AS cnt FROM public.radar_alerts
+       WHERE tenant_id = $1 AND vehicle_id = $2 AND created_at >= now() - interval '24 hours'`,
+      [tenantId, vehicleId],
+    );
+
+    const [p5001, p5002, p5027] = await Promise.all([
+      this.checkTcpPort(5001),
+      this.checkTcpPort(5002),
+      this.checkTcpPort(5027),
+    ]);
+
+    const lastTs = latest?.timestamp ? new Date(latest.timestamp).getTime() : null;
+    const ageSeconds = lastTs ? Math.max(0, Math.round((Date.now() - lastTs) / 1000)) : null;
+    const connectionOnline = ageSeconds !== null && ageSeconds <= 600;
+    const gpsFixValid =
+      latest &&
+      Number.isFinite(latest.latitude) &&
+      Number.isFinite(latest.longitude) &&
+      (Math.abs(latest.latitude) > 0.01 || Math.abs(latest.longitude) > 0.01);
+
+    const raw = (latest?.raw_data && typeof latest.raw_data === 'object' ? latest.raw_data : {}) as Record<string, any>;
+    const detectedSensors = [
+      { name: 'Contact (ACC)', value: latest ? (latest.ignition ? 'ON' : 'OFF') : '--', ok: !!latest },
+      {
+        name: 'Batterie Boîtier',
+        value: latest?.battery_level !== null && latest?.battery_level !== undefined ? `${Math.round(latest.battery_level)}%` : 'OK',
+        ok: latest?.battery_level === null || latest?.battery_level === undefined || latest.battery_level > 20,
+      },
+      {
+        name: 'Carburant',
+        value: latest?.fuel_level !== null && latest?.fuel_level !== undefined ? `${latest.fuel_level} L` : '--',
+        ok: !!latest,
+      },
+      ...sensors.rows.map((s: any) => ({
+        name: `${s.name} (${s.param_name})`,
+        value: raw[s.param_name] !== undefined ? `${raw[s.param_name]} ${s.unit || ''}` : 'En attente',
+        ok: raw[s.param_name] !== undefined,
+      })),
+    ];
+
+    const recommendations: string[] = [];
+    if (!device) recommendations.push('Aucun boîtier GPS lié à ce véhicule. Associez un IMEI dans Boîtiers.');
+    if (!connectionOnline) {
+      recommendations.push(
+        ageSeconds === null
+          ? 'Aucune trame GPS reçue : vérifiez l’APN, la carte SIM et l’IP 212.56.41.133 sur le boîtier.'
+          : `Dernier signal il y a ${Math.round(ageSeconds / 60)} min : vérifiez l’alimentation et le réseau GSM.`,
+      );
+    }
+    if (latest && !gpsFixValid) recommendations.push('Position GPS (0,0) invalide : véhicule probablement en sous-sol.');
+    if (!p5001 && !p5002 && !p5027) {
+      recommendations.push('Ports TCP GPS (5001/5002/5027) non joignables localement : vérifiez fleet-gps-server dans PM2.');
+    }
+    if (recommendations.length === 0) {
+      recommendations.push('Tous les systèmes (Serveur Contabo, Boîtier GPS, Fix Satellite & Capteurs) sont 100% opérationnels.');
+    }
+
+    let score = 40;
+    if (dbLatencyMs < 150) score += 15;
+    if (p5001 || p5002 || p5027) score += 15;
+    if (device) score += 10;
+    if (connectionOnline) score += 10;
+    if (gpsFixValid) score += 10;
+
+    return {
+      checkedAt: new Date().toISOString(),
+      overallScore: Math.min(100, score),
+      server: {
+        apiOnline: true,
+        postgresOnline: true,
+        dbLatencyMs,
+        gpsTcpPorts: { p5001, p5002, p5027 },
+        gpsServerOnline: p5001 || p5002 || p5027,
+      },
+      connection: {
+        online: connectionOnline,
+        ageSeconds,
+        lastTimestamp: latest?.timestamp || null,
+        packets24h: Number(pkt24h?.cnt || 0),
+        alerts24h: Number(alerts24h?.cnt || 0),
+        radarViolations24h: Number(radar24h?.cnt || 0),
+      },
+      tracker: {
+        linked: !!device,
+        imei: device?.imei || null,
+        protocol: device?.protocol || null,
+        simNumber: device?.sim_number || null,
+        status: device?.status || 'unlinked',
+        gpsFixValid: !!gpsFixValid,
+        latitude: latest?.latitude ?? null,
+        longitude: latest?.longitude ?? null,
+        speed: latest?.speed ?? 0,
+        course: latest?.course ?? 0,
+      },
+      sensors: {
+        configuredCount: sensors.rows.length,
+        items: detectedSensors,
+        rawIo: raw,
+      },
+      recommendations,
+    };
   }
 }

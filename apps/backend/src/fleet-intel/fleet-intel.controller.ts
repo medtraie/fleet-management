@@ -225,4 +225,9 @@ export class FleetIntelController {
   ackRadarAlert(@Req() req: any, @Param('id') id: string) {
     return this.service.acknowledgeRadarAlert(req.user.tenant_id, id);
   }
+
+  @Get('diagnostic/:vehicleId')
+  diagnostic(@Req() req: any, @Param('vehicleId') vehicleId: string) {
+    return this.service.runVehicleDiagnostic(req.user.tenant_id, vehicleId);
+  }
 }

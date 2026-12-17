@@ -320,6 +320,10 @@ export default function MapView() {
   const playbackTimerRef = useRef<any>(null);
   const playbackMarkerRef = useRef<any>(null);
   const historyPolylineRef = useRef<any>(null);
+  const historyWaypointsRef = useRef<any>(null);
+  const [historyStopsList, setHistoryStopsList] = useState<
+    { num: number; label: string; lat: number; lng: number; time: string; speed: number; type: 'start' | 'stop' | 'end' | 'point' }[]
+  >([]);
 
   const [commandSentStatus, setCommandSentStatus] = useState<string | null>(null);
   const addressCacheRef = useRef<{ [key: string]: string }>({});
@@ -921,9 +925,12 @@ export default function MapView() {
       end.setHours(23, 59, 59, 999);
     } else if (range === '24h') {
       start.setTime(start.getTime() - 24 * 60 * 60 * 1000);
+    } else if (range === '7d') {
+      start.setTime(start.getTime() - 7 * 24 * 60 * 60 * 1000);
     }
 
     try {
+      clearHistory();
       const token = localStorage.getItem('access_token');
       const apiUrl = getApiUrl();
       const res = await fetch(
@@ -932,8 +939,24 @@ export default function MapView() {
       );
 
       if (!res.ok) return;
-      const historyData = await res.json();
-      if (!Array.isArray(historyData) || historyData.length === 0) {
+      const rawHistory = await res.json();
+      const historyData = Array.isArray(rawHistory)
+        ? rawHistory
+            .map((p: any) => ({
+              ...p,
+              latitude: Number(p.latitude),
+              longitude: Number(p.longitude),
+              speed: Number(p.speed || 0),
+            }))
+            .filter(
+              (p: any) =>
+                Number.isFinite(p.latitude) &&
+                Number.isFinite(p.longitude) &&
+                (Math.abs(p.latitude) > 0.01 || Math.abs(p.longitude) > 0.01),
+            )
+        : [];
+
+      if (historyData.length === 0) {
         alert('Aucun historique trouvé pour cette période.');
         return;
       }
@@ -945,22 +968,97 @@ export default function MapView() {
       let totalSpd = 0;
       let stops = 0;
       let wasStopped = false;
+      const checkpoints: {
+        num: number;
+        label: string;
+        lat: number;
+        lng: number;
+        time: string;
+        speed: number;
+        type: 'start' | 'stop' | 'end' | 'point';
+      }[] = [];
 
       const latlngs = historyData.map((p: any, idx: number) => {
         if (p.speed > maxSpd) maxSpd = p.speed;
         totalSpd += p.speed;
+        const timeStr = p.timestamp
+          ? new Date(p.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : '--:--';
+
+        if (idx === 0) {
+          checkpoints.push({
+            num: 1,
+            label: 'Départ',
+            lat: p.latitude,
+            lng: p.longitude,
+            time: timeStr,
+            speed: p.speed,
+            type: 'start',
+          });
+        }
+
         if (p.speed <= 2 && !wasStopped) {
           stops++;
           wasStopped = true;
+          if (idx > 0 && idx < historyData.length - 1) {
+            checkpoints.push({
+              num: checkpoints.length + 1,
+              label: `Arrêt #${stops}`,
+              lat: p.latitude,
+              lng: p.longitude,
+              time: timeStr,
+              speed: p.speed,
+              type: 'stop',
+            });
+          }
         } else if (p.speed > 2) {
           wasStopped = false;
         }
+
         if (idx > 0) {
           const prev = historyData[idx - 1];
           totalDist += L.latLng(prev.latitude, prev.longitude).distanceTo(L.latLng(p.latitude, p.longitude)) / 1000;
         }
         return [p.latitude, p.longitude];
       });
+
+      // Add intermediate numbered route points if route has few stops
+      if (checkpoints.length < 4 && historyData.length >= 6) {
+        const step = Math.max(2, Math.floor(historyData.length / 6));
+        for (let i = step; i < historyData.length - 1; i += step) {
+          const pt = historyData[i];
+          checkpoints.push({
+            num: 0,
+            label: `Point ${Math.round(pt.speed)} km/h`,
+            lat: pt.latitude,
+            lng: pt.longitude,
+            time: pt.timestamp
+              ? new Date(pt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+              : '--:--',
+            speed: pt.speed,
+            type: 'point',
+          });
+        }
+      }
+
+      const lastPt = historyData[historyData.length - 1];
+      if (historyData.length > 1) {
+        checkpoints.push({
+          num: checkpoints.length + 1,
+          label: 'Arrivée',
+          lat: lastPt.latitude,
+          lng: lastPt.longitude,
+          time: lastPt.timestamp
+            ? new Date(lastPt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : '--:--',
+          speed: lastPt.speed,
+          type: 'end',
+        });
+      }
+
+      // Re-number sequentially 1..N
+      const numbered = checkpoints.map((c, i) => ({ ...c, num: i + 1 }));
+      setHistoryStopsList(numbered);
 
       setHistoryStats({
         distance: parseFloat(totalDist.toFixed(2)),
@@ -969,9 +1067,35 @@ export default function MapView() {
         stopCount: stops,
       });
 
-      const polyline = L.polyline(latlngs, { color: '#10b981', weight: 4, opacity: 0.9 }).addTo(mapRef.current);
+      const polyline = L.polyline(latlngs, { color: '#10b981', weight: 5, opacity: 0.92 }).addTo(mapRef.current);
       historyPolylineRef.current = polyline;
-      mapRef.current.fitBounds(polyline.getBounds(), { padding: [50, 50] });
+
+      const wpGroup = L.layerGroup();
+      for (const wp of numbered) {
+        const bg =
+          wp.type === 'start'
+            ? '#10b981'
+            : wp.type === 'end'
+              ? '#ef4444'
+              : wp.type === 'stop'
+                ? '#f59e0b'
+                : '#06b6d4';
+        const icon = L.divIcon({
+          className: 'sftm-history-wp',
+          html: `<div style="width:24px;height:24px;border-radius:9999px;background:${bg};color:#050811;border:2px solid #ffffff;box-shadow:0 3px 10px rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:900;font-family:monospace;">${wp.num}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+        const m = L.marker([wp.lat, wp.lng], { icon, zIndexOffset: 900 });
+        m.bindPopup(
+          `<div style="font-size:12px"><b>#${wp.num} • ${wp.label}</b><br/>Heure: <b>${wp.time}</b><br/>Vitesse: ${Math.round(wp.speed)} km/h</div>`,
+        );
+        wpGroup.addLayer(m);
+      }
+      wpGroup.addTo(mapRef.current);
+      historyWaypointsRef.current = wpGroup;
+
+      mapRef.current.fitBounds(polyline.getBounds(), { padding: [60, 60], maxZoom: 16 });
     } catch (err) {
       console.error('Erreur historique:', err);
     }
@@ -980,10 +1104,15 @@ export default function MapView() {
   const clearHistory = () => {
     stopPlayback();
     setHistoryPoints([]);
+    setHistoryStopsList([]);
     setPlaybackIndex(0);
     if (historyPolylineRef.current && mapRef.current) {
       mapRef.current.removeLayer(historyPolylineRef.current);
       historyPolylineRef.current = null;
+    }
+    if (historyWaypointsRef.current && mapRef.current) {
+      mapRef.current.removeLayer(historyWaypointsRef.current);
+      historyWaypointsRef.current = null;
     }
     if (playbackMarkerRef.current && mapRef.current) {
       mapRef.current.removeLayer(playbackMarkerRef.current);
@@ -2054,6 +2183,7 @@ export default function MapView() {
                           <option value="today">Aujourd&apos;hui</option>
                           <option value="yesterday">Hier</option>
                           <option value="24h">Dernières 24 Heures</option>
+                          <option value="7d">7 Derniers Jours</option>
                         </select>
                       </div>
 
@@ -2166,6 +2296,43 @@ export default function MapView() {
                             </div>
                           </div>
                         </div>
+
+                        {historyStopsList.length > 0 && (
+                          <div className="bg-slate-950/75 p-3 rounded-2xl border border-white/[0.08] space-y-2">
+                            <p className="text-[10px] font-black uppercase text-slate-400">
+                              Étapes & Arrêts numérotés ({historyStopsList.length})
+                            </p>
+                            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                              {historyStopsList.map((wp) => (
+                                <button
+                                  key={wp.num}
+                                  onClick={() => {
+                                    if (mapRef.current) mapRef.current.flyTo([wp.lat, wp.lng], 16, { duration: 0.7 });
+                                  }}
+                                  className="w-full p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.06] flex items-center justify-between text-left text-[11px] cursor-pointer transition-all"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span
+                                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black text-slate-950 shrink-0 ${
+                                        wp.type === 'start'
+                                          ? 'bg-emerald-400'
+                                          : wp.type === 'end'
+                                            ? 'bg-rose-400'
+                                            : wp.type === 'stop'
+                                              ? 'bg-amber-400'
+                                              : 'bg-cyan-400'
+                                      }`}
+                                    >
+                                      {wp.num}
+                                    </span>
+                                    <span className="font-bold text-slate-100 truncate">{wp.label}</span>
+                                  </div>
+                                  <span className="text-[10px] text-slate-400 font-mono shrink-0">{wp.time}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

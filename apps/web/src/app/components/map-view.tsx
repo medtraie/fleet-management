@@ -59,6 +59,7 @@ import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
 import { SftmModulePanel } from './sftm-panels';
 import { SftmIntelPanel } from './sftm-intel-panel';
+import { SftmRadarPanel, RadarItem, RadarAlertItem } from './sftm-radar-panel';
 import { SFTM_LANGUAGES, SFTM_DICT, SftmLang } from '../../lib/sftm-i18n';
 import {
   SftmBentoCockpit,
@@ -87,6 +88,7 @@ interface TelemetryUpdate {
 type TabId =
   | 'objects'
   | 'events'
+  | 'radar'
   | 'history'
   | 'geofences'
   | 'eco'
@@ -253,6 +255,13 @@ export default function MapView() {
   const [pois, setPois] = useState<any[]>([]);
   const [plannedRoutes, setPlannedRoutes] = useState<any[]>([]);
   const [vehicleGroups, setVehicleGroups] = useState<any[]>([]);
+  const [radars, setRadars] = useState<RadarItem[]>([]);
+  const [radarAlerts, setRadarAlerts] = useState<RadarAlertItem[]>([]);
+  const [showRadarsOnMap, setShowRadarsOnMap] = useState(true);
+  const [activeViolationBanner, setActiveViolationBanner] = useState<RadarAlertItem | null>(null);
+  const radarsLayerRef = useRef<any>(null);
+  const violationPulseRef = useRef<any>(null);
+  const radarCooldownRef = useRef<Record<string, number>>({});
   const [groupByFolder, setGroupByFolder] = useState(false);
   const [showBentoCockpit, setShowBentoCockpit] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
@@ -619,15 +628,26 @@ export default function MapView() {
     const headers = { Authorization: `Bearer ${token}` };
 
     try {
-      const [latestRes, vehiclesRes, alertsRes, geofencesRes, poisRes, routesRes, groupsRes] = await Promise.all([
-        fetch(`${apiUrl}/api/v1/telemetry/latest`, { headers }),
-        fetch(`${apiUrl}/api/v1/vehicles`, { headers }),
-        fetch(`${apiUrl}/api/v1/alerts`, { headers }),
-        fetch(`${apiUrl}/api/v1/geofences`, { headers }),
-        fetch(`${apiUrl}/api/v1/fleet-tools/pois`, { headers }),
-        fetch(`${apiUrl}/api/v1/fleet-tools/routes`, { headers }),
-        fetch(`${apiUrl}/api/v1/fleet-tools/groups`, { headers }),
-      ]);
+      const [latestRes, vehiclesRes, alertsRes, geofencesRes, poisRes, routesRes, groupsRes, radarsRes, rAlertsRes] =
+        await Promise.all([
+          fetch(`${apiUrl}/api/v1/telemetry/latest`, { headers }),
+          fetch(`${apiUrl}/api/v1/vehicles`, { headers }),
+          fetch(`${apiUrl}/api/v1/alerts`, { headers }),
+          fetch(`${apiUrl}/api/v1/geofences`, { headers }),
+          fetch(`${apiUrl}/api/v1/fleet-tools/pois`, { headers }),
+          fetch(`${apiUrl}/api/v1/fleet-tools/routes`, { headers }),
+          fetch(`${apiUrl}/api/v1/fleet-tools/groups`, { headers }),
+          fetch(`${apiUrl}/api/v1/fleet-intel/radars`, { headers }),
+          fetch(`${apiUrl}/api/v1/fleet-intel/radar-alerts`, { headers }),
+        ]);
+      if (radarsRes.ok) {
+        const rd = await radarsRes.json();
+        if (Array.isArray(rd)) setRadars(rd);
+      }
+      if (rAlertsRes.ok) {
+        const ra = await rAlertsRes.json();
+        if (Array.isArray(ra)) setRadarAlerts(ra);
+      }
 
       if (latestRes.status === 401 || vehiclesRes.status === 401) {
         localStorage.removeItem('access_token');
@@ -1337,6 +1357,7 @@ export default function MapView() {
   const railItems: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
     { id: 'objects', label: 'Objets', icon: Car, badge: vehicleList.length },
     { id: 'events', label: 'Alertes', icon: Bell, badge: alerts.filter((a) => !a.resolved).length },
+    { id: 'radar', label: 'Radars', icon: Radar, badge: radarAlerts.filter((a) => !a.is_acknowledged).length },
     { id: 'history', label: 'Trajets', icon: History },
     { id: 'geofences', label: 'Zones/POI', icon: ShieldAlert },
     { id: 'eco', label: 'Eco-Drive', icon: Award },
@@ -1356,6 +1377,7 @@ export default function MapView() {
   const tabTitles: Record<TabId, string> = {
     objects: `Flotte & Objets (${filteredVehicles.length})`,
     events: 'Événements & Règles Alertes',
+    radar: 'Radars & Infractions Vitesse',
     history: 'Historique & Replay',
     geofences: 'Zones, POI & Routes',
     eco: 'Scorecard Eco-Driving',
@@ -1371,6 +1393,156 @@ export default function MapView() {
     reports: 'Centre de Rapports',
     settings: 'Paramètres SFTMGPS',
   };
+
+  // ─── Smart Radar Engine: Focus Violation with Glowing Pulsing Discs ──────
+  const focusRadarViolation = (alert: {
+    latitude: number;
+    longitude: number;
+    vehicle_name: string;
+    radar_name: string;
+    speed_kmh: number;
+    speed_limit: number;
+    excess_kmh: number;
+  }) => {
+    const map = mapRef.current;
+    const L = LRef.current;
+    if (!map || !L) return;
+    map.flyTo([alert.latitude, alert.longitude], 17, { duration: 1.1 });
+    if (violationPulseRef.current) {
+      map.removeLayer(violationPulseRef.current);
+      violationPulseRef.current = null;
+    }
+    const pulseIcon = L.divIcon({
+      className: 'sftm-radar-pulse-marker',
+      html: `
+        <div class="sftm-radar-disc-wrap">
+          <div class="sftm-radar-disc-ring"></div>
+          <div class="sftm-radar-disc-ring delay-1"></div>
+          <div class="sftm-radar-disc-ring delay-2"></div>
+          <div class="sftm-radar-core"></div>
+          <div style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(190,18,60,0.95);color:#fff;font-size:10px;font-weight:900;padding:2px 8px;border-radius:999px;border:1px solid rgba(255,255,255,0.45);box-shadow:0 4px 14px rgba(244,63,94,0.6);">
+            ${alert.vehicle_name} • ${Math.round(alert.speed_kmh)}/${alert.speed_limit} km/h (+${Math.round(alert.excess_kmh)})
+          </div>
+        </div>
+      `,
+      iconSize: [120, 120],
+      iconAnchor: [60, 60],
+    });
+    const m = L.marker([alert.latitude, alert.longitude], { icon: pulseIcon, zIndexOffset: 2000 }).addTo(map);
+    m.bindPopup(
+      `<div style="font-size:12px"><b>🚨 Excès de vitesse Radar</b><br/>Véhicule: <b>${alert.vehicle_name}</b><br/>Radar: ${alert.radar_name}<br/>Vitesse: <b style="color:#fb7185">${Math.round(alert.speed_kmh)} km/h</b> (Limite ${alert.speed_limit} km/h)</div>`,
+    ).openPopup();
+    violationPulseRef.current = m;
+  };
+
+  // Lightweight viewport-culled Radar icons on map
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = LRef.current;
+    if (!map || !L) return;
+
+    const renderRadars = () => {
+      if (radarsLayerRef.current) {
+        map.removeLayer(radarsLayerRef.current);
+        radarsLayerRef.current = null;
+      }
+      if (!showRadarsOnMap || radars.length === 0) return;
+
+      const bounds = map.getBounds();
+      const visible = radars
+        .filter((r) => bounds.contains([r.latitude, r.longitude]))
+        .slice(0, 120);
+
+      const group = L.layerGroup();
+      for (const r of visible) {
+        const isRed = r.radar_type === 'redlight';
+        const icon = L.divIcon({
+          className: 'sftm-radar-icon',
+          html: `
+            <div style="width:28px;height:28px;border-radius:9999px;background:rgba(7,13,28,0.9);border:2.5px solid ${isRed ? '#f43f5e' : '#ef4444'};box-shadow:0 0 12px rgba(239,68,68,0.55),inset 0 0 8px rgba(6,182,212,0.25);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:900;font-family:monospace;">
+              ${isRed ? '🚦' : r.speed_limit}
+            </div>
+          `,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        });
+        const marker = L.marker([r.latitude, r.longitude], { icon });
+        marker.bindPopup(
+          `<div style="font-size:12px"><b>📡 ${r.name}</b><br/>Type: ${isRed ? 'Feu Rouge' : 'Vitesse'}<br/>Limite: <b style="color:#34d399">${r.speed_limit} km/h</b></div>`,
+        );
+        group.addLayer(marker);
+      }
+      group.addTo(map);
+      radarsLayerRef.current = group;
+    };
+
+    renderRadars();
+    map.on('moveend', renderRadars);
+    return () => {
+      map.off('moveend', renderRadars);
+    };
+  }, [radars, showRadarsOnMap]);
+
+  // Real-time Speeding Check against nearby Radars
+  useEffect(() => {
+    if (!radars.length) return;
+    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
+    if (!token) return;
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const distM = (lat1: number, lng1: number, lat2: number, lng2: number) => {
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    };
+
+    for (const v of Object.values(activeVehicles)) {
+      if (!v || v.speed <= 25) continue;
+      for (const r of radars) {
+        if (v.speed <= r.speed_limit) continue;
+        if (Math.abs(v.latitude - r.latitude) > 0.01 || Math.abs(v.longitude - r.longitude) > 0.01) continue;
+        if (distM(v.latitude, v.longitude, r.latitude, r.longitude) <= (r.radius_m || 180)) {
+          const key = `${v.vehicleId}:${r.id}`;
+          const now = Date.now();
+          if (now - (radarCooldownRef.current[key] || 0) < 60_000) continue;
+          radarCooldownRef.current[key] = now;
+
+          const payload = {
+            vehicle_id: v.vehicleId,
+            radar_id: r.id,
+            vehicle_name: v.name,
+            radar_name: r.name,
+            speed_kmh: v.speed,
+            speed_limit: r.speed_limit,
+            latitude: v.latitude,
+            longitude: v.longitude,
+          };
+          fetch(`${getApiUrl()}/api/v1/fleet-intel/radar-alerts`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify(payload),
+          })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((created) => {
+              if (created) {
+                const item: RadarAlertItem = {
+                  ...payload,
+                  id: created.id || key,
+                  excess_kmh: created.excess_kmh ?? Math.round(v.speed - r.speed_limit),
+                  is_acknowledged: false,
+                  created_at: created.created_at || new Date().toISOString(),
+                };
+                setRadarAlerts((prev) => [item, ...prev.filter((x) => x.id !== item.id)]);
+                setActiveViolationBanner(item);
+              }
+            })
+            .catch(() => {});
+          break;
+        }
+      }
+    }
+  }, [activeVehicles, radars]);
 
   return (
     <div dir={langDir} className="relative w-screen h-screen overflow-hidden bg-[#050811] text-slate-100 font-sans">
@@ -1987,6 +2159,18 @@ export default function MapView() {
                 )}
 
                 {/* ALL EXTENDED GPSWOX + ENTERPRISE MODULES */}
+                {activeTab === 'radar' && (
+                  <SftmRadarPanel
+                    apiUrl={getApiUrl()}
+                    radars={radars}
+                    radarAlerts={radarAlerts}
+                    onRefresh={() => loadInitialData()}
+                    onFocusViolation={(alert) => focusRadarViolation(alert)}
+                    onFocusRadar={(r) => {
+                      if (mapRef.current) mapRef.current.flyTo([r.latitude, r.longitude], 16, { duration: 0.9 });
+                    }}
+                  />
+                )}
                 {activeTab === 'intel' && (
                   <SftmIntelPanel
                     apiUrl={getApiUrl()}
@@ -1996,7 +2180,7 @@ export default function MapView() {
                     }}
                   />
                 )}
-                {activeTab !== 'objects' && activeTab !== 'history' && activeTab !== 'intel' && (
+                {activeTab !== 'objects' && activeTab !== 'history' && activeTab !== 'intel' && activeTab !== 'radar' && (
                   <SftmModulePanel
                     tab={activeTab}
                     apiUrl={getApiUrl()}
@@ -2065,6 +2249,38 @@ export default function MapView() {
         {/* ─── FULL-BLEED 2027 SPATIAL MAP CANVAS ──────────────────────────── */}
         <main className="absolute inset-0 z-0">
           <div ref={mapContainerRef} className="w-full h-full" style={{ minHeight: '100%', minWidth: '100%' }} />
+
+          {/* Live Clickable Radar Speeding Flash Alert Banner */}
+          <AnimatePresence>
+            {activeViolationBanner && (
+              <motion.div
+                initial={{ y: -24, opacity: 0, scale: 0.95 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: -24, opacity: 0, scale: 0.95 }}
+                onClick={() => focusRadarViolation(activeViolationBanner)}
+                className="absolute top-[76px] left-1/2 -translate-x-1/2 z-[1050] sftm-glass border-rose-500/60 bg-rose-950/75 rounded-2xl px-4 py-2.5 flex items-center gap-3 text-xs cursor-pointer shadow-[0_0_30px_rgba(244,63,94,0.45)]"
+              >
+                <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping shrink-0" />
+                <div>
+                  <span className="font-black text-rose-200">
+                    RADAR : {activeViolationBanner.vehicle_name} à {Math.round(activeViolationBanner.speed_kmh)} km/h
+                  </span>
+                  <span className="text-[10px] text-rose-300/90 block">
+                    Limite {activeViolationBanner.speed_limit} km/h ({activeViolationBanner.radar_name}) — Cliquez pour localiser
+                  </span>
+                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveViolationBanner(null);
+                  }}
+                  className="text-rose-300 hover:text-white p-1"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Active Ruler HUD Banner */}
           <AnimatePresence>
@@ -2277,6 +2493,16 @@ export default function MapView() {
               title="Activer / Désactiver Regroupement (Clusters)"
             >
               <Boxes className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={() => setShowRadarsOnMap(!showRadarsOnMap)}
+              className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                showRadarsOnMap ? 'text-rose-400 bg-rose-500/15 border border-rose-500/35' : 'text-slate-400 hover:bg-slate-800'
+              }`}
+              title="Afficher / Masquer Radars SCDB"
+            >
+              <Radar className="w-4 h-4" />
             </button>
 
             <div className="h-px bg-slate-800 mx-1" />

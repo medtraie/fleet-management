@@ -195,4 +195,34 @@ export class FleetIntelController {
   testSms(@Req() req: any, @Body() body: any) {
     return this.service.sendTestSms(req.user.tenant_id, body);
   }
+
+  @Get('radars')
+  listRadars(@Req() req: any) {
+    return this.service.listRadars(req.user.tenant_id);
+  }
+
+  @Post('radars')
+  createRadar(@Req() req: any, @Body() body: any) {
+    return this.service.createRadar(req.user.tenant_id, body);
+  }
+
+  @Delete('radars/:id')
+  deleteRadar(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteRadar(req.user.tenant_id, id);
+  }
+
+  @Get('radar-alerts')
+  listRadarAlerts(@Req() req: any) {
+    return this.service.listRadarAlerts(req.user.tenant_id);
+  }
+
+  @Post('radar-alerts')
+  recordRadarViolation(@Req() req: any, @Body() body: any) {
+    return this.service.recordRadarViolation(req.user.tenant_id, body);
+  }
+
+  @Put('radar-alerts/:id/ack')
+  ackRadarAlert(@Req() req: any, @Param('id') id: string) {
+    return this.service.acknowledgeRadarAlert(req.user.tenant_id, id);
+  }
 }

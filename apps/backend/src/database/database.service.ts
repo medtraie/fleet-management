@@ -197,6 +197,38 @@ CREATE TABLE IF NOT EXISTS public.trip_logbook (
 CREATE INDEX IF NOT EXISTS idx_scheduled_reports_tenant ON public.scheduled_reports(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_trip_logbook_tenant ON public.trip_logbook(tenant_id);
 
+CREATE TABLE IF NOT EXISTS public.radars (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID REFERENCES public.tenants(id) ON DELETE CASCADE,
+    name VARCHAR(150) NOT NULL,
+    radar_type VARCHAR(30) NOT NULL DEFAULT 'speed',
+    speed_limit INT NOT NULL DEFAULT 60,
+    latitude DOUBLE PRECISION NOT NULL,
+    longitude DOUBLE PRECISION NOT NULL,
+    radius_m INT NOT NULL DEFAULT 150,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.radar_alerts (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+    radar_id UUID REFERENCES public.radars(id) ON DELETE SET NULL,
+    vehicle_name VARCHAR(150),
+    radar_name VARCHAR(150),
+    speed_kmh NUMERIC(6,1) NOT NULL,
+    speed_limit INT NOT NULL,
+    excess_kmh NUMERIC(6,1) NOT NULL,
+    latitude DOUBLE PRECISION NOT NULL,
+    longitude DOUBLE PRECISION NOT NULL,
+    is_acknowledged BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_radars_coords ON public.radars(latitude, longitude);
+CREATE INDEX IF NOT EXISTS idx_radar_alerts_tenant ON public.radar_alerts(tenant_id, created_at DESC);
+
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS plan_name VARCHAR(50) NOT NULL DEFAULT 'Enterprise';
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS max_devices INT NOT NULL DEFAULT 50;
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;

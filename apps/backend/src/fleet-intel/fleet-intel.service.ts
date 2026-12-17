@@ -1,5 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { randomBytes, scryptSync } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import { DatabaseService } from '../database/database.service';
 import { sendSmtpMail } from './smtp.helper';
 
@@ -35,9 +37,32 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly db: DatabaseService) {}
 
   onModuleInit() {
+    this.seedScdbRadarsIfEmpty().catch((err) => this.logger.warn(`Radar seed warning: ${err?.message}`));
     this.cronTimer = setInterval(() => {
       this.runScheduledTick().catch((err) => this.logger.warn(`Cron tick error: ${err?.message}`));
     }, 60_000);
+  }
+
+  private async seedScdbRadarsIfEmpty() {
+    const cnt = await this.db.queryOne<{ cnt: string }>(`SELECT COUNT(*) AS cnt FROM public.radars`);
+    if (Number(cnt?.cnt || 0) > 0) return;
+    const candidates = [
+      path.join(__dirname, 'scdb-morocco-radars.json'),
+      path.resolve(process.cwd(), 'src/fleet-intel/scdb-morocco-radars.json'),
+      path.resolve(process.cwd(), 'apps/backend/src/fleet-intel/scdb-morocco-radars.json'),
+    ];
+    const file = candidates.find((p) => fs.existsSync(p));
+    if (!file) return;
+    const list = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    if (!Array.isArray(list) || !list.length) return;
+    for (const r of list) {
+      await this.db.query(
+        `INSERT INTO public.radars (tenant_id, name, radar_type, speed_limit, latitude, longitude, radius_m)
+         VALUES (NULL, $1, $2, $3, $4, $5, 180)`,
+        [r.name, r.radar_type || 'speed', Number(r.speed_limit || 60), Number(r.latitude), Number(r.longitude)],
+      );
+    }
+    this.logger.log(`✅ Seeded ${list.length} SCDB Morocco radars into PostgreSQL`);
   }
 
   onModuleDestroy() {
@@ -1181,5 +1206,96 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     } catch (err: any) {
       return { sent: false, error: err?.message || 'Erreur passerelle SMS', phone };
     }
+  }
+
+  // ─── Smart Radar System (SCDB Morocco + Custom Radars + Live Alerts) ───────
+  async listRadars(tenantId: string) {
+    await this.seedScdbRadarsIfEmpty();
+    const { rows } = await this.db.query(
+      `SELECT id, tenant_id, name, radar_type, speed_limit, latitude, longitude, radius_m, is_active, created_at
+       FROM public.radars
+       WHERE (tenant_id IS NULL OR tenant_id = $1) AND is_active = TRUE
+       ORDER BY created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createRadar(tenantId: string, dto: any) {
+    if (!dto.name || dto.latitude === undefined || dto.longitude === undefined) {
+      throw new BadRequestException('Nom, latitude et longitude requis.');
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.radars (tenant_id, name, radar_type, speed_limit, latitude, longitude, radius_m)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [
+        tenantId,
+        dto.name,
+        dto.radar_type || 'speed',
+        Number(dto.speed_limit || 60),
+        Number(dto.latitude),
+        Number(dto.longitude),
+        Number(dto.radius_m || 180),
+      ],
+    );
+  }
+
+  async deleteRadar(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.radars WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  async listRadarAlerts(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT *, speed_kmh::float AS speed_kmh, excess_kmh::float AS excess_kmh
+       FROM public.radar_alerts
+       WHERE tenant_id = $1
+       ORDER BY created_at DESC
+       LIMIT 100`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async recordRadarViolation(tenantId: string, dto: any) {
+    if (!dto.vehicle_id || dto.speed_kmh === undefined || dto.speed_limit === undefined) {
+      throw new BadRequestException('Données infraction radar incomplètes.');
+    }
+    const existing = await this.db.queryOne<{ id: string }>(
+      `SELECT id FROM public.radar_alerts
+       WHERE tenant_id = $1 AND vehicle_id = $2 AND radar_id = $3
+         AND created_at >= now() - interval '5 minutes'
+       LIMIT 1`,
+      [tenantId, dto.vehicle_id, dto.radar_id || null],
+    );
+    if (existing) return existing;
+
+    const excess = Math.max(1, Math.round((Number(dto.speed_kmh) - Number(dto.speed_limit)) * 10) / 10);
+    return this.db.queryOne(
+      `INSERT INTO public.radar_alerts
+         (tenant_id, vehicle_id, radar_id, vehicle_name, radar_name, speed_kmh, speed_limit, excess_kmh, latitude, longitude)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *, speed_kmh::float AS speed_kmh, excess_kmh::float AS excess_kmh`,
+      [
+        tenantId,
+        dto.vehicle_id,
+        dto.radar_id || null,
+        dto.vehicle_name || 'Véhicule',
+        dto.radar_name || 'Radar',
+        Number(dto.speed_kmh),
+        Number(dto.speed_limit),
+        excess,
+        Number(dto.latitude),
+        Number(dto.longitude),
+      ],
+    );
+  }
+
+  async acknowledgeRadarAlert(tenantId: string, id: string) {
+    return this.db.queryOne(
+      `UPDATE public.radar_alerts SET is_acknowledged = TRUE WHERE id = $1 AND tenant_id = $2 RETURNING *`,
+      [id, tenantId],
+    );
   }
 }

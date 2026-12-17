@@ -59,6 +59,7 @@ import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
 import { SftmModulePanel } from './sftm-panels';
 import { SftmIntelPanel } from './sftm-intel-panel';
+import { SFTM_LANGUAGES, SFTM_DICT, SftmLang } from '../../lib/sftm-i18n';
 import {
   SftmBentoCockpit,
   SftmTelemetryGraph,
@@ -258,6 +259,15 @@ export default function MapView() {
   const [dashcamVehicleId, setDashcamVehicleId] = useState<string | null>(null);
   const [telemetrySamples, setTelemetrySamples] = useState<{ [key: string]: { speed: number; fuel_level?: number }[] }>({});
   const [showWidgetConfig, setShowWidgetConfig] = useState(false);
+  const [lang, setLang] = useState<SftmLang>(() => {
+    if (typeof window !== 'undefined') {
+      const s = localStorage.getItem('sftm_lang') as SftmLang | null;
+      if (s && SFTM_DICT[s]) return s;
+    }
+    return 'fr';
+  });
+  const t = SFTM_DICT[lang];
+  const langDir = SFTM_LANGUAGES.find((l) => l.code === lang)?.dir || 'ltr';
   const [hudWidgets, setHudWidgets] = useState<{ graph: boolean; gprs: boolean; sensors: boolean }>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -1363,7 +1373,7 @@ export default function MapView() {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#050811] text-slate-100 font-sans">
+    <div dir={langDir} className="relative w-screen h-screen overflow-hidden bg-[#050811] text-slate-100 font-sans">
       {/* ─── 1. 2027 HYPERION SPATIAL COMMAND CAPSULE (FLOATING HEADER) ───── */}
       <header className="fixed top-2.5 left-2.5 right-2.5 h-14 sftm-glass rounded-[22px] flex items-center justify-between px-3 sm:px-4 z-[1100]">
         <div className="flex items-center gap-2.5 sm:gap-3">
@@ -1396,7 +1406,7 @@ export default function MapView() {
               title="Filtrer les véhicules actifs"
             >
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
-              {movingCount} Actifs
+              {movingCount} {t.active}
             </button>
             <button
               onClick={() => {
@@ -1407,7 +1417,7 @@ export default function MapView() {
               title="Filtrer les véhicules au ralenti"
             >
               <span className="w-2 h-2 rounded-full bg-amber-400" />
-              {stoppedCount} Ralenti
+              {stoppedCount} {t.idle}
             </button>
             <button
               onClick={() => {
@@ -1418,7 +1428,7 @@ export default function MapView() {
               title="Filtrer les véhicules hors ligne"
             >
               <span className="w-2 h-2 rounded-full bg-rose-400" />
-              {offlineCount} Off
+              {offlineCount} {t.offline}
             </button>
             <span className="px-2.5 py-1 rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-cyan-200 flex items-center gap-1.5 font-mono">
               <Gauge className="w-3.5 h-3.5 text-cyan-400" />
@@ -1435,7 +1445,7 @@ export default function MapView() {
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="text-slate-400">Recherche intelligente, POI...</span>
+              <span className="text-slate-400">{t.searchPlaceholder}</span>
             </span>
             <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded-lg bg-white/[0.06] text-slate-300 border border-white/[0.08]">
               ⌘K
@@ -1449,12 +1459,31 @@ export default function MapView() {
             className="px-3 py-1.5 rounded-2xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 hover:from-cyan-500/30 hover:to-emerald-500/30 border border-cyan-400/40 text-cyan-100 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-cyan-950/40"
           >
             <LayoutGrid className="w-3.5 h-3.5 text-cyan-300" />
-            <span className="hidden sm:inline">Cockpit</span>
+            <span className="hidden sm:inline">{t.cockpit}</span>
           </motion.button>
         </div>
 
         {/* Right Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2">
+          <select
+            value={lang}
+            onChange={(e) => {
+              const v = e.target.value as SftmLang;
+              setLang(v);
+              try {
+                localStorage.setItem('sftm_lang', v);
+              } catch {}
+            }}
+            className="h-9 px-2 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-bold text-slate-200 cursor-pointer focus:outline-none"
+            title="Langue (7 langues)"
+          >
+            {SFTM_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code} className="bg-slate-950 text-slate-100">
+                {l.flag} {l.code.toUpperCase()}
+              </option>
+            ))}
+          </select>
+
           <button
             onClick={() => toggleDemoSimulation()}
             className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
@@ -1465,7 +1494,7 @@ export default function MapView() {
             title="Simuler un véhicule GPS en direct"
           >
             <PlayCircle className="w-4 h-4" />
-            <span className="hidden lg:inline">{simulatingDemo ? 'Stop Démo' : 'Démo Live'}</span>
+            <span className="hidden lg:inline">{simulatingDemo ? t.stopDemo : t.demoLive}</span>
           </button>
 
           <motion.button
@@ -1478,7 +1507,7 @@ export default function MapView() {
             className="sftm-aurora-pill hover:brightness-110 text-slate-950 font-black text-xs px-3 sm:px-3.5 py-2 rounded-2xl shadow-lg shadow-emerald-500/30 flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span className="hidden sm:inline">Ajouter Boîtier</span>
+            <span className="hidden sm:inline">{t.addTracker}</span>
           </motion.button>
 
           <button

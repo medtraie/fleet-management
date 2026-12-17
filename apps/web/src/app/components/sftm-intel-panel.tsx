@@ -29,6 +29,7 @@ import {
   FileText,
   Terminal,
   Printer,
+  CreditCard,
 } from 'lucide-react';
 
 type Sub =
@@ -44,6 +45,7 @@ type Sub =
   | 'logbook'
   | 'commands'
   | 'users'
+  | 'saas'
   | 'dvir'
   | 'service';
 
@@ -88,7 +90,9 @@ export function SftmIntelPanel({
   const [logbookData, setLogbookData] = useState<any[]>([]);
   const [usersData, setUsersData] = useState<any[]>([]);
   const [commandsData, setCommandsData] = useState<any[]>([]);
-  const [cmdForm, setCmdForm] = useState({ vehicle_id: '', command_type: 'custom_gprs', command_payload: 'getinfo' });
+  const [cmdForm, setCmdForm] = useState({ vehicle_id: '', command_type: 'custom_gprs', command_payload: 'getinfo', scheduled_at: '' });
+  const [saasData, setSaasData] = useState<any>(null);
+  const [smsTestPhone, setSmsTestPhone] = useState('+212600000000');
   const [inspections, setInspections] = useState<any[]>([]);
   const [intervals, setIntervals] = useState<any[]>([]);
 
@@ -121,6 +125,7 @@ export function SftmIntelPanel({
     threshold_value: '120',
     notify_email: true,
     notify_webhook: true,
+    schedule_preset: 'always',
   });
   const [dvirForm, setDvirForm] = useState<any>({
     vehicle_id: '',
@@ -187,6 +192,9 @@ export function SftmIntelPanel({
       } else if (sub === 'commands') {
         const r = await fetch(`${base}/commands`, { headers: headers() });
         if (r.ok) setCommandsData(await r.json());
+      } else if (sub === 'saas') {
+        const r = await fetch(`${base}/saas-admin`, { headers: headers() });
+        if (r.ok) setSaasData(await r.json());
       } else if (sub === 'dvir') {
         const r = await fetch(`${base}/inspections`, { headers: headers() });
         if (r.ok) setInspections(await r.json());
@@ -268,12 +276,22 @@ export function SftmIntelPanel({
     const res = await fetch(`${base}/rules`, {
       method: 'POST',
       headers: headers(),
-      body: JSON.stringify(ruleForm),
+      body: JSON.stringify({
+        ...ruleForm,
+        schedule_grid: { preset: ruleForm.schedule_preset },
+      }),
     });
     if (res.ok) {
       say('Règle automatique créée.');
       setShowForm(false);
-      setRuleForm({ name: '', rule_type: 'overspeed', threshold_value: '120', notify_email: true, notify_webhook: true });
+      setRuleForm({
+        name: '',
+        rule_type: 'overspeed',
+        threshold_value: '120',
+        notify_email: true,
+        notify_webhook: true,
+        schedule_preset: 'always',
+      });
       load();
     }
   };
@@ -368,6 +386,7 @@ export function SftmIntelPanel({
     { id: 'logbook', label: 'Carnet', icon: BookOpen },
     { id: 'commands', label: 'Commandes', icon: Terminal },
     { id: 'users', label: 'Accès', icon: Users },
+    { id: 'saas', label: 'SaaS/SMS', icon: CreditCard },
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
   ];
@@ -1055,6 +1074,16 @@ export function SftmIntelPanel({
                     className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                   />
                 </div>
+                <select
+                  value={ruleForm.schedule_preset}
+                  onChange={(e) => setRuleForm({ ...ruleForm, schedule_preset: e.target.value })}
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value="always">Horaire : Toujours (24/7)</option>
+                  <option value="workdays">Horaire : Jours ouvrables (08:00–19:00)</option>
+                  <option value="night">Horaire : Nuit uniquement (20:00–06:00)</option>
+                  <option value="weekend">Horaire : Week-end</option>
+                </select>
                 <div className="flex items-center justify-between text-[10px] text-slate-300 px-1">
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input
@@ -1132,15 +1161,46 @@ export function SftmIntelPanel({
                   onChange={(e) => setReportType(e.target.value)}
                   className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                 >
-                  <option value="general">Informations générales</option>
-                  <option value="travel_sheet">Feuille de route (Trajets/Arrêts)</option>
-                  <option value="overspeeds">Excès de vitesse</option>
-                  <option value="underspeeds">Vitesse insuffisante</option>
-                  <option value="events">Événements & Alertes</option>
-                  <option value="fuel">Carburant (Plein / Vol)</option>
-                  <option value="odometer">Odomètre journalier</option>
-                  <option value="engine_hours">Heures moteur / jour</option>
-                  <option value="geofences">Entrées / Sorties Geofence</option>
+                  <optgroup label="Général">
+                    <option value="general">Informations générales</option>
+                    <option value="general_merged">Général (Fusionné)</option>
+                    <option value="general_shift">Général (Par poste)</option>
+                  </optgroup>
+                  <optgroup label="Trajets & Arrêts">
+                    <option value="travel_sheet">Feuille de route</option>
+                    <option value="drives_stops">Trajets & Arrêts</option>
+                    <option value="drive_time">Temps de conduite</option>
+                    <option value="stops_only">Arrêts uniquement</option>
+                    <option value="business_trips">Trajets Professionnels</option>
+                    <option value="private_trips">Trajets Privés</option>
+                  </optgroup>
+                  <optgroup label="Vitesse & Sécurité">
+                    <option value="overspeeds">Excès de vitesse</option>
+                    <option value="underspeeds">Vitesse insuffisante</option>
+                    <option value="speed_report">Rapport vitesse détaillé</option>
+                    <option value="rag_driver">RAG Éco-Conduite</option>
+                  </optgroup>
+                  <optgroup label="Carburant & Froid">
+                    <option value="fuel">Carburant (Tous)</option>
+                    <option value="fuel_fillings">Remplissages carburant</option>
+                    <option value="fuel_thefts">Vols / Chutes carburant</option>
+                    <option value="temperature">Température / Chaîne du froid</option>
+                  </optgroup>
+                  <optgroup label="Zones & Événements">
+                    <option value="geofences">Geofences</option>
+                    <option value="geofence_in_out">Geofence Entrée / Sortie</option>
+                    <option value="events">Événements & Alertes</option>
+                    <option value="sent_commands">Commandes envoyées</option>
+                  </optgroup>
+                  <optgroup label="Odomètre & Flotte">
+                    <option value="odometer">Odomètre journalier</option>
+                    <option value="engine_hours">Heures moteur / jour</option>
+                    <option value="work_hours">Heures de travail</option>
+                    <option value="ignition_on_off">Contact ON / OFF</option>
+                    <option value="last_location">Dernière position</option>
+                    <option value="offline_objects">Objets hors ligne</option>
+                    <option value="expenses_report">Dépenses véhicule</option>
+                  </optgroup>
                 </select>
                 {(reportType === 'overspeeds' || reportType === 'underspeeds') && (
                   <input
@@ -1269,6 +1329,12 @@ export function SftmIntelPanel({
                 <p className="text-[10px] text-slate-400">
                   {s.report_type.toUpperCase()} • {s.frequency} • {s.format.toUpperCase()} → <strong className="text-cyan-300">{s.email}</strong>
                 </p>
+                {s.last_sent_at && (
+                  <p className="text-[9px] text-emerald-400">Dernier envoi SMTP : {new Date(s.last_sent_at).toLocaleString()}</p>
+                )}
+                {s.last_error && (
+                  <p className="text-[9px] text-amber-300">Note SMTP : {s.last_error}</p>
+                )}
               </div>
             ))}
             {scheduledData.length === 0 && !loading && (
@@ -1510,6 +1576,15 @@ export function SftmIntelPanel({
                   Envoyer
                 </button>
               </div>
+              <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                <span>Planifier (optionnel) :</span>
+                <input
+                  type="datetime-local"
+                  value={cmdForm.scheduled_at}
+                  onChange={(e) => setCmdForm({ ...cmdForm, scheduled_at: e.target.value })}
+                  className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-200"
+                />
+              </div>
             </form>
             <p className="text-[10px] font-bold uppercase text-slate-400 px-1">Historique des commandes</p>
             {commandsData.map((c) => (
@@ -1526,6 +1601,120 @@ export function SftmIntelPanel({
             {commandsData.length === 0 && !loading && (
               <p className="text-center text-slate-500 py-4">Aucune commande envoyée.</p>
             )}
+          </>
+        )}
+
+        {/* ── SAAS SUPER ADMIN / BILLING / DEVICE QUOTA / SMS GATEWAY ── */}
+        {sub === 'saas' && saasData && (
+          <>
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/30 space-y-2">
+              <div className="flex justify-between items-center">
+                <p className="font-black text-white flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-emerald-400" /> {saasData.name}
+                </p>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                  {saasData.plan_name} • {saasData.billing_status}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="p-2 rounded-xl bg-slate-950/70">
+                  <span className="text-slate-400 block text-[9px]">Appareils utilisés</span>
+                  <strong className="text-white font-mono">
+                    {saasData.usedDevices} / {saasData.max_devices}
+                  </strong>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-950/70">
+                  <span className="text-slate-400 block text-[9px]">Serveur Email SMTP</span>
+                  <strong className={saasData.smtpConfigured ? 'text-emerald-300' : 'text-amber-300'}>
+                    {saasData.smtpConfigured ? 'Configuré' : 'Non configuré'}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+              <p className="font-bold text-cyan-300">Gestion Plan & Facturation</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {['Starter', 'Pro', 'Fleet', 'Enterprise'].map((plan) => (
+                  <button
+                    key={plan}
+                    onClick={async () => {
+                      await fetch(`${base}/saas-admin`, {
+                        method: 'PUT',
+                        headers: headers(),
+                        body: JSON.stringify({ plan_name: plan }),
+                      });
+                      say(`Plan mis à jour : ${plan}`);
+                      load();
+                    }}
+                    className={`py-1.5 rounded-xl text-[10px] font-black border cursor-pointer ${
+                      saasData.plan_name === plan
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                        : 'bg-slate-900 border-white/[0.08] text-slate-300'
+                    }`}
+                  >
+                    {plan}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await fetch(`${base}/saas-admin`, {
+                  method: 'PUT',
+                  headers: headers(),
+                  body: JSON.stringify({
+                    sms_gateway_url: saasData.sms_gateway_url,
+                    sms_enabled: saasData.sms_enabled,
+                  }),
+                });
+                say('Passerelle SMS sauvegardée.');
+              }}
+              className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <p className="font-bold text-white">Passerelle SMS Gateway</p>
+                <input
+                  type="checkbox"
+                  checked={!!saasData.sms_enabled}
+                  onChange={(e) => setSaasData({ ...saasData, sms_enabled: e.target.checked })}
+                />
+              </div>
+              <input
+                value={saasData.sms_gateway_url || ''}
+                onChange={(e) => setSaasData({ ...saasData, sms_gateway_url: e.target.value })}
+                placeholder="https://api.sms.com/send?to={phone}&msg={message}"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+              />
+              <button type="submit" className="w-full py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black cursor-pointer">
+                Enregistrer Passerelle SMS
+              </button>
+              <div className="flex gap-1.5 pt-1">
+                <input
+                  value={smsTestPhone}
+                  onChange={(e) => setSmsTestPhone(e.target.value)}
+                  placeholder="+212600000000"
+                  className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 text-[10px]"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const r = await fetch(`${base}/test-sms`, {
+                      method: 'POST',
+                      headers: headers(),
+                      body: JSON.stringify({ phone: smsTestPhone }),
+                    });
+                    const d = await r.json().catch(() => ({}));
+                    say(d.sent ? 'SMS test envoyé !' : d.error || d.message || 'Échec envoi SMS');
+                  }}
+                  className="px-2.5 py-1 rounded-xl bg-white/[0.08] text-emerald-300 font-bold text-[10px] cursor-pointer"
+                >
+                  Test SMS
+                </button>
+              </div>
+            </form>
           </>
         )}
       </div>

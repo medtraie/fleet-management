@@ -180,4 +180,19 @@ export class FleetIntelController {
   sendCommand(@Req() req: any, @Body() body: any) {
     return this.service.sendCommandTemplate(req.user.tenant_id, body);
   }
+
+  @Get('saas-admin')
+  getSaasAdmin(@Req() req: any) {
+    return this.service.getSaasAdmin(req.user.tenant_id);
+  }
+
+  @Put('saas-admin')
+  updateSaasAdmin(@Req() req: any, @Body() body: any) {
+    return this.service.updateSaasAdmin(req.user.tenant_id, body);
+  }
+
+  @Post('test-sms')
+  testSms(@Req() req: any, @Body() body: any) {
+    return this.service.sendTestSms(req.user.tenant_id, body);
+  }
 }

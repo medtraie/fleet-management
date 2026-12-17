@@ -197,6 +197,17 @@ CREATE TABLE IF NOT EXISTS public.trip_logbook (
 CREATE INDEX IF NOT EXISTS idx_scheduled_reports_tenant ON public.scheduled_reports(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_trip_logbook_tenant ON public.trip_logbook(tenant_id);
 
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS plan_name VARCHAR(50) NOT NULL DEFAULT 'Enterprise';
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS max_devices INT NOT NULL DEFAULT 50;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS billing_status VARCHAR(30) NOT NULL DEFAULT 'active';
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS sms_gateway_url TEXT;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS sms_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS preferred_language VARCHAR(10) NOT NULL DEFAULT 'fr';
+ALTER TABLE public.alert_rules ADD COLUMN IF NOT EXISTS schedule_grid JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.command_logs ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ;
+ALTER TABLE public.scheduled_reports ADD COLUMN IF NOT EXISTS last_error TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_vehicle_inspections_tenant ON public.vehicle_inspections(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_service_intervals_tenant ON public.service_intervals(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_vehicle_groups_tenant ON public.vehicle_groups(tenant_id);

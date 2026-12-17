@@ -6,6 +6,8 @@ import { Gt06Parser } from './parsers/gt06.parser';
 import { TeltonikaParser } from './parsers/teltonika.parser';
 import { QueclinkParser } from './parsers/queclink.parser';
 import { MeitrackParser } from './parsers/meitrack.parser';
+import { WatchParser } from './parsers/watch.parser';
+import { SuntechParser } from './parsers/suntech.parser';
 
 /**
  * ProtocolRegistry - Registre centralisé de tous les parsers de protocoles GPS.
@@ -31,6 +33,8 @@ export class ProtocolRegistry {
     new TeltonikaParser(),   // Binary avec CRC32 - FMB series - Professionnel
     new QueclinkParser(),    // ASCII +RESP:GT - GV/GL series - Gouvernement
     new MeitrackParser(),    // ASCII $$ - MVT/T series - PME
+    new WatchParser(),       // ASCII [3G*/SG*] - TKSTAR TK905/915, Wonlex - Maroc
+    new SuntechParser(),     // ASCII ST300/SA200/ST4300 - Flottes & Location
     new Tk103Parser(),       // ASCII (IMEI...) - TK103, Cobalt - Économique
   ];
 

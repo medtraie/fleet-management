@@ -1,6 +1,7 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { randomBytes, scryptSync } from 'crypto';
 import { DatabaseService } from '../database/database.service';
+import { sendSmtpMail } from './smtp.helper';
 
 interface Pt {
   ts: number;
@@ -27,8 +28,98 @@ const STOP_GAP_MS = 3 * 60 * 1000;
 const CO2_KG_PER_LITER_DIESEL = 2.68;
 
 @Injectable()
-export class FleetIntelService {
+export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(FleetIntelService.name);
+  private cronTimer: NodeJS.Timeout | null = null;
+
   constructor(private readonly db: DatabaseService) {}
+
+  onModuleInit() {
+    this.cronTimer = setInterval(() => {
+      this.runScheduledTick().catch((err) => this.logger.warn(`Cron tick error: ${err?.message}`));
+    }, 60_000);
+  }
+
+  onModuleDestroy() {
+    if (this.cronTimer) clearInterval(this.cronTimer);
+  }
+
+  private async runScheduledTick() {
+    // 1. Promote due scheduled GPRS commands
+    await this.db.query(
+      `UPDATE public.command_logs
+       SET status = 'queued'
+       WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= now()`,
+    );
+
+    // 2. Process due scheduled reports
+    const { rows: due } = await this.db.query(
+      `SELECT * FROM public.scheduled_reports
+       WHERE is_active = TRUE AND (
+         last_sent_at IS NULL
+         OR (frequency = 'daily' AND last_sent_at <= now() - interval '23 hours')
+         OR (frequency = 'weekly' AND last_sent_at <= now() - interval '6 days 23 hours')
+         OR (frequency = 'monthly' AND last_sent_at <= now() - interval '29 days')
+       )
+       LIMIT 10`,
+    );
+
+    if (!due.length) return;
+    const smtpHost = process.env.SMTP_HOST;
+    const smtpPort = parseInt(process.env.SMTP_PORT || '587', 10);
+    const smtpFrom = process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@sftmgps.local';
+
+    for (const r of due) {
+      try {
+        const v = await this.db.queryOne<{ id: string }>(
+          `SELECT id FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL LIMIT 1`,
+          [r.tenant_id],
+        );
+        if (!v) continue;
+        const rep = await this.getReport(r.tenant_id, v.id, r.report_type || 'general', 7, 90, 5);
+        const rows = rep?.rows || [];
+        const csv = rows.length
+          ? [
+              Object.keys(rows[0]).join(','),
+              ...rows.map((x: any) => Object.values(x).map((val) => `"${String(val ?? '')}"`).join(',')),
+            ].join('\n')
+          : 'Aucune donnée';
+
+        if (!smtpHost) {
+          await this.db.query(
+            `UPDATE public.scheduled_reports SET last_error = $1 WHERE id = $2`,
+            ['SMTP_HOST non configuré dans apps/backend/.env', r.id],
+          );
+          continue;
+        }
+
+        await sendSmtpMail(
+          {
+            host: smtpHost,
+            port: smtpPort,
+            user: process.env.SMTP_USER,
+            pass: process.env.SMTP_PASS,
+            from: smtpFrom,
+          },
+          r.email,
+          `[SFTMGPS] ${r.name}`,
+          `Rapport automatique SFTMGPS (${r.report_type} • ${r.frequency}).\nNombre de lignes : ${rows.length}`,
+          `sftmgps-${r.report_type}.csv`,
+          csv,
+        );
+
+        await this.db.query(
+          `UPDATE public.scheduled_reports SET last_sent_at = now(), last_error = NULL WHERE id = $1`,
+          [r.id],
+        );
+      } catch (err: any) {
+        await this.db.query(
+          `UPDATE public.scheduled_reports SET last_error = $1 WHERE id = $2`,
+          [String(err?.message || 'Erreur SMTP').slice(0, 240), r.id],
+        );
+      }
+    }
+  }
 
   private async loadPoints(tenantId: string, vehicleId: string, days: number): Promise<Pt[]> {
     const owned = await this.db.queryOne(
@@ -155,7 +246,7 @@ export class FleetIntelService {
     const { trips, stops, idleMinutes } = this.detectTrips(points);
     const fmt = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
 
-    if (type === 'general') {
+    if (type === 'general' || type === 'general_merged' || type === 'general_shift') {
       const totalKm = trips.reduce((a, t) => a + t.distanceKm, 0);
       const drivingMin = trips.reduce((a, t) => a + t.durationMin, 0);
       const speeds = points.filter((p) => p.speed > MOVE_KMH).map((p) => p.speed);
@@ -181,32 +272,60 @@ export class FleetIntelService {
       };
     }
 
-    if (type === 'travel_sheet') {
+    if (type === 'travel_sheet' || type === 'drives_stops' || type === 'drive_time' || type === 'stops_only') {
       const rows: any[] = [];
-      for (const t of trips) {
-        rows.push({
-          type: 'Trajet',
-          debut: fmt(t.start),
-          fin: fmt(t.end),
-          duree_min: t.durationMin,
-          distance_km: t.distanceKm,
-          vitesse_max: t.maxSpeed,
-          position: `${t.from.lat.toFixed(5)},${t.from.lng.toFixed(5)} → ${t.to.lat.toFixed(5)},${t.to.lng.toFixed(5)}`,
-        });
+      if (type !== 'stops_only') {
+        for (const t of trips) {
+          rows.push({
+            type: 'Trajet',
+            debut: fmt(t.start),
+            fin: fmt(t.end),
+            duree_min: t.durationMin,
+            distance_km: t.distanceKm,
+            vitesse_max: t.maxSpeed,
+            position: `${t.from.lat.toFixed(5)},${t.from.lng.toFixed(5)} → ${t.to.lat.toFixed(5)},${t.to.lng.toFixed(5)}`,
+          });
+        }
       }
-      for (const s of stops.filter((x) => x.durationMin >= minStopMin)) {
-        rows.push({
-          type: 'Arrêt',
-          debut: fmt(s.start),
-          fin: fmt(s.end),
-          duree_min: s.durationMin,
-          distance_km: 0,
-          vitesse_max: 0,
-          position: `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`,
-        });
+      if (type !== 'drive_time') {
+        for (const s of stops.filter((x) => x.durationMin >= minStopMin)) {
+          rows.push({
+            type: 'Arrêt',
+            debut: fmt(s.start),
+            fin: fmt(s.end),
+            duree_min: s.durationMin,
+            distance_km: 0,
+            vitesse_max: 0,
+            position: `${s.lat.toFixed(5)},${s.lng.toFixed(5)}`,
+          });
+        }
       }
       rows.sort((a, b) => (a.debut < b.debut ? 1 : -1));
       return { type, rows };
+    }
+
+    if (type === 'business_trips' || type === 'private_trips') {
+      const cat = type === 'business_trips' ? 'business' : 'private';
+      const { rows } = await this.db.query(
+        `SELECT trip_date AS date, category AS categorie, driver_name AS chauffeur, client_name AS client, distance_km::float AS distance_km, notes
+         FROM public.trip_logbook
+         WHERE tenant_id = $1 AND vehicle_id = $2 AND category = $3
+         ORDER BY trip_date DESC LIMIT 200`,
+        [tenantId, vehicleId, cat],
+      );
+      return { type, rows };
+    }
+
+    if (type === 'speed_report') {
+      return {
+        type,
+        rows: points.slice(-150).reverse().map((p) => ({
+          date: fmt(p.ts),
+          vitesse_kmh: Math.round(p.speed),
+          contact: p.ignition ? 'ON' : 'OFF',
+          position: `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`,
+        })),
+      };
     }
 
     if (type === 'overspeeds' || type === 'underspeeds') {
@@ -265,11 +384,17 @@ export class FleetIntelService {
       };
     }
 
-    if (type === 'fuel') {
+    if (type === 'fuel' || type === 'fuel_fillings' || type === 'fuel_thefts') {
       const f = await this.getFuelEvents(tenantId, vehicleId, days);
+      const filtered =
+        type === 'fuel_fillings'
+          ? f.events.filter((e: any) => e.type === 'fill')
+          : type === 'fuel_thefts'
+            ? f.events.filter((e: any) => e.type !== 'fill')
+            : f.events;
       return {
         type,
-        rows: f.events.map((e: any) => ({
+        rows: filtered.map((e: any) => ({
           evenement: e.type === 'fill' ? 'Remplissage' : 'Vol / Chute',
           volume_litres: e.liters,
           avant_L: e.fromLiters,
@@ -280,7 +405,7 @@ export class FleetIntelService {
       };
     }
 
-    if (type === 'odometer' || type === 'engine_hours') {
+    if (type === 'odometer' || type === 'engine_hours' || type === 'work_hours') {
       const byDay: Record<string, { km: number; engMin: number; last?: Pt }> = {};
       for (const p of points) {
         const day = new Date(p.ts).toISOString().slice(0, 10);
@@ -304,7 +429,7 @@ export class FleetIntelService {
       };
     }
 
-    if (type === 'geofences') {
+    if (type === 'geofences' || type === 'geofence_in_out') {
       const { rows } = await this.db.query(
         `SELECT alert_type AS action, message, created_at AS date
          FROM public.alert_events
@@ -321,6 +446,51 @@ export class FleetIntelService {
           date: new Date(r.date).toISOString().replace('T', ' ').slice(0, 19),
         })),
       };
+    }
+
+    if (type === 'ignition_on_off') {
+      const rows: any[] = [];
+      for (let i = 1; i < points.length; i++) {
+        if (points[i].ignition !== points[i - 1].ignition) {
+          rows.push({
+            etat: points[i].ignition ? 'Contact ON' : 'Contact OFF',
+            date: fmt(points[i].ts),
+            position: `${points[i].lat.toFixed(5)},${points[i].lng.toFixed(5)}`,
+          });
+        }
+      }
+      return { type, rows: rows.reverse() };
+    }
+
+    if (type === 'sent_commands') {
+      const { rows } = await this.db.query(
+        `SELECT command_type AS type, command_payload AS commande, status AS statut, created_at AS date
+         FROM public.command_logs WHERE tenant_id = $1 AND vehicle_id = $2 ORDER BY created_at DESC LIMIT 100`,
+        [tenantId, vehicleId],
+      );
+      return { type, rows };
+    }
+
+    if (type === 'expenses_report') {
+      const { rows } = await this.db.query(
+        `SELECT category AS categorie, amount::float AS montant, description, expense_date AS date
+         FROM public.fleet_expenses WHERE tenant_id = $1 AND vehicle_id = $2 ORDER BY expense_date DESC LIMIT 100`,
+        [tenantId, vehicleId],
+      );
+      return { type, rows };
+    }
+
+    if (type === 'rag_driver') {
+      return { type, rows: await this.getSafetyScores(tenantId, days) };
+    }
+
+    if (type === 'temperature' || type === 'last_location' || type === 'offline_objects') {
+      const diag = await this.getDiagnosticsAndColdChain(tenantId);
+      const filtered =
+        type === 'offline_objects'
+          ? diag.filter((d) => !d.lastSeen || Date.now() - new Date(d.lastSeen).getTime() > 3600_000)
+          : diag;
+      return { type, rows: filtered };
     }
 
     throw new BadRequestException('Type de rapport inconnu.');
@@ -737,8 +907,8 @@ export class FleetIntelService {
     }
     return this.db.queryOne(
       `INSERT INTO public.alert_rules
-         (tenant_id, name, rule_type, threshold_value, notify_email, notify_webhook, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+         (tenant_id, name, rule_type, threshold_value, notify_email, notify_webhook, schedule_grid, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, TRUE)
        RETURNING *, threshold_value::float AS threshold_value`,
       [
         tenantId,
@@ -747,6 +917,7 @@ export class FleetIntelService {
         dto.threshold_value !== undefined && dto.threshold_value !== '' ? Number(dto.threshold_value) : null,
         dto.notify_email !== false,
         !!dto.notify_webhook,
+        JSON.stringify(dto.schedule_grid || { preset: 'always', startHour: 0, endHour: 24, days: [1, 2, 3, 4, 5, 6, 7] }),
       ],
     );
   }
@@ -915,11 +1086,100 @@ export class FleetIntelService {
     if (!dto.vehicle_id || !dto.command_payload) {
       throw new BadRequestException('Véhicule et commande requis.');
     }
+    const sched = dto.scheduled_at ? new Date(dto.scheduled_at) : null;
+    const isFuture = sched && sched.getTime() > Date.now() + 15_000;
     return this.db.queryOne(
-      `INSERT INTO public.command_logs (tenant_id, vehicle_id, command_type, command_payload, status)
-       VALUES ($1, $2, $3, $4, 'queued')
+      `INSERT INTO public.command_logs (tenant_id, vehicle_id, command_type, command_payload, status, scheduled_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
-      [tenantId, dto.vehicle_id, dto.command_type || 'custom_gprs', dto.command_payload],
+      [
+        tenantId,
+        dto.vehicle_id,
+        dto.command_type || 'custom_gprs',
+        dto.command_payload,
+        isFuture ? 'scheduled' : 'queued',
+        sched ? sched.toISOString() : null,
+      ],
     );
+  }
+
+  // ─── SaaS Super Admin / Billing / Device Quota / SMS Gateway / Locale ─────
+  async getSaasAdmin(tenantId: string) {
+    const tenant = await this.db.queryOne<any>(
+      `SELECT id, name, subdomain, plan_name, max_devices, expires_at, billing_status,
+              sms_gateway_url, sms_enabled, preferred_language, settings
+       FROM public.tenants WHERE id = $1`,
+      [tenantId],
+    );
+    const devCount = await this.db.queryOne<{ cnt: string }>(
+      `SELECT COUNT(*) AS cnt FROM public.gps_devices WHERE tenant_id = $1`,
+      [tenantId],
+    );
+    const vehCount = await this.db.queryOne<{ cnt: string }>(
+      `SELECT COUNT(*) AS cnt FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL`,
+      [tenantId],
+    );
+    return {
+      ...tenant,
+      usedDevices: Number(devCount?.cnt || 0),
+      usedVehicles: Number(vehCount?.cnt || 0),
+      smtpConfigured: !!process.env.SMTP_HOST,
+    };
+  }
+
+  async updateSaasAdmin(tenantId: string, dto: any) {
+    const planLimits: Record<string, number> = {
+      Starter: 15,
+      Pro: 50,
+      Fleet: 250,
+      Enterprise: 9999,
+    };
+    const maxDevices =
+      dto.max_devices !== undefined
+        ? Number(dto.max_devices)
+        : dto.plan_name && planLimits[dto.plan_name]
+          ? planLimits[dto.plan_name]
+          : undefined;
+
+    return this.db.queryOne(
+      `UPDATE public.tenants
+       SET plan_name = COALESCE($1, plan_name),
+           max_devices = COALESCE($2, max_devices),
+           billing_status = COALESCE($3, billing_status),
+           sms_gateway_url = COALESCE($4, sms_gateway_url),
+           sms_enabled = COALESCE($5, sms_enabled),
+           preferred_language = COALESCE($6, preferred_language)
+       WHERE id = $7
+       RETURNING id, name, plan_name, max_devices, expires_at, billing_status, sms_gateway_url, sms_enabled, preferred_language`,
+      [
+        dto.plan_name || null,
+        maxDevices ?? null,
+        dto.billing_status || null,
+        dto.sms_gateway_url !== undefined ? dto.sms_gateway_url : null,
+        dto.sms_enabled !== undefined ? !!dto.sms_enabled : null,
+        dto.preferred_language || null,
+        tenantId,
+      ],
+    );
+  }
+
+  async sendTestSms(tenantId: string, dto: any) {
+    const t = await this.db.queryOne<any>(
+      `SELECT sms_gateway_url, sms_enabled FROM public.tenants WHERE id = $1`,
+      [tenantId],
+    );
+    if (!t?.sms_gateway_url) {
+      throw new BadRequestException('Configurez d’abord l’URL de la passerelle SMS.');
+    }
+    const phone = String(dto.phone || '+212600000000');
+    const url = t.sms_gateway_url
+      .replace('{phone}', encodeURIComponent(phone))
+      .replace('{message}', encodeURIComponent(dto.message || 'Test SMS SFTMGPS 2027'));
+    try {
+      const resp = await fetch(url, { method: 'GET' });
+      return { sent: resp.ok, status: resp.status, phone };
+    } catch (err: any) {
+      return { sent: false, error: err?.message || 'Erreur passerelle SMS', phone };
+    }
   }
 }

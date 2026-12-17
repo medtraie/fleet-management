@@ -1596,13 +1596,13 @@ export default function MapView() {
             </p>
           </div>
 
-          <div className="hidden 2xl:flex items-center gap-1.5 ml-3 pl-3 border-l border-white/[0.09] text-[11px] font-bold">
+          <div className="hidden xl:flex items-center gap-1 ml-2 bg-slate-950/50 border border-white/[0.08] rounded-2xl p-1 text-[11px] font-bold">
             <button
               onClick={() => {
                 setStatusFilter('moving');
                 setActiveTab('objects');
               }}
-              className="px-2.5 py-1 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-400/25 text-emerald-300 flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-2.5 py-1 rounded-xl hover:bg-emerald-500/15 text-emerald-300 flex items-center gap-1.5 transition-all cursor-pointer"
               title="Filtrer les véhicules actifs"
             >
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
@@ -1613,7 +1613,7 @@ export default function MapView() {
                 setStatusFilter('stopped');
                 setActiveTab('objects');
               }}
-              className="px-2.5 py-1 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-400/25 text-amber-300 flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-2.5 py-1 rounded-xl hover:bg-amber-500/15 text-amber-300 flex items-center gap-1.5 transition-all cursor-pointer"
               title="Filtrer les véhicules au ralenti"
             >
               <span className="w-2 h-2 rounded-full bg-amber-400" />
@@ -1624,13 +1624,14 @@ export default function MapView() {
                 setStatusFilter('offline');
                 setActiveTab('objects');
               }}
-              className="px-2.5 py-1 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 border border-rose-400/25 text-rose-300 flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-2.5 py-1 rounded-xl hover:bg-rose-500/15 text-rose-300 flex items-center gap-1.5 transition-all cursor-pointer"
               title="Filtrer les véhicules hors ligne"
             >
               <span className="w-2 h-2 rounded-full bg-rose-400" />
               {offlineCount} {t.offline}
             </button>
-            <span className="px-2.5 py-1 rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-cyan-200 flex items-center gap-1.5 font-mono">
+            <span className="w-px h-4 bg-white/[0.08] mx-0.5" />
+            <span className="px-2.5 py-1 rounded-xl text-cyan-200 flex items-center gap-1.5 font-mono">
               <Gauge className="w-3.5 h-3.5 text-cyan-400" />
               {avgFleetSpeed} km/h
             </span>
@@ -1641,7 +1642,7 @@ export default function MapView() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowCommandPalette(true)}
-            className="hidden md:flex items-center justify-between gap-4 px-3.5 py-1.5 rounded-2xl bg-slate-950/60 hover:bg-slate-900/80 border border-white/[0.1] hover:border-emerald-400/45 text-xs text-slate-300 w-52 lg:w-72 transition-all cursor-pointer shadow-inner"
+            className="hidden md:flex items-center justify-between gap-4 px-3.5 py-1.5 rounded-2xl bg-slate-950/60 hover:bg-slate-900/80 border border-white/[0.1] hover:border-emerald-400/45 text-xs text-slate-300 w-56 lg:w-72 transition-all cursor-pointer shadow-inner"
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -1656,15 +1657,25 @@ export default function MapView() {
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.96 }}
             onClick={() => setShowBentoCockpit(true)}
-            className="px-3 py-1.5 rounded-2xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 hover:from-cyan-500/30 hover:to-emerald-500/30 border border-cyan-400/40 text-cyan-100 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-cyan-950/40"
+            className="px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 hover:from-cyan-500/30 hover:to-emerald-500/30 border border-cyan-400/40 text-cyan-100 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-cyan-950/40"
           >
             <LayoutGrid className="w-3.5 h-3.5 text-cyan-300" />
             <span className="hidden sm:inline">{t.cockpit}</span>
           </motion.button>
         </div>
 
-        {/* Right Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        {/* Right Organized Utility Capsule */}
+        <div className="flex items-center gap-1 bg-slate-950/50 border border-white/[0.08] rounded-2xl p-1">
+          <span
+            className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-extrabold ${
+              socket?.connected ? 'text-emerald-300 bg-emerald-500/10' : 'text-amber-300 bg-amber-500/10'
+            }`}
+            title={socket?.connected ? 'Serveur temps réel connecté' : 'Reconnexion WebSocket...'}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${socket?.connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+            {socket?.connected ? 'Live' : 'Sync'}
+          </span>
+
           <select
             value={lang}
             onChange={(e) => {
@@ -1674,48 +1685,22 @@ export default function MapView() {
                 localStorage.setItem('sftm_lang', v);
               } catch {}
             }}
-            className="h-9 px-2 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-bold text-slate-200 cursor-pointer focus:outline-none"
+            className="h-8 px-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-bold text-slate-200 cursor-pointer focus:outline-none"
             title="Langue (7 langues)"
           >
             {SFTM_LANGUAGES.map((l) => (
               <option key={l.code} value={l.code} className="bg-slate-950 text-slate-100">
-                {l.flag} {l.code.toUpperCase()}
+                {l.label}
               </option>
             ))}
           </select>
 
           <button
-            onClick={() => toggleDemoSimulation()}
-            className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
-              simulatingDemo
-                ? 'bg-amber-500/20 border-amber-400/55 text-amber-200 animate-pulse'
-                : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.1] text-emerald-300'
-            }`}
-            title="Simuler un véhicule GPS en direct"
-          >
-            <PlayCircle className="w-4 h-4" />
-            <span className="hidden lg:inline">{simulatingDemo ? t.stopDemo : t.demoLive}</span>
-          </button>
-
-          <motion.button
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            onClick={() => {
-              setShowAddTrackerModal(true);
-              setWizardStep(1);
-            }}
-            className="sftm-aurora-pill hover:brightness-110 text-slate-950 font-black text-xs px-3 sm:px-3.5 py-2 rounded-2xl shadow-lg shadow-emerald-500/30 flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span className="hidden sm:inline">{t.addTracker}</span>
-          </motion.button>
-
-          <button
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`w-9 h-9 rounded-2xl border flex items-center justify-center transition-all cursor-pointer ${
+            className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
               soundEnabled
-                ? 'bg-white/[0.05] border-white/[0.1] text-emerald-300 hover:bg-white/[0.1]'
-                : 'bg-white/[0.02] border-white/[0.06] text-slate-500'
+                ? 'bg-white/[0.06] text-emerald-300 hover:bg-white/[0.12]'
+                : 'text-slate-500 hover:bg-white/[0.05]'
             }`}
             title={soundEnabled ? 'Alerte sonore activée' : 'Alerte sonore coupée'}
           >
@@ -1724,7 +1709,7 @@ export default function MapView() {
 
           <button
             onClick={toggleFullscreen}
-            className="hidden sm:flex w-9 h-9 rounded-2xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-slate-200 items-center justify-center transition-all cursor-pointer"
+            className="hidden sm:flex w-8 h-8 rounded-xl hover:bg-white/[0.1] text-slate-200 items-center justify-center transition-all cursor-pointer"
             title="Plein écran"
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -1732,7 +1717,7 @@ export default function MapView() {
 
           <button
             onClick={handleLogout}
-            className="w-9 h-9 rounded-2xl bg-white/[0.05] hover:bg-rose-500/20 border border-white/[0.1] hover:border-rose-400/50 text-slate-300 hover:text-rose-300 flex items-center justify-center transition-all cursor-pointer"
+            className="w-8 h-8 rounded-xl hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 flex items-center justify-center transition-all cursor-pointer"
             title="Déconnexion"
           >
             <LogOut className="w-4 h-4" />

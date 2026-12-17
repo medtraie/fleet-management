@@ -437,8 +437,8 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
 
     if (type === 'events') {
       const { rows } = await this.db.query(
-        `SELECT alert_type AS evenement, severity AS gravite, message, created_at AS date
-         FROM public.alert_events
+        `SELECT type AS evenement, severity AS gravite, message, created_at AS date
+         FROM public.alerts
          WHERE tenant_id = $1 AND vehicle_id = $2 AND created_at >= now() - ($3 || ' days')::interval
          ORDER BY created_at DESC LIMIT 200`,
         [tenantId, vehicleId, String(days)],
@@ -501,9 +501,9 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
 
     if (type === 'geofences' || type === 'geofence_in_out') {
       const { rows } = await this.db.query(
-        `SELECT alert_type AS action, message, created_at AS date
-         FROM public.alert_events
-         WHERE tenant_id = $1 AND vehicle_id = $2 AND alert_type ILIKE '%geofence%'
+        `SELECT type AS action, message, created_at AS date
+         FROM public.alerts
+         WHERE tenant_id = $1 AND vehicle_id = $2 AND type ILIKE '%geofence%'
            AND created_at >= now() - ($3 || ' days')::interval
          ORDER BY created_at DESC LIMIT 200`,
         [tenantId, vehicleId, String(days)],
@@ -914,10 +914,10 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     const { rows } = await this.db.query(
       `SELECT v.id, v.name, v.license_plate,
               t.speed::float AS speed, t.ignition, t.fuel_level::float AS fuel_level,
-              t.battery_level::float AS battery_level, t.raw_data, t.timestamp
+              t.attributes, t.timestamp
        FROM public.vehicles v
        LEFT JOIN LATERAL (
-         SELECT speed, ignition, fuel_level, battery_level, raw_data, timestamp
+         SELECT speed, ignition, fuel_level, attributes, timestamp
          FROM public.gps_telemetry
          WHERE vehicle_id = v.id
          ORDER BY timestamp DESC
@@ -929,8 +929,13 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     );
 
     return rows.map((r: any) => {
-      const raw = r.raw_data && typeof r.raw_data === 'object' ? r.raw_data : {};
-      const batteryPct = r.battery_level !== null && r.battery_level !== undefined ? Math.round(r.battery_level) : null;
+      const raw = r.attributes && typeof r.attributes === 'object' ? r.attributes : {};
+      const batteryPct =
+        typeof raw.batteryLevel === 'number'
+          ? Math.round(raw.batteryLevel)
+          : typeof raw.battery === 'number'
+            ? Math.round(raw.battery)
+            : null;
       const fuelLiters = r.fuel_level !== null && r.fuel_level !== undefined ? Math.round(r.fuel_level * 10) / 10 : null;
       const tempC =
         typeof raw.temperature === 'number'
@@ -1375,16 +1380,16 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     if (!vehicle) throw new NotFoundException('Véhicule introuvable.');
 
     const device = await this.db.queryOne<any>(
-      `SELECT id, imei, protocol, status, sim_number, last_seen, created_at
-       FROM public.gps_devices WHERE vehicle_id = $1 AND tenant_id = $2
+      `SELECT id, imei, model, status, sim_number, created_at
+       FROM public.gps_devices WHERE vehicle_id = $1 AND tenant_id = $2 AND deleted_at IS NULL
        ORDER BY created_at DESC LIMIT 1`,
       [vehicleId, tenantId],
     );
 
     const latest = await this.db.queryOne<any>(
       `SELECT latitude::float AS latitude, longitude::float AS longitude, speed::float AS speed,
-              course::float AS course, ignition, fuel_level::float AS fuel_level,
-              battery_level::float AS battery_level, raw_data, timestamp
+              course::float AS course, satellites, ignition, fuel_level::float AS fuel_level,
+              odometer::float AS odometer, attributes, timestamp
        FROM public.gps_telemetry
        WHERE vehicle_id = $1
        ORDER BY timestamp DESC LIMIT 1`,
@@ -1397,23 +1402,29 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       [vehicleId],
     );
 
-    const sensors = await this.db.query(
-      `SELECT id, name, sensor_type, param_name, unit, min_val::float AS min_val, max_val::float AS max_val
-       FROM public.device_sensors WHERE vehicle_id = $1 ORDER BY created_at DESC`,
-      [vehicleId],
-    );
+    const sensors = await this.db
+      .query(
+        `SELECT id, name, sensor_type, param_name, unit, min_val::float AS min_val, max_val::float AS max_val
+         FROM public.device_sensors WHERE vehicle_id = $1 ORDER BY created_at DESC`,
+        [vehicleId],
+      )
+      .catch(() => ({ rows: [] }));
 
-    const alerts24h = await this.db.queryOne<{ cnt: string }>(
-      `SELECT COUNT(*) AS cnt FROM public.alert_events
-       WHERE tenant_id = $1 AND vehicle_id = $2 AND created_at >= now() - interval '24 hours'`,
-      [tenantId, vehicleId],
-    );
+    const alerts24h = await this.db
+      .queryOne<{ cnt: string }>(
+        `SELECT COUNT(*) AS cnt FROM public.alerts
+         WHERE tenant_id = $1 AND vehicle_id = $2 AND created_at >= now() - interval '24 hours'`,
+        [tenantId, vehicleId],
+      )
+      .catch(() => ({ cnt: '0' }));
 
-    const radar24h = await this.db.queryOne<{ cnt: string }>(
-      `SELECT COUNT(*) AS cnt FROM public.radar_alerts
-       WHERE tenant_id = $1 AND vehicle_id = $2 AND created_at >= now() - interval '24 hours'`,
-      [tenantId, vehicleId],
-    );
+    const radar24h = await this.db
+      .queryOne<{ cnt: string }>(
+        `SELECT COUNT(*) AS cnt FROM public.radar_alerts
+         WHERE tenant_id = $1 AND vehicle_id = $2 AND created_at >= now() - interval '24 hours'`,
+        [tenantId, vehicleId],
+      )
+      .catch(() => ({ cnt: '0' }));
 
     const [p5001, p5002, p5027] = await Promise.all([
       this.checkTcpPort(5001),
@@ -1430,13 +1441,19 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       Number.isFinite(latest.longitude) &&
       (Math.abs(latest.latitude) > 0.01 || Math.abs(latest.longitude) > 0.01);
 
-    const raw = (latest?.raw_data && typeof latest.raw_data === 'object' ? latest.raw_data : {}) as Record<string, any>;
+    const raw = (latest?.attributes && typeof latest.attributes === 'object' ? latest.attributes : {}) as Record<string, any>;
+    const batVal = raw.batteryLevel ?? raw.battery ?? null;
     const detectedSensors = [
       { name: 'Contact (ACC)', value: latest ? (latest.ignition ? 'ON' : 'OFF') : '--', ok: !!latest },
       {
         name: 'Batterie Boîtier',
-        value: latest?.battery_level !== null && latest?.battery_level !== undefined ? `${Math.round(latest.battery_level)}%` : 'OK',
-        ok: latest?.battery_level === null || latest?.battery_level === undefined || latest.battery_level > 20,
+        value: batVal !== null && batVal !== undefined ? `${Math.round(Number(batVal))}%` : 'OK',
+        ok: batVal === null || batVal === undefined || Number(batVal) > 20,
+      },
+      {
+        name: 'Satellites GPS',
+        value: latest?.satellites !== null && latest?.satellites !== undefined ? `${latest.satellites} sats` : 'Fix OK',
+        ok: !!gpsFixValid,
       },
       {
         name: 'Carburant',
@@ -1495,7 +1512,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       tracker: {
         linked: !!device,
         imei: device?.imei || null,
-        protocol: device?.protocol || null,
+        protocol: device?.model || null,
         simNumber: device?.sim_number || null,
         status: device?.status || 'unlinked',
         gpsFixValid: !!gpsFixValid,

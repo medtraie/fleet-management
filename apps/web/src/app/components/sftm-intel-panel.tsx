@@ -33,6 +33,10 @@ import {
   FolderLock,
   ShieldCheck,
   MessageCircle,
+  FileSignature,
+  Database,
+  Smartphone,
+  ExternalLink,
 } from 'lucide-react';
 
 type Sub =
@@ -51,6 +55,8 @@ type Sub =
   | 'security'
   | 'users'
   | 'saas'
+  | 'epod'
+  | 'archive'
   | 'dvir'
   | 'service';
 
@@ -70,12 +76,17 @@ export function SftmIntelPanel({
   apiUrl,
   vehiclesList,
   onFocusCoords,
+  forcedSub,
 }: {
   apiUrl: string;
   vehiclesList: any[];
   onFocusCoords: (lat: number, lng: number) => void;
+  forcedSub?: Sub;
 }) {
-  const [sub, setSub] = useState<Sub>('trips');
+  const [sub, setSub] = useState<Sub>(forcedSub || 'trips');
+  useEffect(() => {
+    if (forcedSub) setSub(forcedSub);
+  }, [forcedSub]);
   const [vehicleId, setVehicleId] = useState('');
   const [days, setDays] = useState('7');
   const [loading, setLoading] = useState(false);
@@ -115,6 +126,14 @@ export function SftmIntelPanel({
     nightStartHour: 22,
     nightEndHour: 6,
   });
+  const [podsData, setPodsData] = useState<any[]>([]);
+  const [podForm, setPodForm] = useState({ vehicle_id: '', recipient_name: '', notes: '', photo_data: '' });
+  const [etaTarget, setEtaTarget] = useState({ vehicle_id: '', lat: '33.5731', lng: '-7.5898' });
+  const [etaRes, setEtaRes] = useState<any>(null);
+  const sigCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const sigDrawingRef = React.useRef(false);
+  const [archiveData, setArchiveData] = useState<any>({ totalPoints: 0, runs: [] });
+  const [archiveDays, setArchiveDays] = useState('90');
   const [inspections, setInspections] = useState<any[]>([]);
   const [intervals, setIntervals] = useState<any[]>([]);
 
@@ -223,6 +242,12 @@ export function SftmIntelPanel({
       } else if (sub === 'security') {
         const r = await fetch(`${base}/anti-theft`, { headers: headers() });
         if (r.ok) setAntiTheft(await r.json());
+      } else if (sub === 'epod') {
+        const r = await fetch(`${base}/epod`, { headers: headers() });
+        if (r.ok) setPodsData(await r.json());
+      } else if (sub === 'archive') {
+        const r = await fetch(`${base}/archive`, { headers: headers() });
+        if (r.ok) setArchiveData(await r.json());
       } else if (sub === 'dvir') {
         const r = await fetch(`${base}/inspections`, { headers: headers() });
         if (r.ok) setInspections(await r.json());
@@ -412,11 +437,7 @@ export function SftmIntelPanel({
     { id: 'rules', label: 'Règles', icon: Zap },
     { id: 'scheduled', label: 'Planifiés', icon: CalendarClock },
     { id: 'logbook', label: 'Carnet', icon: BookOpen },
-    { id: 'commands', label: 'Commandes', icon: Terminal },
-    { id: 'docs', label: 'Documents', icon: FolderLock },
-    { id: 'security', label: 'Anti-Vol', icon: ShieldCheck },
     { id: 'users', label: 'Accès', icon: Users },
-    { id: 'saas', label: 'SaaS/WA', icon: CreditCard },
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
   ];
@@ -443,25 +464,27 @@ export function SftmIntelPanel({
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="p-2 border-b border-white/[0.08] flex items-center gap-1 bg-white/[0.02] text-[9px] font-bold overflow-x-auto no-scrollbar shrink-0">
-        {subs.map((s) => {
-          const Icon = s.icon;
-          return (
-            <button
-              key={s.id}
-              onClick={() => setSub(s.id)}
-              className={`px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 cursor-pointer shrink-0 transition-all ${
-                sub === s.id
-                  ? 'bg-gradient-to-b from-emerald-500/30 to-cyan-500/20 text-emerald-200 border border-emerald-400/45 shadow'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {s.label}
-            </button>
-          );
-        })}
-      </div>
+      {!forcedSub && (
+        <div className="p-2 border-b border-white/[0.08] flex items-center gap-1 bg-white/[0.02] text-[9px] font-bold overflow-x-auto no-scrollbar shrink-0">
+          {subs.map((s) => {
+            const Icon = s.icon;
+            return (
+              <button
+                key={s.id}
+                onClick={() => setSub(s.id)}
+                className={`px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 cursor-pointer shrink-0 transition-all ${
+                  sub === s.id
+                    ? 'bg-gradient-to-b from-emerald-500/30 to-cyan-500/20 text-emerald-200 border border-emerald-400/45 shadow'
+                    : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {(needsVehicle || needsRange || canExport) && (
         <div className="p-2.5 flex gap-1.5 border-b border-white/[0.06] shrink-0">
@@ -2026,6 +2049,276 @@ export function SftmIntelPanel({
                 Lancer Vérification Anti-Vol
               </button>
             </form>
+          </>
+        )}
+
+        {/* ── LIVE ETA & DIGITAL PROOF OF DELIVERY (e-POD) ── */}
+        {sub === 'epod' && (
+          <>
+            {/* Live ETA Calculator */}
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/10 border border-cyan-400/30 space-y-2">
+              <p className="font-black text-cyan-300 flex items-center gap-1.5">
+                <Clock className="w-4 h-4" /> Calculateur ETA Temps Réel
+              </p>
+              <select
+                value={etaTarget.vehicle_id}
+                onChange={(e) => setEtaTarget({ ...etaTarget, vehicle_id: e.target.value })}
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+              >
+                <option value="">-- Véhicule en route --</option>
+                {vehiclesList.map((v) => (
+                  <option key={v.vehicleId} value={v.vehicleId}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-1.5">
+                <input
+                  value={etaTarget.lat}
+                  onChange={(e) => setEtaTarget({ ...etaTarget, lat: e.target.value })}
+                  placeholder="Lat destination"
+                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono text-[10px]"
+                />
+                <input
+                  value={etaTarget.lng}
+                  onChange={(e) => setEtaTarget({ ...etaTarget, lng: e.target.value })}
+                  placeholder="Lng destination"
+                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono text-[10px]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!etaTarget.vehicle_id) return;
+                  const r = await fetch(
+                    `${base}/eta/${etaTarget.vehicle_id}?lat=${etaTarget.lat}&lng=${etaTarget.lng}`,
+                    { headers: headers() },
+                  );
+                  if (r.ok) setEtaRes(await r.json());
+                }}
+                className="w-full py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black cursor-pointer"
+              >
+                Calculer Temps Restant (ETA)
+              </button>
+              {etaRes?.available && (
+                <div className="p-2 rounded-xl bg-slate-950/75 flex justify-between text-[11px]">
+                  <span className="text-slate-300">
+                    Distance : <strong className="text-white">{etaRes.distanceKm} km</strong>
+                  </span>
+                  <span className="text-emerald-300 font-black">ETA : ~{etaRes.etaMinutes} min</span>
+                </div>
+              )}
+            </div>
+
+            {/* Digital Signature + Photo e-POD Form */}
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="w-full py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Nouvel e-POD (Signature + Photo)
+            </button>
+
+            {showForm && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const sig = sigCanvasRef.current ? sigCanvasRef.current.toDataURL('image/png') : '';
+                  const v = vehiclesList.find((x) => x.vehicleId === podForm.vehicle_id);
+                  const r = await fetch(`${base}/epod`, {
+                    method: 'POST',
+                    headers: headers(),
+                    body: JSON.stringify({
+                      ...podForm,
+                      signature_data: sig,
+                      latitude: v?.latitude,
+                      longitude: v?.longitude,
+                    }),
+                  });
+                  if (r.ok) {
+                    setShowForm(false);
+                    setPodForm({ vehicle_id: '', recipient_name: '', notes: '', photo_data: '' });
+                    say('Preuve de livraison e-POD enregistrée !');
+                    load();
+                  }
+                }}
+                className="p-3 rounded-2xl bg-slate-950/85 border border-white/[0.1] space-y-2"
+              >
+                <select
+                  value={podForm.vehicle_id}
+                  onChange={(e) => setPodForm({ ...podForm, vehicle_id: e.target.value })}
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">-- Véhicule --</option>
+                  {vehiclesList.map((v) => (
+                    <option key={v.vehicleId} value={v.vehicleId}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  required
+                  value={podForm.recipient_name}
+                  onChange={(e) => setPodForm({ ...podForm, recipient_name: e.target.value })}
+                  placeholder="Nom du destinataire"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] text-slate-400">
+                    <span>Signature du destinataire :</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const c = sigCanvasRef.current;
+                        if (c) c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
+                      }}
+                      className="text-rose-300 cursor-pointer"
+                    >
+                      Effacer
+                    </button>
+                  </div>
+                  <canvas
+                    ref={sigCanvasRef}
+                    width={280}
+                    height={90}
+                    onPointerDown={(e) => {
+                      sigDrawingRef.current = true;
+                      const c = sigCanvasRef.current;
+                      const ctx = c?.getContext('2d');
+                      if (c && ctx) {
+                        const rect = c.getBoundingClientRect();
+                        ctx.strokeStyle = '#34d399';
+                        ctx.lineWidth = 2.2;
+                        ctx.beginPath();
+                        ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+                      }
+                    }}
+                    onPointerMove={(e) => {
+                      if (!sigDrawingRef.current) return;
+                      const c = sigCanvasRef.current;
+                      const ctx = c?.getContext('2d');
+                      if (c && ctx) {
+                        const rect = c.getBoundingClientRect();
+                        ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+                        ctx.stroke();
+                      }
+                    }}
+                    onPointerUp={() => {
+                      sigDrawingRef.current = false;
+                    }}
+                    className="w-full h-[90px] bg-slate-900 border border-white/[0.15] rounded-xl touch-none cursor-crosshair"
+                  />
+                </div>
+                <label className="block text-[10px] text-slate-300">
+                  Photo livraison (optionnel) :
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setPodForm({ ...podForm, photo_data: String(reader.result || '') });
+                      reader.readAsDataURL(f);
+                    }}
+                    className="mt-1 block w-full text-[10px] text-slate-400"
+                  />
+                </label>
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  Valider e-POD
+                </button>
+              </form>
+            )}
+
+            {podsData.map((p) => (
+              <div key={p.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-white flex items-center gap-1.5">
+                    <FileSignature className="w-3.5 h-3.5 text-emerald-400" /> {p.recipient_name}
+                  </span>
+                  <button
+                    onClick={() => act(`/epod/${p.id}`, 'DELETE', 'e-POD supprimé.')}
+                    className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  {p.vehicle_name || 'Livraison'} • {new Date(p.delivered_at).toLocaleString()}
+                </p>
+                {p.signature_data && (
+                  <img src={p.signature_data} alt="Signature" className="h-12 bg-slate-950/80 rounded-lg border border-white/[0.08] p-1" />
+                )}
+                {p.photo_data && (
+                  <img src={p.photo_data} alt="Photo livraison" className="w-full h-24 object-cover rounded-xl border border-white/[0.08]" />
+                )}
+              </div>
+            ))}
+          </>
+        )}
+
+        {/* ── DRIVER PWA & CLOUD ROUTE ARCHIVE ── */}
+        {sub === 'archive' && (
+          <>
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/35 space-y-2">
+              <p className="font-black text-emerald-300 flex items-center gap-1.5">
+                <Smartphone className="w-4 h-4" /> Application Chauffeur Mobile (PWA)
+              </p>
+              <p className="text-[10px] text-slate-300">
+                Interface légère installable sur Android/iOS sans App Store pour missions, DVIR, e-POD et chat.
+              </p>
+              <a
+                href="/driver"
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center gap-1.5 text-xs"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Ouvrir App Chauffeur (/driver)
+              </a>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2.5">
+              <p className="font-black text-cyan-300 flex items-center gap-1.5">
+                <Database className="w-4 h-4" /> Archive Cloud PostgreSQL
+              </p>
+              <div className="p-2.5 rounded-xl bg-slate-950/75 flex justify-between text-xs">
+                <span className="text-slate-400">Points GPS stockés :</span>
+                <strong className="text-white font-mono">{archiveData.totalPoints?.toLocaleString()}</strong>
+              </div>
+              <div className="flex gap-1.5">
+                <select
+                  value={archiveDays}
+                  onChange={(e) => setArchiveDays(e.target.value)}
+                  className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value="30">Plus de 30 jours</option>
+                  <option value="90">Plus de 90 jours</option>
+                  <option value="180">Plus de 180 jours</option>
+                  <option value="365">Plus de 1 an</option>
+                </select>
+                <button
+                  onClick={async () => {
+                    const r = await fetch(`${base}/archive`, {
+                      method: 'POST',
+                      headers: headers(),
+                      body: JSON.stringify({ older_than_days: Number(archiveDays) }),
+                    });
+                    const d = await r.json().catch(() => ({}));
+                    say(`Archive terminée : ${d.deletedPoints || 0} points nettoyés.`);
+                    load();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black cursor-pointer"
+                >
+                  Compresser
+                </button>
+              </div>
+            </div>
+
+            {archiveData.runs?.map((r: any) => (
+              <div key={r.id} className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex justify-between text-[10px]">
+                <span className="text-slate-300">&gt; {r.older_than_days} jours</span>
+                <strong className="text-emerald-300">{r.deleted_points} pts archivés</strong>
+              </div>
+            ))}
           </>
         )}
       </div>

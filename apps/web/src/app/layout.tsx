@@ -16,6 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "SFTMGPS — Plateforme SaaS de Gestion de Flotte GPS Enterprise",
   description: "Plateforme cloud native de gestion de flotte GPS en temps réel. Suivi cartographique WebGL, gestion des trajets, carburant, maintenance et alertes.",
+  manifest: "/manifest.webmanifest",
   viewport: "width=device-width, initial-scale=1",
 };
 

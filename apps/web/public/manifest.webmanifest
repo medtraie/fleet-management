@@ -1,0 +1,10 @@
+{
+  "name": "SFTMGPS Driver PWA",
+  "short_name": "SFTM Driver",
+  "description": "Application Chauffeur SFTMGPS : Missions, DVIR, e-POD & Chat",
+  "start_url": "/driver",
+  "display": "standalone",
+  "background_color": "#050811",
+  "theme_color": "#10b981",
+  "orientation": "portrait"
+}

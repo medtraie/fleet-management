@@ -265,6 +265,41 @@ export class FleetIntelController {
   checkAntiTheft(@Req() req: any) {
     return this.service.runAntiTheftCheck(req.user.tenant_id);
   }
+
+  @Get('epod')
+  listEpod(@Req() req: any) {
+    return this.service.listDeliveryPods(req.user.tenant_id);
+  }
+
+  @Post('epod')
+  createEpod(@Req() req: any, @Body() body: any) {
+    return this.service.createDeliveryPod(req.user.tenant_id, body);
+  }
+
+  @Delete('epod/:id')
+  deleteEpod(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteDeliveryPod(req.user.tenant_id, id);
+  }
+
+  @Get('eta/:vehicleId')
+  liveEta(
+    @Req() req: any,
+    @Param('vehicleId') vehicleId: string,
+    @Query('lat') lat: string,
+    @Query('lng') lng: string,
+  ) {
+    return this.service.computeLiveEta(req.user.tenant_id, vehicleId, Number(lat), Number(lng));
+  }
+
+  @Get('archive')
+  archiveStatus(@Req() req: any) {
+    return this.service.getArchiveStatus(req.user.tenant_id);
+  }
+
+  @Post('archive')
+  runArchive(@Req() req: any, @Body() body: any) {
+    return this.service.runCloudArchive(req.user.tenant_id, Number(body?.older_than_days || 90));
+  }
 }
 
 @ApiTags('FleetIntelInternal')

@@ -245,6 +245,30 @@ CREATE TABLE IF NOT EXISTS public.vehicle_documents (
 
 CREATE INDEX IF NOT EXISTS idx_vehicle_documents_tenant ON public.vehicle_documents(tenant_id, expiry_date);
 
+CREATE TABLE IF NOT EXISTS public.delivery_pods (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE SET NULL,
+    task_id UUID,
+    recipient_name VARCHAR(150) NOT NULL,
+    signature_data TEXT,
+    photo_data TEXT,
+    latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION,
+    notes TEXT,
+    delivered_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.telemetry_archive_runs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    older_than_days INT NOT NULL,
+    deleted_points INT NOT NULL DEFAULT 0,
+    archived_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_delivery_pods_tenant ON public.delivery_pods(tenant_id, delivered_at DESC);
+
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS plan_name VARCHAR(50) NOT NULL DEFAULT 'Enterprise';
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS max_devices INT NOT NULL DEFAULT 50;
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;

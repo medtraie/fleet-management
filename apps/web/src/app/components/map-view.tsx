@@ -55,6 +55,12 @@ import {
   BarChart3,
   Boxes,
   Stethoscope,
+  Terminal,
+  FolderLock,
+  ShieldCheck,
+  MessageCircle,
+  FileSignature,
+  Smartphone,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
@@ -97,6 +103,12 @@ type TabId =
   | 'eco'
   | 'intel'
   | 'diagnostic'
+  | 'commands'
+  | 'docs'
+  | 'security'
+  | 'whatsapp'
+  | 'epod'
+  | 'archive'
   | 'chat'
   | 'vehicles'
   | 'devices'
@@ -1584,6 +1596,12 @@ export default function MapView() {
     { id: 'eco', label: 'Eco-Drive', icon: Award },
     { id: 'intel', label: 'Analyse', icon: BarChart3 },
     { id: 'diagnostic', label: 'Diagnostic', icon: Stethoscope },
+    { id: 'commands', label: 'Commandes', icon: Terminal },
+    { id: 'docs', label: 'Documents', icon: FolderLock },
+    { id: 'security', label: 'Anti-Vol', icon: ShieldCheck },
+    { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+    { id: 'epod', label: 'e-POD/ETA', icon: FileSignature },
+    { id: 'archive', label: 'PWA/Cloud', icon: Smartphone },
     { id: 'chat', label: 'Cam/Chat', icon: MessageSquare },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
     { id: 'devices', label: 'Boîtiers', icon: Cpu },
@@ -1605,6 +1623,12 @@ export default function MapView() {
     eco: 'Scorecard Eco-Driving',
     intel: 'Analyse Trajets, Carburant & CO₂',
     diagnostic: 'Diagnostic Système, Boîtier & Capteurs',
+    commands: 'Commandes GPRS TCP & Modèles',
+    docs: 'Coffre Documents Légaux & Alertes',
+    security: 'Protection Anti-Vol & Remorquage',
+    whatsapp: 'Alertes WhatsApp & SaaS / SMS',
+    epod: 'Livraison e-POD & Calculateur ETA',
+    archive: 'App Chauffeur PWA & Archive Cloud',
     chat: 'Caméra IA & Chat Chauffeurs',
     vehicles: 'Véhicules & Groupes',
     devices: 'Boîtiers & Simulateur GPS',
@@ -2447,10 +2471,23 @@ export default function MapView() {
                     }}
                   />
                 )}
-                {activeTab === 'intel' && (
+                {(activeTab === 'intel' ||
+                  activeTab === 'commands' ||
+                  activeTab === 'docs' ||
+                  activeTab === 'security' ||
+                  activeTab === 'whatsapp' ||
+                  activeTab === 'epod' ||
+                  activeTab === 'archive') && (
                   <SftmIntelPanel
                     apiUrl={getApiUrl()}
                     vehiclesList={vehicleList}
+                    forcedSub={
+                      activeTab === 'whatsapp'
+                        ? 'saas'
+                        : activeTab === 'intel'
+                          ? undefined
+                          : activeTab
+                    }
                     onFocusCoords={(lat, lng) => {
                       if (mapRef.current) mapRef.current.setView([lat, lng], 16);
                     }}
@@ -2459,6 +2496,12 @@ export default function MapView() {
                 {activeTab !== 'objects' &&
                   activeTab !== 'history' &&
                   activeTab !== 'intel' &&
+                  activeTab !== 'commands' &&
+                  activeTab !== 'docs' &&
+                  activeTab !== 'security' &&
+                  activeTab !== 'whatsapp' &&
+                  activeTab !== 'epod' &&
+                  activeTab !== 'archive' &&
                   activeTab !== 'radar' &&
                   activeTab !== 'diagnostic' && (
                   <SftmModulePanel

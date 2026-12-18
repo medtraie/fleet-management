@@ -30,6 +30,9 @@ import {
   Terminal,
   Printer,
   CreditCard,
+  FolderLock,
+  ShieldCheck,
+  MessageCircle,
 } from 'lucide-react';
 
 type Sub =
@@ -44,6 +47,8 @@ type Sub =
   | 'scheduled'
   | 'logbook'
   | 'commands'
+  | 'docs'
+  | 'security'
   | 'users'
   | 'saas'
   | 'dvir'
@@ -93,6 +98,23 @@ export function SftmIntelPanel({
   const [cmdForm, setCmdForm] = useState({ vehicle_id: '', command_type: 'custom_gprs', command_payload: 'getinfo', scheduled_at: '' });
   const [saasData, setSaasData] = useState<any>(null);
   const [smsTestPhone, setSmsTestPhone] = useState('+212600000000');
+  const [waTestPhone, setWaTestPhone] = useState('+212600000000');
+  const [docsData, setDocsData] = useState<any[]>([]);
+  const [docForm, setDocForm] = useState({
+    vehicle_id: '',
+    driver_name: '',
+    doc_type: 'assurance',
+    doc_number: '',
+    expiry_date: '',
+    alert_days: '30',
+  });
+  const [antiTheft, setAntiTheft] = useState<any>({
+    towAlertEnabled: true,
+    towDistanceM: 50,
+    nightImmobilizerEnabled: false,
+    nightStartHour: 22,
+    nightEndHour: 6,
+  });
   const [inspections, setInspections] = useState<any[]>([]);
   const [intervals, setIntervals] = useState<any[]>([]);
 
@@ -195,6 +217,12 @@ export function SftmIntelPanel({
       } else if (sub === 'saas') {
         const r = await fetch(`${base}/saas-admin`, { headers: headers() });
         if (r.ok) setSaasData(await r.json());
+      } else if (sub === 'docs') {
+        const r = await fetch(`${base}/documents`, { headers: headers() });
+        if (r.ok) setDocsData(await r.json());
+      } else if (sub === 'security') {
+        const r = await fetch(`${base}/anti-theft`, { headers: headers() });
+        if (r.ok) setAntiTheft(await r.json());
       } else if (sub === 'dvir') {
         const r = await fetch(`${base}/inspections`, { headers: headers() });
         if (r.ok) setInspections(await r.json());
@@ -385,8 +413,10 @@ export function SftmIntelPanel({
     { id: 'scheduled', label: 'Planifiés', icon: CalendarClock },
     { id: 'logbook', label: 'Carnet', icon: BookOpen },
     { id: 'commands', label: 'Commandes', icon: Terminal },
+    { id: 'docs', label: 'Documents', icon: FolderLock },
+    { id: 'security', label: 'Anti-Vol', icon: ShieldCheck },
     { id: 'users', label: 'Accès', icon: Users },
-    { id: 'saas', label: 'SaaS/SMS', icon: CreditCard },
+    { id: 'saas', label: 'SaaS/WA', icon: CreditCard },
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
   ];
@@ -1714,6 +1744,287 @@ export function SftmIntelPanel({
                   Test SMS
                 </button>
               </div>
+            </form>
+
+            {/* WhatsApp Instant Alerts Config */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await fetch(`${base}/saas-admin`, {
+                  method: 'PUT',
+                  headers: headers(),
+                  body: JSON.stringify({
+                    whatsapp_enabled: saasData.whatsapp_enabled,
+                    whatsapp_phone: saasData.whatsapp_phone,
+                    whatsapp_api_url: saasData.whatsapp_api_url,
+                  }),
+                });
+                say('Alertes WhatsApp sauvegardées.');
+              }}
+              className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <p className="font-bold text-emerald-300 flex items-center gap-1.5">
+                  <MessageCircle className="w-4 h-4" /> Alertes WhatsApp Instantanées
+                </p>
+                <input
+                  type="checkbox"
+                  checked={!!saasData.whatsapp_enabled}
+                  onChange={(e) => setSaasData({ ...saasData, whatsapp_enabled: e.target.checked })}
+                />
+              </div>
+              <input
+                value={saasData.whatsapp_phone || ''}
+                onChange={(e) => setSaasData({ ...saasData, whatsapp_phone: e.target.value })}
+                placeholder="Numéro Manager (ex: +212612345678)"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+              />
+              <input
+                value={saasData.whatsapp_api_url || ''}
+                onChange={(e) => setSaasData({ ...saasData, whatsapp_api_url: e.target.value })}
+                placeholder="URL API (CallMeBot / Evolution / Webhook: ?phone={phone}&text={message})"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+              />
+              <div className="flex gap-1.5">
+                <button type="submit" className="flex-1 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  Enregistrer WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const r = await fetch(`${base}/test-whatsapp`, {
+                      method: 'POST',
+                      headers: headers(),
+                      body: JSON.stringify({ phone: saasData.whatsapp_phone || waTestPhone }),
+                    });
+                    const d = await r.json().catch(() => ({}));
+                    say(d.sent ? 'Message WhatsApp envoyé !' : d.reason || d.error || 'Vérifiez l’URL API WhatsApp');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white/[0.08] text-emerald-300 font-bold text-[10px] cursor-pointer"
+                >
+                  Test WA
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+
+        {/* ── LEGAL DOCUMENTS VAULT (ASSURANCE / VISITE TECHNIQUE / VIGNETTE) ── */}
+        {sub === 'docs' && (
+          <>
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Ajouter un Document Légal
+            </button>
+            {showForm && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const r = await fetch(`${base}/documents`, {
+                    method: 'POST',
+                    headers: headers(),
+                    body: JSON.stringify(docForm),
+                  });
+                  if (r.ok) {
+                    setShowForm(false);
+                    setDocForm({ vehicle_id: '', driver_name: '', doc_type: 'assurance', doc_number: '', expiry_date: '', alert_days: '30' });
+                    say('Document enregistré.');
+                    load();
+                  }
+                }}
+                className="p-3 rounded-2xl bg-slate-950/85 border border-white/[0.1] space-y-2"
+              >
+                <div className="grid grid-cols-2 gap-1.5">
+                  <select
+                    value={docForm.doc_type}
+                    onChange={(e) => setDocForm({ ...docForm, doc_type: e.target.value })}
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="assurance">Assurance</option>
+                    <option value="visite_technique">Visite Technique</option>
+                    <option value="vignette">Vignette</option>
+                    <option value="autorisation">Mأذونية / Agrément</option>
+                    <option value="permis">Permis de conduire</option>
+                  </select>
+                  <select
+                    value={docForm.vehicle_id}
+                    onChange={(e) => setDocForm({ ...docForm, vehicle_id: e.target.value })}
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="">-- Véhicule (opt.) --</option>
+                    {vehiclesList.map((v) => (
+                      <option key={v.vehicleId} value={v.vehicleId}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    value={docForm.doc_number}
+                    onChange={(e) => setDocForm({ ...docForm, doc_number: e.target.value })}
+                    placeholder="N° Police / Document"
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                  <input
+                    type="date"
+                    required
+                    value={docForm.expiry_date}
+                    onChange={(e) => setDocForm({ ...docForm, expiry_date: e.target.value })}
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                </div>
+                <input
+                  value={docForm.driver_name}
+                  onChange={(e) => setDocForm({ ...docForm, driver_name: e.target.value })}
+                  placeholder="Chauffeur (si Permis)"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  Enregistrer Document
+                </button>
+              </form>
+            )}
+            {docsData.map((d) => (
+              <div
+                key={d.id}
+                className={`p-3 rounded-2xl border space-y-1 ${
+                  d.status === 'expired' || d.status === 'critical_7d'
+                    ? 'bg-rose-500/12 border-rose-400/45'
+                    : d.status === 'warning_15d' || d.status === 'soon_30d'
+                      ? 'bg-amber-500/12 border-amber-400/40'
+                      : 'bg-white/[0.03] border-white/[0.08]'
+                }`}
+              >
+                <div className="flex justify-between items-center">
+                  <span className="font-black text-white uppercase">{d.doc_type.replace('_', ' ')}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
+                        d.daysRemaining <= 0
+                          ? 'bg-rose-500 text-white'
+                          : d.daysRemaining <= 7
+                            ? 'bg-rose-500/25 text-rose-300'
+                            : d.daysRemaining <= 30
+                              ? 'bg-amber-500/25 text-amber-300'
+                              : 'bg-emerald-500/20 text-emerald-300'
+                      }`}
+                    >
+                      {d.daysRemaining <= 0 ? `Expiré (${d.daysRemaining}j)` : `${d.daysRemaining}j restants`}
+                    </span>
+                    <button
+                      onClick={() => act(`/documents/${d.id}`, 'DELETE', 'Document supprimé.')}
+                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[10px] text-slate-300">
+                  {d.vehicle_name || d.driver_name || 'Flotte'} {d.doc_number ? `• N° ${d.doc_number}` : ''} • Expire le{' '}
+                  <strong>{String(d.expiry_date).slice(0, 10)}</strong>
+                </p>
+              </div>
+            ))}
+            {docsData.length === 0 && !loading && (
+              <p className="text-center text-slate-500 py-6">Aucun document enregistré.</p>
+            )}
+          </>
+        )}
+
+        {/* ── ADVANCED ANTI-THEFT (TOW ALERT & NIGHT AUTO-IMMOBILIZER) ── */}
+        {sub === 'security' && (
+          <>
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-rose-500/15 to-amber-500/10 border border-rose-400/35 space-y-1">
+              <p className="font-black text-rose-300 flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4" /> Protection Anti-Vol Avancée
+              </p>
+              <p className="text-[10px] text-slate-300">
+                Détection de remorquage (ACC OFF &gt; 50m) et coupure moteur nocturne sécurisée (à 0 km/h).
+              </p>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await fetch(`${base}/anti-theft`, {
+                  method: 'PUT',
+                  headers: headers(),
+                  body: JSON.stringify(antiTheft),
+                });
+                say('Configuration Anti-Vol enregistrée.');
+              }}
+              className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-3"
+            >
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="font-bold text-white">Alerte Remorquage (Tow Alert)</span>
+                <input
+                  type="checkbox"
+                  checked={!!antiTheft.towAlertEnabled}
+                  onChange={(e) => setAntiTheft({ ...antiTheft, towAlertEnabled: e.target.checked })}
+                />
+              </label>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">Seuil déplacement (ACC OFF)</span>
+                <input
+                  type="number"
+                  value={antiTheft.towDistanceM}
+                  onChange={(e) => setAntiTheft({ ...antiTheft, towDistanceM: Number(e.target.value) })}
+                  className="w-20 bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-right text-slate-100 font-mono"
+                />
+              </div>
+
+              <div className="h-px bg-white/[0.08]" />
+
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="font-bold text-white">Coupure Nocturne Automatique (0 km/h)</span>
+                <input
+                  type="checkbox"
+                  checked={!!antiTheft.nightImmobilizerEnabled}
+                  onChange={(e) => setAntiTheft({ ...antiTheft, nightImmobilizerEnabled: e.target.checked })}
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div>
+                  <span className="text-slate-400 block text-[9px]">Début (heure)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="23"
+                    value={antiTheft.nightStartHour}
+                    onChange={(e) => setAntiTheft({ ...antiTheft, nightStartHour: Number(e.target.value) })}
+                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono"
+                  />
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[9px]">Fin (heure)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="23"
+                    value={antiTheft.nightEndHour}
+                    onChange={(e) => setAntiTheft({ ...antiTheft, nightEndHour: Number(e.target.value) })}
+                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono"
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                Sauvegarder Protection
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const r = await fetch(`${base}/anti-theft/check`, { method: 'POST', headers: headers() });
+                  const d = await r.json().catch(() => ({}));
+                  say(`Scan terminé : ${d.checked || 0} véhicule(s), ${d.events?.length || 0} alerte(s).`);
+                }}
+                className="w-full py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-cyan-300 font-bold cursor-pointer"
+              >
+                Lancer Vérification Anti-Vol
+              </button>
             </form>
           </>
         )}

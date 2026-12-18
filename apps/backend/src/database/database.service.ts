@@ -229,6 +229,22 @@ CREATE TABLE IF NOT EXISTS public.radar_alerts (
 CREATE INDEX IF NOT EXISTS idx_radars_coords ON public.radars(latitude, longitude);
 CREATE INDEX IF NOT EXISTS idx_radar_alerts_tenant ON public.radar_alerts(tenant_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS public.vehicle_documents (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+    vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE CASCADE,
+    driver_name VARCHAR(120),
+    doc_type VARCHAR(50) NOT NULL,
+    doc_number VARCHAR(100),
+    expiry_date DATE NOT NULL,
+    alert_days INT NOT NULL DEFAULT 30,
+    notes TEXT,
+    last_alert_level INT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_vehicle_documents_tenant ON public.vehicle_documents(tenant_id, expiry_date);
+
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS plan_name VARCHAR(50) NOT NULL DEFAULT 'Enterprise';
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS max_devices INT NOT NULL DEFAULT 50;
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;

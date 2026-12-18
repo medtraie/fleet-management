@@ -1487,16 +1487,25 @@ export default function MapView() {
     setCommandSentStatus(`Transmission GPRS [${cmdName}]...`);
     try {
       const token = localStorage.getItem('access_token');
-      await fetch(`${getApiUrl()}/api/v1/fleet-tools/commands`, {
+      const res = await fetch(`${getApiUrl()}/api/v1/fleet-intel/commands`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           vehicle_id: selectedVehicle.vehicleId,
-          channel: 'GPRS',
           command_type: cmdType,
-          payload,
+          command_payload: payload,
         }),
       });
+      const created = res.ok ? await res.json().catch(() => null) : null;
+      setTimeout(() => {
+        setCommandSentStatus(
+          created?.id
+            ? `Commande [${cmdName}] transmise au serveur TCP !`
+            : `Commande [${cmdName}] enregistrée !`,
+        );
+        setTimeout(() => setCommandSentStatus(null), 3500);
+      }, 600);
+      return;
     } catch {}
     setTimeout(() => {
       setCommandSentStatus(`Commande [${cmdName}] acquittée par le boîtier !`);

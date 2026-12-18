@@ -1,7 +1,7 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import * as net from 'net';
 import { ProtocolRegistry } from './protocol-registry.service';
 import { TelemetryPayloadSchema } from '@fleet/shared';
@@ -23,6 +23,8 @@ import { H02Parser } from './parsers/h02.parser';
 export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(GpsGatewayService.name);
   private tcpServer: net.Server;
+  private commandWorker: Worker | null = null;
+  private readonly imeiSockets = new Map<string, { socket: net.Socket; protocol: string }>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -33,12 +35,116 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     const port = parseInt(this.configService.get<string>('GPS_TCP_PORT') || '5001', 10);
     this.startTcpServer(port);
+    this.startCommandWorker();
   }
 
-  onModuleDestroy() {
+  async onModuleDestroy() {
+    if (this.commandWorker) {
+      await this.commandWorker.close();
+    }
     if (this.tcpServer) {
       this.tcpServer.close(() => this.logger.log('Serveur TCP GPS arrêté.'));
     }
+  }
+
+  private encodeGprsCommand(protocol: string, commandPayload: string): Buffer {
+    const cmd = commandPayload.trim();
+    if (protocol === 'Teltonika') {
+      // Teltonika Codec 12 command packet
+      const cmdBuf = Buffer.from(cmd, 'ascii');
+      const dataLen = 1 + 1 + 1 + 4 + cmdBuf.length + 1;
+      const body = Buffer.alloc(dataLen);
+      let off = 0;
+      body.writeUInt8(0x0c, off++); // Codec ID 12
+      body.writeUInt8(0x01, off++); // Quantity 1
+      body.writeUInt8(0x05, off++); // Type: command
+      body.writeUInt32BE(cmdBuf.length, off);
+      off += 4;
+      cmdBuf.copy(body, off);
+      off += cmdBuf.length;
+      body.writeUInt8(0x01, off); // Quantity 2
+      // CRC-16/IBM
+      let crc = 0;
+      for (let i = 0; i < body.length; i++) {
+        crc ^= body[i];
+        for (let b = 0; b < 8; b++) {
+          crc = crc & 1 ? (crc >>> 1) ^ 0xa001 : crc >>> 1;
+        }
+      }
+      const pkt = Buffer.alloc(4 + 4 + body.length + 4);
+      pkt.writeUInt32BE(0, 0);
+      pkt.writeUInt32BE(body.length, 4);
+      body.copy(pkt, 8);
+      pkt.writeUInt32BE(crc, 8 + body.length);
+      return pkt;
+    }
+
+    if (protocol === 'GT06') {
+      // GT06 Server Command (0x80)
+      const cmdBuf = Buffer.from(cmd, 'ascii');
+      const contentLen = 1 + 1 + 4 + cmdBuf.length + 2 + 2; // proto + len + serverFlag(4) + cmd + serial(2) + crc(2)
+      const pkt = Buffer.alloc(2 + 1 + contentLen + 2);
+      let off = 0;
+      pkt.writeUInt8(0x78, off++);
+      pkt.writeUInt8(0x78, off++);
+      pkt.writeUInt8(contentLen, off++);
+      pkt.writeUInt8(0x80, off++);
+      pkt.writeUInt8(4 + cmdBuf.length, off++);
+      pkt.writeUInt32BE(0x00000001, off);
+      off += 4;
+      cmdBuf.copy(pkt, off);
+      off += cmdBuf.length;
+      pkt.writeUInt16BE(0x0001, off);
+      off += 2;
+      let crc = 0xffff;
+      for (let i = 2; i < off; i++) {
+        crc ^= pkt[i];
+        for (let b = 0; b < 8; b++) crc = crc & 1 ? (crc >>> 1) ^ 0x8408 : crc >>> 1;
+      }
+      pkt.writeUInt16BE((~crc) & 0xffff, off);
+      off += 2;
+      pkt.writeUInt8(0x0d, off++);
+      pkt.writeUInt8(0x0a, off++);
+      return pkt;
+    }
+
+    return Buffer.from(`${cmd}\r\n`, 'ascii');
+  }
+
+  private startCommandWorker() {
+    const redisHost = this.configService.get<string>('REDIS_HOST') || '127.0.0.1';
+    const redisPort = parseInt(this.configService.get<string>('REDIS_PORT') || '6379', 10);
+    const backendUrl = this.configService.get<string>('BACKEND_INTERNAL_URL') || 'http://127.0.0.1:3001';
+    const internalSecret = this.configService.get<string>('JWT_SECRET') || 'sftm-internal';
+
+    this.commandWorker = new Worker(
+      'gprs_commands',
+      async (job) => {
+        const { logId, imei, commandPayload } = job.data || {};
+        const entry = imei ? this.imeiSockets.get(String(imei)) : undefined;
+        let status = 'offline_queued';
+
+        if (entry && !entry.socket.destroyed) {
+          const packet = this.encodeGprsCommand(entry.protocol, String(commandPayload || ''));
+          await new Promise<void>((resolve, reject) => {
+            entry.socket.write(packet, (err) => (err ? reject(err) : resolve()));
+          });
+          status = 'executed';
+          this.logger.log(`⚡ Commande GPRS envoyée via TCP [${entry.protocol}] IMEI ${imei}: ${commandPayload}`);
+        } else {
+          this.logger.warn(`⏳ Boîtier IMEI ${imei} hors ligne TCP — commande ${commandPayload} en attente.`);
+        }
+
+        if (logId) {
+          await fetch(`${backendUrl}/api/v1/fleet-intel/internal/command-status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-internal-secret': internalSecret },
+            body: JSON.stringify({ logId, status }),
+          }).catch(() => {});
+        }
+      },
+      { connection: { host: redisHost, port: redisPort } },
+    );
   }
 
   private startTcpServer(port: number) {
@@ -132,6 +238,7 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
               this.logger.warn(`   → IMEI manquant dans le payload, ignoré.`);
               continue;
             }
+            this.imeiSockets.set(String(payload.imei), { socket, protocol: parser.protocolName });
             try {
               const validated = TelemetryPayloadSchema.parse(payload);
               await this.telemetryQueue.add('process', validated, {
@@ -160,6 +267,10 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
       });
 
       socket.on('close', () => {
+        if (session.imei) {
+          const cur = this.imeiSockets.get(session.imei);
+          if (cur && cur.socket === socket) this.imeiSockets.delete(session.imei);
+        }
         this.protocolRegistry.removeSession(socketId);
         this.logger.log(`🔴 Connexion fermée: ${socketId}`);
         const stats = this.protocolRegistry.getStats();

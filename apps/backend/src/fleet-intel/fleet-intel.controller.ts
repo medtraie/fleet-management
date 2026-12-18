@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, Headers, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { FleetIntelService } from './fleet-intel.service';
@@ -229,5 +229,51 @@ export class FleetIntelController {
   @Get('diagnostic/:vehicleId')
   diagnostic(@Req() req: any, @Param('vehicleId') vehicleId: string) {
     return this.service.runVehicleDiagnostic(req.user.tenant_id, vehicleId);
+  }
+
+  @Post('test-whatsapp')
+  testWhatsApp(@Req() req: any, @Body() body: any) {
+    return this.service.testWhatsApp(req.user.tenant_id, body);
+  }
+
+  @Get('documents')
+  listDocuments(@Req() req: any) {
+    return this.service.listDocuments(req.user.tenant_id);
+  }
+
+  @Post('documents')
+  createDocument(@Req() req: any, @Body() body: any) {
+    return this.service.createDocument(req.user.tenant_id, body);
+  }
+
+  @Delete('documents/:id')
+  deleteDocument(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteDocument(req.user.tenant_id, id);
+  }
+
+  @Get('anti-theft')
+  getAntiTheft(@Req() req: any) {
+    return this.service.getAntiTheftConfig(req.user.tenant_id);
+  }
+
+  @Put('anti-theft')
+  updateAntiTheft(@Req() req: any, @Body() body: any) {
+    return this.service.updateAntiTheftConfig(req.user.tenant_id, body);
+  }
+
+  @Post('anti-theft/check')
+  checkAntiTheft(@Req() req: any) {
+    return this.service.runAntiTheftCheck(req.user.tenant_id);
+  }
+}
+
+@ApiTags('FleetIntelInternal')
+@Controller('fleet-intel/internal')
+export class FleetIntelInternalController {
+  constructor(private readonly service: FleetIntelService) {}
+
+  @Post('command-status')
+  updateCommandStatus(@Body() body: any, @Headers('x-internal-secret') secret: string) {
+    return this.service.updateCommandStatusInternal(body.logId, body.status, secret || '');
   }
 }

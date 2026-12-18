@@ -1,6 +1,7 @@
-import { Injectable, BadRequestException, NotFoundException, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, UnauthorizedException, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { randomBytes, scryptSync } from 'crypto';
 import * as net from 'net';
+import { Queue } from 'bullmq';
 import { DatabaseService } from '../database/database.service';
 import { sendSmtpMail } from './smtp.helper';
 import { SCDB_MOROCCO_RADARS } from './scdb-morocco-radars';
@@ -33,10 +34,14 @@ const CO2_KG_PER_LITER_DIESEL = 2.68;
 export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(FleetIntelService.name);
   private cronTimer: NodeJS.Timeout | null = null;
+  private gprsQueue: Queue | null = null;
 
   constructor(private readonly db: DatabaseService) {}
 
   onModuleInit() {
+    const redisHost = process.env.REDIS_HOST || '127.0.0.1';
+    const redisPort = parseInt(process.env.REDIS_PORT || '6379', 10);
+    this.gprsQueue = new Queue('gprs_commands', { connection: { host: redisHost, port: redisPort } });
     this.seedScdbRadarsIfEmpty().catch((err) => this.logger.warn(`Radar seed warning: ${err?.message}`));
     this.cronTimer = setInterval(() => {
       this.runScheduledTick().catch((err) => this.logger.warn(`Cron tick error: ${err?.message}`));
@@ -110,17 +115,25 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     return this.seedingRadars;
   }
 
-  onModuleDestroy() {
+  async onModuleDestroy() {
     if (this.cronTimer) clearInterval(this.cronTimer);
+    if (this.gprsQueue) await this.gprsQueue.close().catch(() => {});
   }
 
   private async runScheduledTick() {
-    // 1. Promote due scheduled GPRS commands
-    await this.db.query(
+    // 1. Promote & dispatch due scheduled GPRS commands
+    const { rows: dueCmds } = await this.db.query(
       `UPDATE public.command_logs
        SET status = 'queued'
-       WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= now()`,
+       WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= now()
+       RETURNING id, vehicle_id, command_payload`,
     );
+    for (const cmd of dueCmds) {
+      await this.dispatchCommandToTcp(cmd.id, cmd.vehicle_id, cmd.command_payload);
+    }
+
+    // 1b. Check Document Expiries (30 / 15 / 7 days) & Anti-Theft across tenants
+    this.checkAllTenantsDocumentsAndSecurity().catch(() => {});
 
     // 2. Process due scheduled reports
     const { rows: due } = await this.db.query(
@@ -1163,7 +1176,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     }
     const sched = dto.scheduled_at ? new Date(dto.scheduled_at) : null;
     const isFuture = sched && sched.getTime() > Date.now() + 15_000;
-    return this.db.queryOne(
+    const created = await this.db.queryOne<any>(
       `INSERT INTO public.command_logs (tenant_id, vehicle_id, command_type, command_payload, status, scheduled_at)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
@@ -1176,6 +1189,36 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         sched ? sched.toISOString() : null,
       ],
     );
+    if (created && !isFuture) {
+      await this.dispatchCommandToTcp(created.id, dto.vehicle_id, dto.command_payload);
+    }
+    return created;
+  }
+
+  async dispatchCommandToTcp(logId: string, vehicleId: string, commandPayload: string) {
+    if (!this.gprsQueue) return;
+    const dev = await this.db.queryOne<{ imei: string }>(
+      `SELECT imei FROM public.gps_devices WHERE vehicle_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+      [vehicleId],
+    );
+    if (!dev?.imei) {
+      await this.db.query(`UPDATE public.command_logs SET status = 'no_device' WHERE id = $1`, [logId]);
+      return;
+    }
+    await this.gprsQueue.add(
+      'dispatch',
+      { logId, imei: dev.imei, commandPayload },
+      { removeOnComplete: true, removeOnFail: 50 },
+    );
+  }
+
+  async updateCommandStatusInternal(logId: string, status: string, secret: string) {
+    const expected = process.env.JWT_SECRET || 'sftm-internal';
+    if (secret !== expected) {
+      throw new UnauthorizedException('Invalid internal secret');
+    }
+    await this.db.query(`UPDATE public.command_logs SET status = $1 WHERE id = $2`, [status, logId]);
+    return { updated: true, logId, status };
   }
 
   // ─── SaaS Super Admin / Billing / Device Quota / SMS Gateway / Locale ─────
@@ -1202,6 +1245,9 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       billing_status: s.billing_status || 'active',
       sms_gateway_url: s.sms_gateway_url || '',
       sms_enabled: !!s.sms_enabled,
+      whatsapp_enabled: !!s.whatsapp_enabled,
+      whatsapp_phone: s.whatsapp_phone || '',
+      whatsapp_api_url: s.whatsapp_api_url || '',
       preferred_language: s.preferred_language || 'fr',
       usedDevices: Number(devCount?.cnt || 0),
       usedVehicles: Number(vehCount?.cnt || 0),
@@ -1233,6 +1279,9 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       billing_status: dto.billing_status || cur.billing_status || 'active',
       sms_gateway_url: dto.sms_gateway_url !== undefined ? dto.sms_gateway_url : cur.sms_gateway_url || '',
       sms_enabled: dto.sms_enabled !== undefined ? !!dto.sms_enabled : !!cur.sms_enabled,
+      whatsapp_enabled: dto.whatsapp_enabled !== undefined ? !!dto.whatsapp_enabled : !!cur.whatsapp_enabled,
+      whatsapp_phone: dto.whatsapp_phone !== undefined ? dto.whatsapp_phone : cur.whatsapp_phone || '',
+      whatsapp_api_url: dto.whatsapp_api_url !== undefined ? dto.whatsapp_api_url : cur.whatsapp_api_url || '',
       preferred_language: dto.preferred_language || cur.preferred_language || 'fr',
     };
     await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [JSON.stringify(merged), tenantId]);
@@ -1320,7 +1369,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     if (existing) return existing;
 
     const excess = Math.max(1, Math.round((Number(dto.speed_kmh) - Number(dto.speed_limit)) * 10) / 10);
-    return this.db.queryOne(
+    const created = await this.db.queryOne(
       `INSERT INTO public.radar_alerts
          (tenant_id, vehicle_id, radar_id, vehicle_name, radar_name, speed_kmh, speed_limit, excess_kmh, latitude, longitude)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -1338,6 +1387,11 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         Number(dto.longitude),
       ],
     );
+    this.sendWhatsAppAlert(
+      tenantId,
+      `🚨 SFTMGPS RADAR: ${dto.vehicle_name || 'Véhicule'} à ${Math.round(dto.speed_kmh)} km/h (Limite ${dto.speed_limit} km/h • +${excess} km/h) - ${dto.radar_name || 'Radar'}`,
+    ).catch(() => {});
+    return created;
   }
 
   async acknowledgeRadarAlert(tenantId: string, id: string) {
@@ -1528,5 +1582,240 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       },
       recommendations,
     };
+  }
+
+  // ─── WhatsApp Instant Alerts (CallMeBot / Evolution / Meta / Webhook) ────
+  async sendWhatsAppAlert(tenantId: string, message: string, overridePhone?: string) {
+    const admin = await this.getSaasAdmin(tenantId);
+    const phone = (overridePhone || admin.whatsapp_phone || '').replace(/\s+/g, '');
+    if (!admin.whatsapp_enabled && !overridePhone) {
+      return { sent: false, reason: 'WhatsApp désactivé' };
+    }
+    const apiUrl = admin.whatsapp_api_url;
+    if (!apiUrl || !phone) {
+      return { sent: false, reason: 'URL API WhatsApp ou numéro manquant' };
+    }
+    try {
+      if (apiUrl.includes('{phone}') || apiUrl.includes('{message}')) {
+        const finalUrl = apiUrl
+          .replace('{phone}', encodeURIComponent(phone))
+          .replace('{message}', encodeURIComponent(message));
+        const r = await fetch(finalUrl, { method: 'GET' });
+        return { sent: r.ok, status: r.status, phone };
+      }
+      const r = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, number: phone, text: message, message }),
+      });
+      return { sent: r.ok, status: r.status, phone };
+    } catch (err: any) {
+      return { sent: false, error: err?.message || 'Erreur WhatsApp', phone };
+    }
+  }
+
+  async testWhatsApp(tenantId: string, dto: any) {
+    return this.sendWhatsAppAlert(
+      tenantId,
+      dto.message || '✅ Test SFTMGPS 2027 : Alertes WhatsApp opérationnelles !',
+      dto.phone,
+    );
+  }
+
+  // ─── Legal Documents Vault (Assurance / Visite Technique / Vignette) ──────
+  async listDocuments(tenantId: string) {
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.vehicle_documents (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        tenant_id UUID NOT NULL,
+        vehicle_id UUID,
+        driver_name VARCHAR(120),
+        doc_type VARCHAR(50) NOT NULL,
+        doc_number VARCHAR(100),
+        expiry_date DATE NOT NULL,
+        alert_days INT NOT NULL DEFAULT 30,
+        notes TEXT,
+        last_alert_level INT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `);
+    const { rows } = await this.db.query(
+      `SELECT d.*, v.name AS vehicle_name
+       FROM public.vehicle_documents d
+       LEFT JOIN public.vehicles v ON v.id = d.vehicle_id
+       WHERE d.tenant_id = $1
+       ORDER BY d.expiry_date ASC`,
+      [tenantId],
+    );
+    return rows.map((d: any) => {
+      const daysRemaining = Math.ceil((new Date(d.expiry_date).getTime() - Date.now()) / 86400000);
+      const status =
+        daysRemaining <= 0
+          ? 'expired'
+          : daysRemaining <= 7
+            ? 'critical_7d'
+            : daysRemaining <= 15
+              ? 'warning_15d'
+              : daysRemaining <= (d.alert_days || 30)
+                ? 'soon_30d'
+                : 'valid';
+      return { ...d, daysRemaining, status };
+    });
+  }
+
+  async createDocument(tenantId: string, dto: any) {
+    if (!dto.doc_type || !dto.expiry_date) {
+      throw new BadRequestException('Type de document et date d’expiration requis.');
+    }
+    return this.db.queryOne(
+      `INSERT INTO public.vehicle_documents
+         (tenant_id, vehicle_id, driver_name, doc_type, doc_number, expiry_date, alert_days, notes)
+       VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8)
+       RETURNING *`,
+      [
+        tenantId,
+        dto.vehicle_id || null,
+        dto.driver_name || null,
+        dto.doc_type,
+        dto.doc_number || null,
+        dto.expiry_date,
+        Number(dto.alert_days || 30),
+        dto.notes || null,
+      ],
+    );
+  }
+
+  async deleteDocument(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.vehicle_documents WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  // ─── Advanced Anti-Theft (Tow Detection > 50m ACC OFF & Night Immobilizer) ─
+  async getAntiTheftConfig(tenantId: string) {
+    const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const s = (t?.settings && typeof t.settings === 'object' ? t.settings : {}) as any;
+    return {
+      towAlertEnabled: s.antiTheft?.towAlertEnabled !== false,
+      towDistanceM: Number(s.antiTheft?.towDistanceM || 50),
+      nightImmobilizerEnabled: !!s.antiTheft?.nightImmobilizerEnabled,
+      nightStartHour: Number(s.antiTheft?.nightStartHour ?? 22),
+      nightEndHour: Number(s.antiTheft?.nightEndHour ?? 6),
+    };
+  }
+
+  async updateAntiTheftConfig(tenantId: string, dto: any) {
+    const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const cur = (t?.settings && typeof t.settings === 'object' ? t.settings : {}) as any;
+    const nextCfg = {
+      towAlertEnabled: dto.towAlertEnabled !== undefined ? !!dto.towAlertEnabled : cur.antiTheft?.towAlertEnabled !== false,
+      towDistanceM: Number(dto.towDistanceM || cur.antiTheft?.towDistanceM || 50),
+      nightImmobilizerEnabled:
+        dto.nightImmobilizerEnabled !== undefined ? !!dto.nightImmobilizerEnabled : !!cur.antiTheft?.nightImmobilizerEnabled,
+      nightStartHour: Number(dto.nightStartHour ?? cur.antiTheft?.nightStartHour ?? 22),
+      nightEndHour: Number(dto.nightEndHour ?? cur.antiTheft?.nightEndHour ?? 6),
+    };
+    await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [
+      JSON.stringify({ ...cur, antiTheft: nextCfg }),
+      tenantId,
+    ]);
+    return nextCfg;
+  }
+
+  async runAntiTheftCheck(tenantId: string) {
+    const cfg = await this.getAntiTheftConfig(tenantId);
+    const { rows: vehicles } = await this.db.query(
+      `SELECT id, name FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL`,
+      [tenantId],
+    );
+
+    const events: any[] = [];
+    const hour = new Date().getHours();
+    const inNightWindow =
+      cfg.nightStartHour > cfg.nightEndHour
+        ? hour >= cfg.nightStartHour || hour < cfg.nightEndHour
+        : hour >= cfg.nightStartHour && hour < cfg.nightEndHour;
+
+    for (const v of vehicles) {
+      const { rows: pts } = await this.db.query(
+        `SELECT latitude::float AS lat, longitude::float AS lng, speed::float AS speed, ignition, timestamp
+         FROM public.gps_telemetry
+         WHERE vehicle_id = $1 AND timestamp >= now() - interval '20 minutes'
+         ORDER BY timestamp DESC LIMIT 10`,
+        [v.id],
+      );
+      if (pts.length < 2) continue;
+      const latest = pts[0];
+      const prev = pts[pts.length - 1];
+      const distM =
+        haversineKm(
+          { ts: 0, lat: prev.lat, lng: prev.lng, speed: 0, ignition: false, fuel: null },
+          { ts: 0, lat: latest.lat, lng: latest.lng, speed: 0, ignition: false, fuel: null },
+        ) * 1000;
+
+      // 1. Tow Detection: ACC OFF + moved > towDistanceM (default 50m)
+      if (cfg.towAlertEnabled && !latest.ignition && distM >= cfg.towDistanceM) {
+        const recent = await this.db.queryOne(
+          `SELECT id FROM public.alerts WHERE tenant_id = $1 AND vehicle_id = $2 AND type = 'tow_alert' AND created_at >= now() - interval '15 minutes'`,
+          [tenantId, v.id],
+        );
+        if (!recent) {
+          const msg = `🚨 REMORQUAGE DÉTECTÉ : ${v.name} s'est déplacé de ${Math.round(distM)}m avec contact ÉTEINT (ACC OFF) !`;
+          await this.db.query(
+            `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+             VALUES ($1, $2, 'tow_alert', 'critical', $3, now())`,
+            [tenantId, v.id, msg],
+          );
+          this.sendWhatsAppAlert(tenantId, msg).catch(() => {});
+          events.push({ vehicle: v.name, type: 'tow_alert', distanceM: Math.round(distM) });
+        }
+      }
+
+      // 2. Night Auto-Immobilizer: night window + moved + currently speed <= 1 km/h (safe cutoff!)
+      if (cfg.nightImmobilizerEnabled && inNightWindow && distM >= 30 && latest.speed <= 1) {
+        const recentCut = await this.db.queryOne(
+          `SELECT id FROM public.command_logs WHERE tenant_id = $1 AND vehicle_id = $2 AND command_type = 'auto_immobilize' AND created_at >= now() - interval '30 minutes'`,
+          [tenantId, v.id],
+        );
+        if (!recentCut) {
+          await this.sendCommandTemplate(tenantId, {
+            vehicle_id: v.id,
+            command_type: 'auto_immobilize',
+            command_payload: 'RELAY,1#',
+          });
+          const msg = `🔒 COUPURE AUTO NOCTURNE : ${v.name} immobilisé à l'arrêt (0 km/h) hors horaires autorisés.`;
+          await this.db.query(
+            `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+             VALUES ($1, $2, 'auto_immobilize', 'critical', $3, now())`,
+            [tenantId, v.id, msg],
+          );
+          this.sendWhatsAppAlert(tenantId, msg).catch(() => {});
+          events.push({ vehicle: v.name, type: 'auto_immobilize' });
+        }
+      }
+    }
+    return { checked: vehicles.length, events, inNightWindow };
+  }
+
+  private async checkAllTenantsDocumentsAndSecurity() {
+    const { rows: tenants } = await this.db.query(`SELECT id FROM public.tenants`);
+    for (const t of tenants) {
+      // Document expiry checks (30, 15, 7 days)
+      const docs = await this.listDocuments(t.id).catch(() => []);
+      for (const d of docs) {
+        const threshold = d.daysRemaining <= 7 ? 7 : d.daysRemaining <= 15 ? 15 : d.daysRemaining <= 30 ? 30 : null;
+        if (threshold && d.last_alert_level !== threshold) {
+          const msg = `📄 DOCUMENT ${d.doc_type.toUpperCase()} (${d.vehicle_name || d.driver_name || 'Flotte'}) : expire dans ${d.daysRemaining} jour(s) (${String(d.expiry_date).slice(0, 10)}).`;
+          await this.db.query(
+            `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+             VALUES ($1, $2, 'document_expiry', $3, $4, now())`,
+            [t.id, d.vehicle_id || null, threshold <= 7 ? 'critical' : 'warning', msg],
+          );
+          await this.db.query(`UPDATE public.vehicle_documents SET last_alert_level = $1 WHERE id = $2`, [threshold, d.id]);
+          this.sendWhatsAppAlert(t.id, msg).catch(() => {});
+        }
+      }
+      // Anti-theft Tow & Night Auto-Immobilizer check
+      await this.runAntiTheftCheck(t.id).catch(() => {});
+    }
   }
 }

@@ -171,6 +171,11 @@ export class FleetIntelController {
     return this.service.deleteSubUser(req.user.tenant_id, req.user.id || req.user.sub, id);
   }
 
+  @Get('my-access')
+  myAccess(@Req() req: any) {
+    return this.service.getMyVehicleAccess(req.user.tenant_id, req.user.id || req.user.sub);
+  }
+
   @Get('commands')
   listCommands(@Req() req: any) {
     return this.service.listCommandLogs(req.user.tenant_id);

@@ -158,7 +158,8 @@ export function SftmIntelPanel({
     last_name: '',
     email: '',
     password: '',
-    role: 'dispatcher',
+    role: 'driver',
+    vehicle_id: '',
   });
   const [ruleForm, setRuleForm] = useState({
     name: '',
@@ -389,7 +390,7 @@ export function SftmIntelPanel({
     if (res.ok) {
       say('Sous-utilisateur créé.');
       setShowForm(false);
-      setUserForm({ first_name: '', last_name: '', email: '', password: '', role: 'dispatcher' });
+      setUserForm({ first_name: '', last_name: '', email: '', password: '', role: 'driver', vehicle_id: '' });
       load();
     } else {
       const err = await res.json().catch(() => ({}));
@@ -1541,30 +1542,46 @@ export function SftmIntelPanel({
                     onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
                     className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                   >
-                    <option value="manager">Manager</option>
+                    <option value="driver">Chauffeur (App PWA)</option>
                     <option value="dispatcher">Dispatcheur</option>
+                    <option value="manager">Manager</option>
                     <option value="viewer">Lecteur seul</option>
-                    <option value="admin">Admin</option>
+                    <option value="tenant_admin">Admin</option>
                   </select>
                 </div>
+                <select
+                  value={userForm.vehicle_id}
+                  onChange={(e) => setUserForm({ ...userForm, vehicle_id: e.target.value })}
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">-- Lier à un véhicule (opt. / requis PWA) --</option>
+                  {vehiclesList.map((v) => (
+                    <option key={v.vehicleId} value={v.vehicleId}>
+                      🚗 {v.name}
+                    </option>
+                  ))}
+                </select>
                 <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
                   Créer le Compte
                 </button>
               </form>
             )}
             {usersData.map((u) => (
-              <div key={u.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between">
-                <div>
-                  <p className="font-bold text-white">
+              <div key={u.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-bold text-white truncate">
                     {u.first_name || 'Utilisateur'} {u.last_name || ''}
                   </p>
-                  <p className="text-[10px] text-slate-400">{u.email}</p>
+                  <p className="text-[10px] text-slate-400 truncate">{u.email}</p>
+                  {u.vehicle_name && (
+                    <p className="text-[10px] text-emerald-300 font-semibold mt-0.5">🚗 {u.vehicle_name}</p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[9px] font-black uppercase">
                     {u.role}
                   </span>
-                  {u.role !== 'admin' && (
+                  {u.role !== 'tenant_admin' && u.role !== 'admin' && (
                     <button
                       onClick={() => act(`/users/${u.id}`, 'DELETE', 'Sous-utilisateur supprimé.')}
                       className="text-slate-500 hover:text-rose-400 cursor-pointer"

@@ -1104,13 +1104,30 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     return { deleted: true, id };
   }
 
-  // ─── GPSWOX Sub-Users & Role Management (Contabo PostgreSQL) ──────────────
+  // ─── GPSWOX Sub-Users, Roles & Vehicle Link (Contabo PostgreSQL) ─────────
+  private async ensureUserVehicleTable() {
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.user_vehicle_access (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        tenant_id UUID NOT NULL,
+        user_id UUID NOT NULL,
+        vehicle_id UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        UNIQUE (user_id, vehicle_id)
+      )
+    `);
+  }
+
   async listSubUsers(tenantId: string) {
+    await this.ensureUserVehicleTable();
     const { rows } = await this.db.query(
-      `SELECT u.id, u.email, u.role, u.created_at, p.first_name, p.last_name
-       FROM public.users u
-       LEFT JOIN public.profiles p ON p.id = u.id
-       WHERE u.tenant_id = $1
+      `SELECT u.id, u.email, u.created_at, p.first_name, p.last_name, p.role::text AS role,
+              uva.vehicle_id, v.name AS vehicle_name
+       FROM public.profiles p
+       JOIN public.users u ON u.id = p.id
+       LEFT JOIN public.user_vehicle_access uva ON uva.user_id = u.id
+       LEFT JOIN public.vehicles v ON v.id = uva.vehicle_id
+       WHERE p.tenant_id = $1 AND p.deleted_at IS NULL
        ORDER BY u.created_at ASC`,
       [tenantId],
     );
@@ -1121,6 +1138,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     if (!dto.email || !dto.password) {
       throw new BadRequestException('Email et mot de passe requis.');
     }
+    await this.ensureUserVehicleTable();
     const email = String(dto.email).trim().toLowerCase();
     const existing = await this.db.queryOne(`SELECT id FROM public.users WHERE email = $1`, [email]);
     if (existing) throw new BadRequestException('Cet email est déjà utilisé.');
@@ -1128,32 +1146,61 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     const salt = randomBytes(16).toString('hex');
     const hash = scryptSync(String(dto.password), salt, 64).toString('hex');
     const passwordHash = `${salt}:${hash}`;
-    const role = ['admin', 'manager', 'dispatcher', 'viewer'].includes(dto.role) ? dto.role : 'viewer';
+    const mappedRole = dto.role === 'admin' ? 'tenant_admin' : dto.role;
+    const allowed = ['tenant_admin', 'manager', 'dispatcher', 'supervisor', 'driver', 'viewer'];
+    const role = allowed.includes(mappedRole) ? mappedRole : 'driver';
 
-    const user = await this.db.queryOne<{ id: string; email: string; role: string }>(
-      `INSERT INTO public.users (email, password_hash, tenant_id, role)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, email, role, created_at`,
-      [email, passwordHash, tenantId, role],
+    const user = await this.db.queryOne<{ id: string; email: string; created_at: string }>(
+      `INSERT INTO public.users (email, password_hash)
+       VALUES ($1, $2)
+       RETURNING id, email, created_at`,
+      [email, passwordHash],
     );
 
     if (user) {
       await this.db.query(
         `INSERT INTO public.profiles (id, tenant_id, first_name, last_name, role)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (id) DO NOTHING`,
-        [user.id, tenantId, dto.first_name || 'Agent', dto.last_name || 'SFTM', role],
+         VALUES ($1, $2, $3, $4, $5::public.user_role)
+         ON CONFLICT (id) DO UPDATE SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name, role = EXCLUDED.role`,
+        [user.id, tenantId, dto.first_name || 'Chauffeur', dto.last_name || 'SFTM', role],
       );
+      if (dto.vehicle_id) {
+        await this.db.query(
+          `INSERT INTO public.user_vehicle_access (tenant_id, user_id, vehicle_id)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (user_id, vehicle_id) DO NOTHING`,
+          [tenantId, user.id, dto.vehicle_id],
+        );
+      }
     }
-    return user;
+    return { ...user, role, vehicle_id: dto.vehicle_id || null };
   }
 
   async deleteSubUser(tenantId: string, currentUserId: string, id: string) {
     if (id === currentUserId) {
       throw new BadRequestException('Impossible de supprimer votre propre compte.');
     }
-    await this.db.query(`DELETE FROM public.users WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    const owned = await this.db.queryOne(
+      `SELECT id FROM public.profiles WHERE id = $1 AND tenant_id = $2`,
+      [id, tenantId],
+    );
+    if (!owned) throw new NotFoundException('Utilisateur introuvable.');
+    await this.db.query(`DELETE FROM public.users WHERE id = $1`, [id]);
     return { deleted: true, id };
+  }
+
+  async getMyVehicleAccess(tenantId: string, userId: string) {
+    await this.ensureUserVehicleTable();
+    const row = await this.db.queryOne<any>(
+      `SELECT p.first_name, p.last_name, p.role::text AS role,
+              uva.vehicle_id, v.name AS vehicle_name, v.license_plate
+       FROM public.profiles p
+       LEFT JOIN public.user_vehicle_access uva ON uva.user_id = p.id
+       LEFT JOIN public.vehicles v ON v.id = uva.vehicle_id
+       WHERE p.id = $1 AND p.tenant_id = $2`,
+      [userId, tenantId],
+    );
+    return row || { role: 'viewer', vehicle_id: null };
   }
 
   // ─── GPSWOX Send Command (Logs & GPRS/SMS Templates) ──────────────────────

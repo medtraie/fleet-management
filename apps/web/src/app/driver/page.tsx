@@ -52,16 +52,26 @@ export default function DriverPwaPage() {
     }
     const load = async () => {
       try {
-        const [vRes, tRes, cRes] = await Promise.all([
+        const [vRes, tRes, cRes, aRes] = await Promise.all([
           fetch(`${apiUrl}/api/v1/vehicles`, { headers: headers() }),
           fetch(`${apiUrl}/api/v1/fleet-tools/tasks`, { headers: headers() }),
           fetch(`${apiUrl}/api/v1/fleet-tools/chat`, { headers: headers() }),
+          fetch(`${apiUrl}/api/v1/fleet-intel/my-access`, { headers: headers() }),
         ]);
+        let assignedId = '';
+        if (aRes.ok) {
+          const acc = await aRes.json();
+          if (acc?.vehicle_id) assignedId = acc.vehicle_id;
+          if (acc?.first_name) {
+            setDvir((prev) => ({ ...prev, driver_name: `${acc.first_name} ${acc.last_name || ''}`.trim() }));
+          }
+        }
         if (vRes.ok) {
           const vs = await vRes.json();
           if (Array.isArray(vs)) {
             setVehicles(vs);
-            if (vs[0]) setVehicleId(vs[0].id);
+            if (assignedId) setVehicleId(assignedId);
+            else if (vs[0]) setVehicleId(vs[0].id);
           }
         }
         if (tRes.ok) {

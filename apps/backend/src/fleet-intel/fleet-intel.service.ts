@@ -36,6 +36,8 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(FleetIntelService.name);
   private cronTimer: NodeJS.Timeout | null = null;
   private gprsQueue: Queue | null = null;
+  private notifiedWaAlertIds = new Set<string>();
+  private notifiedMaintKeys = new Set<string>();
 
   constructor(
     private readonly db: DatabaseService,
@@ -685,7 +687,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       .filter(([, ok]) => ok === false)
       .map(([k]) => k);
     const status = failed.length > 0 || dto.defects ? 'defect' : 'ok';
-    return this.db.queryOne(
+    const created = await this.db.queryOne(
       `INSERT INTO public.vehicle_inspections
          (tenant_id, vehicle_id, driver_name, inspection_type, checklist, defects, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -700,6 +702,20 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         status,
       ],
     );
+    if (status === 'defect') {
+      const v = await this.db.queryOne<{ name: string }>(
+        `SELECT name FROM public.vehicles WHERE id = $1 LIMIT 1`,
+        [dto.vehicle_id],
+      );
+      const detail = dto.defects || failed.join(', ') || 'Anomalie signalée';
+      this.sendWhatsAppAlert(
+        tenantId,
+        `🔧 ANOMALIE DVIR (${v?.name || 'Véhicule'}) : ${detail}${dto.driver_name ? ` — Chauffeur: ${dto.driver_name}` : ''}`,
+        undefined,
+        'dvir',
+      ).catch(() => {});
+    }
+    return created;
   }
 
   async resolveInspection(tenantId: string, id: string) {
@@ -1274,6 +1290,19 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ─── SaaS Super Admin / Billing / Device Quota / SMS Gateway / Locale ─────
+  private readonly defaultWhatsappEvents: Record<string, boolean> = {
+    radar: true,
+    sos: true,
+    tow: true,
+    immobilizer: true,
+    documents: true,
+    epod: true,
+    dvir: true,
+    geofence: true,
+    fuel_theft: true,
+    maintenance: true,
+  };
+
   async getSaasAdmin(tenantId: string) {
     const tenant = await this.db.queryOne<any>(
       `SELECT id, name, subdomain, settings FROM public.tenants WHERE id = $1`,
@@ -1300,6 +1329,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       whatsapp_enabled: !!s.whatsapp_enabled,
       whatsapp_phone: s.whatsapp_phone || '',
       whatsapp_api_url: s.whatsapp_api_url || '',
+      whatsapp_events: { ...this.defaultWhatsappEvents, ...(s.whatsapp_events || {}) },
       preferred_language: s.preferred_language || 'fr',
       usedDevices: Number(devCount?.cnt || 0),
       usedVehicles: Number(vehCount?.cnt || 0),
@@ -1334,6 +1364,10 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       whatsapp_enabled: dto.whatsapp_enabled !== undefined ? !!dto.whatsapp_enabled : !!cur.whatsapp_enabled,
       whatsapp_phone: dto.whatsapp_phone !== undefined ? dto.whatsapp_phone : cur.whatsapp_phone || '',
       whatsapp_api_url: dto.whatsapp_api_url !== undefined ? dto.whatsapp_api_url : cur.whatsapp_api_url || '',
+      whatsapp_events:
+        dto.whatsapp_events !== undefined
+          ? { ...this.defaultWhatsappEvents, ...dto.whatsapp_events }
+          : { ...this.defaultWhatsappEvents, ...(cur.whatsapp_events || {}) },
       preferred_language: dto.preferred_language || cur.preferred_language || 'fr',
     };
     await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [JSON.stringify(merged), tenantId]);
@@ -1442,6 +1476,8 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     this.sendWhatsAppAlert(
       tenantId,
       `🚨 SFTMGPS RADAR: ${dto.vehicle_name || 'Véhicule'} à ${Math.round(dto.speed_kmh)} km/h (Limite ${dto.speed_limit} km/h • +${excess} km/h) - ${dto.radar_name || 'Radar'}`,
+      undefined,
+      'radar',
     ).catch(() => {});
     return created;
   }
@@ -1637,11 +1673,14 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ─── WhatsApp Instant Alerts (CallMeBot / Evolution / Meta / Webhook) ────
-  async sendWhatsAppAlert(tenantId: string, message: string, overridePhone?: string) {
+  async sendWhatsAppAlert(tenantId: string, message: string, overridePhone?: string, eventKey?: string) {
     const admin = await this.getSaasAdmin(tenantId);
     const phone = (overridePhone || admin.whatsapp_phone || '').replace(/\s+/g, '');
     if (!admin.whatsapp_enabled && !overridePhone) {
       return { sent: false, reason: 'WhatsApp désactivé' };
+    }
+    if (eventKey && !overridePhone && admin.whatsapp_events?.[eventKey] === false) {
+      return { sent: false, reason: `Événement WhatsApp "${eventKey}" désactivé` };
     }
     const apiUrl = admin.whatsapp_api_url;
     if (!apiUrl || !phone) {
@@ -1840,7 +1879,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
              VALUES ($1, $2, 'tow_alert', 'critical', $3, now())`,
             [tenantId, v.id, msg],
           );
-          this.sendWhatsAppAlert(tenantId, msg).catch(() => {});
+          this.sendWhatsAppAlert(tenantId, msg, undefined, 'tow').catch(() => {});
           events.push({ vehicle: v.name, type: 'tow_alert', distanceM: Math.round(distM) });
         }
       }
@@ -1863,7 +1902,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
              VALUES ($1, $2, 'auto_immobilize', 'critical', $3, now())`,
             [tenantId, v.id, msg],
           );
-          this.sendWhatsAppAlert(tenantId, msg).catch(() => {});
+          this.sendWhatsAppAlert(tenantId, msg, undefined, 'immobilizer').catch(() => {});
           events.push({ vehicle: v.name, type: 'auto_immobilize' });
         }
       }
@@ -1886,11 +1925,56 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
             [t.id, d.vehicle_id || null, threshold <= 7 ? 'critical' : 'warning', msg],
           );
           await this.db.query(`UPDATE public.vehicle_documents SET last_alert_level = $1 WHERE id = $2`, [threshold, d.id]);
-          this.sendWhatsAppAlert(t.id, msg).catch(() => {});
+          this.sendWhatsAppAlert(t.id, msg, undefined, 'documents').catch(() => {});
         }
       }
       // Anti-theft Tow & Night Auto-Immobilizer check
       await this.runAntiTheftCheck(t.id).catch(() => {});
+
+      // Maintenance overdue check (once per day per interval)
+      const intervals = await this.listServiceIntervals(t.id).catch(() => []);
+      const todayKey = new Date().toISOString().slice(0, 10);
+      for (const iv of intervals) {
+        if (iv.status === 'overdue') {
+          const mk = `${todayKey}:${iv.id}`;
+          if (!this.notifiedMaintKeys.has(mk)) {
+            this.notifiedMaintKeys.add(mk);
+            const msg = `🛠️ ENTRETIEN ÉCHU (${iv.vehicle_name}) : ${iv.name} — maintenance requise immédiatement.`;
+            this.sendWhatsAppAlert(t.id, msg, undefined, 'maintenance').catch(() => {});
+          }
+        }
+      }
+
+      // Forward recent Geofence / Fuel / Overspeed alerts to WhatsApp
+      const { rows: recentAlerts } = await this.db
+        .query<any>(
+          `SELECT a.id, a.type, a.message, v.name AS vehicle_name
+           FROM public.alerts a
+           LEFT JOIN public.vehicles v ON v.id = a.vehicle_id
+           WHERE a.tenant_id = $1
+             AND a.created_at >= now() - interval '90 seconds'
+             AND a.type IN ('geofence_enter', 'geofence_exit', 'fuel_theft', 'fuel_drop', 'overspeed', 'offline')`,
+          [t.id],
+        )
+        .catch(() => ({ rows: [] }));
+      for (const a of recentAlerts) {
+        if (this.notifiedWaAlertIds.has(a.id)) continue;
+        this.notifiedWaAlertIds.add(a.id);
+        if (this.notifiedWaAlertIds.size > 2000) this.notifiedWaAlertIds.clear();
+        const eventKey =
+          a.type === 'geofence_enter' || a.type === 'geofence_exit'
+            ? 'geofence'
+            : a.type === 'fuel_theft' || a.type === 'fuel_drop'
+              ? 'fuel_theft'
+              : 'radar';
+        const prefix = eventKey === 'geofence' ? '📍 ZONE' : eventKey === 'fuel_theft' ? '⛽ CARBURANT' : '⚡ ALERTE';
+        this.sendWhatsAppAlert(
+          t.id,
+          `${prefix} (${a.vehicle_name || 'Flotte'}) : ${a.message}`,
+          undefined,
+          eventKey,
+        ).catch(() => {});
+      }
     }
   }
 
@@ -1980,6 +2064,8 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       `📦 LIVRAISON e-POD SIGNÉE : ${dto.recipient_name}${vehicleName ? ` (${vehicleName})` : ''}${
         dto.notes ? ` — ${String(dto.notes).slice(0, 100)}` : ''
       }`,
+      undefined,
+      'epod',
     ).catch(() => {});
 
     return enriched;
@@ -2102,7 +2188,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
           [tenantId, vehicleId, msg],
         );
 
-    this.sendWhatsAppAlert(tenantId, msg).catch(() => {});
+    this.sendWhatsAppAlert(tenantId, msg, undefined, 'sos').catch(() => {});
     return { sent: true, alert };
   }
 

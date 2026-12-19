@@ -1822,11 +1822,12 @@ export function SftmIntelPanel({
                     whatsapp_enabled: saasData.whatsapp_enabled,
                     whatsapp_phone: saasData.whatsapp_phone,
                     whatsapp_api_url: saasData.whatsapp_api_url,
+                    whatsapp_events: saasData.whatsapp_events,
                   }),
                 });
-                say('Alertes WhatsApp sauvegardées.');
+                say('Alertes WhatsApp & préférences sauvegardées.');
               }}
-              className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 space-y-2"
+              className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 space-y-2.5"
             >
               <div className="flex items-center justify-between">
                 <p className="font-bold text-emerald-300 flex items-center gap-1.5">
@@ -1850,6 +1851,103 @@ export function SftmIntelPanel({
                 placeholder="URL API (CallMeBot / Evolution / Webhook: ?phone={phone}&text={message})"
                 className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
               />
+
+              {/* Selective Automatic Alert Toggles */}
+              <div className="p-2.5 rounded-xl bg-slate-950/60 border border-white/[0.08] space-y-1.5">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-bold text-cyan-300">Alertes automatiques à envoyer :</span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSaasData({
+                          ...saasData,
+                          whatsapp_events: {
+                            radar: true,
+                            sos: true,
+                            tow: true,
+                            immobilizer: true,
+                            documents: true,
+                            epod: true,
+                            dvir: true,
+                            geofence: true,
+                            fuel_theft: true,
+                            maintenance: true,
+                          },
+                        })
+                      }
+                      className="text-emerald-300 hover:underline cursor-pointer"
+                    >
+                      Tout
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSaasData({
+                          ...saasData,
+                          whatsapp_events: {
+                            radar: false,
+                            sos: false,
+                            tow: false,
+                            immobilizer: false,
+                            documents: false,
+                            epod: false,
+                            dvir: false,
+                            geofence: false,
+                            fuel_theft: false,
+                            maintenance: false,
+                          },
+                        })
+                      }
+                      className="text-rose-300 hover:underline cursor-pointer"
+                    >
+                      Aucun
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                  {[
+                    { key: 'radar', label: '📡 Radar / Survitesse' },
+                    { key: 'sos', label: '🆘 SOS Chauffeur' },
+                    { key: 'tow', label: '🚨 Remorquage (ACC OFF)' },
+                    { key: 'immobilizer', label: '🔒 Coupure Nocturne' },
+                    { key: 'geofence', label: '📍 Entrée/Sortie Zone' },
+                    { key: 'fuel_theft', label: '⛽ Vol / Chute Carburant' },
+                    { key: 'documents', label: '📄 Documents Expirants' },
+                    { key: 'maintenance', label: '🛠️ Entretien / Vidange' },
+                    { key: 'dvir', label: '🔧 Défaut DVIR' },
+                    { key: 'epod', label: '📦 Livraison e-POD' },
+                  ].map((ev) => {
+                    const checked = saasData.whatsapp_events?.[ev.key] !== false;
+                    return (
+                      <label
+                        key={ev.key}
+                        className={`flex items-center justify-between px-2 py-1.5 rounded-lg border cursor-pointer ${
+                          checked
+                            ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-100'
+                            : 'bg-slate-900/70 border-white/[0.06] text-slate-400'
+                        }`}
+                      >
+                        <span className="truncate pr-1">{ev.label}</span>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setSaasData({
+                              ...saasData,
+                              whatsapp_events: {
+                                ...(saasData.whatsapp_events || {}),
+                                [ev.key]: e.target.checked,
+                              },
+                            })
+                          }
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="flex gap-1.5">
                 <button type="submit" className="flex-1 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
                   Enregistrer WhatsApp

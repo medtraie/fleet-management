@@ -195,6 +195,22 @@ export function SftmModulePanel({
     };
   }, [socket]);
 
+  // Fast fallback polling when Chat tab is open & socket is disconnected/reconnecting
+  useEffect(() => {
+    if (tab !== 'chat' || chatSub !== 'chat') return;
+    const timer = setInterval(async () => {
+      if (socket?.connected) return;
+      try {
+        const r = await fetch(`${apiUrl}/api/v1/fleet-tools/chat`, { headers: authHeaders() });
+        if (r.ok) {
+          const rows = await r.json();
+          if (Array.isArray(rows)) setChatList(rows);
+        }
+      } catch {}
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [tab, chatSub, socket, apiUrl]);
+
   useEffect(() => {
     if (tab === 'chat' && chatSub === 'chat') {
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });

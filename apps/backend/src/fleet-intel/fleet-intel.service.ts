@@ -1868,7 +1868,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ─── Live ETA & Digital Proof of Delivery (e-POD) ─────────────────────────
-  async listDeliveryPods(tenantId: string) {
+  private async ensureDeliveryPodsTable() {
     await this.db.query(`
       CREATE TABLE IF NOT EXISTS public.delivery_pods (
         id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -1884,6 +1884,10 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         delivered_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     `);
+  }
+
+  async listDeliveryPods(tenantId: string) {
+    await this.ensureDeliveryPodsTable();
     const { rows } = await this.db.query(
       `SELECT p.*, v.name AS vehicle_name
        FROM public.delivery_pods p
@@ -1897,6 +1901,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
 
   async createDeliveryPod(tenantId: string, dto: any) {
     if (!dto.recipient_name) throw new BadRequestException('Nom du destinataire requis.');
+    await this.ensureDeliveryPodsTable();
     return this.db.queryOne(
       `INSERT INTO public.delivery_pods
          (tenant_id, vehicle_id, task_id, recipient_name, signature_data, photo_data, latitude, longitude, notes)

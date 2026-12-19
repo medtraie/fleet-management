@@ -25,13 +25,30 @@ export const useSocket = () => useContext(SocketContext);
 export function RootProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(createQueryClient);
   const [socket, setSocket] = useState<Socket | null>(null);
+  const [token, setToken] = useState<string>('');
+
+  // Watch localStorage for access_token so login -> dashboard connects Socket.IO immediately without page reload
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncToken = () => {
+      const t = localStorage.getItem('access_token') || '';
+      setToken((prev) => (prev !== t ? t : prev));
+    };
+    syncToken();
+    const timer = setInterval(syncToken, 1500);
+    window.addEventListener('storage', syncToken);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('storage', syncToken);
+    };
+  }, []);
 
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
-    if (!token) return;
+    if (!token) {
+      setSocket(null);
+      return;
+    }
 
-    // WebSocket DOIT se connecter directement au backend (port 3001)
-    // car Next.js ne proxy pas les connexions WebSocket via rewrites()
     const getSocketUrl = () => {
       if (typeof window !== 'undefined') {
         if (window.location.protocol === 'https:') {
@@ -46,8 +63,8 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
       auth: { token },
       transports: ['websocket', 'polling'],
       reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 2000,
+      reconnectionAttempts: 20,
+      reconnectionDelay: 1500,
     });
 
     socketInstance.on('connect', () => {
@@ -67,7 +84,7 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
     return () => {
       socketInstance.disconnect();
     };
-  }, []);
+  }, [token]);
 
   return (
     <QueryClientProvider client={queryClient}>

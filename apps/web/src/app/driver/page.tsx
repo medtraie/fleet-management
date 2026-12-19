@@ -1230,7 +1230,11 @@ export default function DriverPwaPage() {
                     canvasRef.current?.getContext('2d')?.clearRect(0, 0, 360, 150);
                     say('✅ Preuve de livraison e-POD enregistrée !');
                   } else {
-                    say('Erreur lors de l’envoi e-POD.', 'err');
+                    const errBody = await r.json().catch(() => ({}));
+                    const errMsg = Array.isArray(errBody?.message)
+                      ? errBody.message.join(', ')
+                      : errBody?.message || `HTTP ${r.status}`;
+                    say(`Erreur e-POD : ${errMsg}`, 'err');
                   }
                 } finally {
                   setPodSubmitting(false);
@@ -1319,7 +1323,26 @@ export default function DriverPwaPage() {
                     const f = e.target.files?.[0];
                     if (!f) return;
                     const reader = new FileReader();
-                    reader.onload = () => setPhoto(String(reader.result || ''));
+                    reader.onload = () => {
+                      const rawUrl = String(reader.result || '');
+                      const img = new Image();
+                      img.onload = () => {
+                        const maxW = 1024;
+                        const scale = img.width > maxW ? maxW / img.width : 1;
+                        const c = document.createElement('canvas');
+                        c.width = Math.round(img.width * scale);
+                        c.height = Math.round(img.height * scale);
+                        const ctx = c.getContext('2d');
+                        if (ctx) {
+                          ctx.drawImage(img, 0, 0, c.width, c.height);
+                          setPhoto(c.toDataURL('image/jpeg', 0.72));
+                        } else {
+                          setPhoto(rawUrl);
+                        }
+                      };
+                      img.onerror = () => setPhoto(rawUrl);
+                      img.src = rawUrl;
+                    };
                     reader.readAsDataURL(f);
                   }}
                   className="hidden"

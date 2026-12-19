@@ -1,8 +1,9 @@
-import { Injectable, BadRequestException, NotFoundException, UnauthorizedException, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, UnauthorizedException, OnModuleInit, OnModuleDestroy, Logger, Optional } from '@nestjs/common';
 import { randomBytes, scryptSync } from 'crypto';
 import * as net from 'net';
 import { Queue } from 'bullmq';
 import { DatabaseService } from '../database/database.service';
+import { TelemetryGateway } from '../telemetry/telemetry.gateway';
 import { sendSmtpMail } from './smtp.helper';
 import { SCDB_MOROCCO_RADARS } from './scdb-morocco-radars';
 
@@ -36,7 +37,10 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   private cronTimer: NodeJS.Timeout | null = null;
   private gprsQueue: Queue | null = null;
 
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    @Optional() private readonly telemetryGateway?: TelemetryGateway,
+  ) {}
 
   onModuleInit() {
     const redisHost = process.env.REDIS_HOST || '127.0.0.1';
@@ -1902,7 +1906,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   async createDeliveryPod(tenantId: string, dto: any) {
     if (!dto.recipient_name) throw new BadRequestException('Nom du destinataire requis.');
     await this.ensureDeliveryPodsTable();
-    return this.db.queryOne(
+    const created = await this.db.queryOne<any>(
       `INSERT INTO public.delivery_pods
          (tenant_id, vehicle_id, task_id, recipient_name, signature_data, photo_data, latitude, longitude, notes)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -1914,11 +1918,48 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         dto.recipient_name,
         dto.signature_data || null,
         dto.photo_data || null,
-        dto.latitude !== undefined && dto.latitude !== '' ? Number(dto.latitude) : null,
-        dto.longitude !== undefined && dto.longitude !== '' ? Number(dto.longitude) : null,
+        dto.latitude !== undefined && dto.latitude !== '' && dto.latitude !== null ? Number(dto.latitude) : null,
+        dto.longitude !== undefined && dto.longitude !== '' && dto.longitude !== null ? Number(dto.longitude) : null,
         dto.notes || null,
       ],
     );
+
+    let vehicleName: string | null = null;
+    if (created?.vehicle_id) {
+      const v = await this.db.queryOne<{ name: string }>(
+        `SELECT name FROM public.vehicles WHERE id = $1 LIMIT 1`,
+        [created.vehicle_id],
+      );
+      vehicleName = v?.name || null;
+    }
+
+    // Auto-complete linked mission & broadcast real-time task update
+    if (dto.task_id) {
+      const updatedTask = await this.db
+        .queryOne<any>(
+          `UPDATE public.fleet_tasks
+           SET status = 'completed'
+           WHERE id = $1 AND tenant_id = $2
+           RETURNING *, delivery_lat::float AS delivery_lat, delivery_lng::float AS delivery_lng`,
+          [dto.task_id, tenantId],
+        )
+        .catch(() => null);
+      if (updatedTask) {
+        this.telemetryGateway?.broadcastTask(tenantId, { ...updatedTask, vehicle_name: vehicleName });
+      }
+    }
+
+    const enriched = { ...created, vehicle_name: vehicleName };
+    this.telemetryGateway?.broadcastEpod(tenantId, enriched);
+
+    this.sendWhatsAppAlert(
+      tenantId,
+      `📦 LIVRAISON e-POD SIGNÉE : ${dto.recipient_name}${vehicleName ? ` (${vehicleName})` : ''}${
+        dto.notes ? ` — ${String(dto.notes).slice(0, 100)}` : ''
+      }`,
+    ).catch(() => {});
+
+    return enriched;
   }
 
   async deleteDeliveryPod(tenantId: string, id: string) {
@@ -1927,10 +1968,13 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   }
 
   async computeLiveEta(tenantId: string, vehicleId: string, destLat: number, destLng: number) {
-    const latest = await this.db.queryOne<{ lat: number; lng: number; speed: number }>(
-      `SELECT latitude::float AS lat, longitude::float AS lng, speed::float AS speed
-       FROM public.gps_telemetry WHERE vehicle_id = $1 ORDER BY timestamp DESC LIMIT 1`,
-      [vehicleId],
+    const latest = await this.db.queryOne<{ lat: number; lng: number; speed: number; vehicle_name: string }>(
+      `SELECT t.latitude::float AS lat, t.longitude::float AS lng, t.speed::float AS speed, v.name AS vehicle_name
+       FROM public.gps_telemetry t
+       JOIN public.vehicles v ON v.id = t.vehicle_id
+       WHERE t.vehicle_id = $1 AND v.tenant_id = $2
+       ORDER BY t.timestamp DESC LIMIT 1`,
+      [vehicleId, tenantId],
     );
     if (!latest) return { available: false, distanceKm: 0, etaMinutes: 0 };
     const distKm =
@@ -1940,10 +1984,15 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       ) * 1.18; // road factor
     const effectiveSpeed = Math.max(35, latest.speed || 45);
     const etaMinutes = Math.max(1, Math.round((distKm / effectiveSpeed) * 60));
+    const arrivalTimeIso = new Date(Date.now() + etaMinutes * 60_000).toISOString();
     return {
       available: true,
+      vehicleName: latest.vehicle_name,
+      vehicleLat: latest.lat,
+      vehicleLng: latest.lng,
       distanceKm: Math.round(distKm * 10) / 10,
       etaMinutes,
+      arrivalTimeIso,
       currentSpeed: Math.round(latest.speed || 0),
     };
   }

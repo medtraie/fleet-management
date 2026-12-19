@@ -111,4 +111,14 @@ export class TelemetryGateway
     const tenantRoom = `tenant_${tenantId}`;
     this.server.to(tenantRoom).emit('chat:new', payload);
   }
+
+  broadcastTask(tenantId: string, payload: any) {
+    const tenantRoom = `tenant_${tenantId}`;
+    this.server.to(tenantRoom).emit('task:update', payload);
+  }
+
+  broadcastEpod(tenantId: string, payload: any) {
+    const tenantRoom = `tenant_${tenantId}`;
+    this.server.to(tenantRoom).emit('epod:new', payload);
+  }
 }

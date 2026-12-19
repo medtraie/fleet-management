@@ -138,8 +138,12 @@ export function SftmModulePanel({
     priority: 'high',
     pickup_address: '',
     delivery_address: '',
+    delivery_lat: '',
+    delivery_lng: '',
     due_at: '',
+    notes: '',
   });
+  const [taskFilter, setTaskFilter] = useState<'all' | 'active' | 'completed'>('all');
   const [expForm, setExpForm] = useState({
     vehicle_id: '',
     category: 'toll',
@@ -190,8 +194,22 @@ export function SftmModulePanel({
       });
     };
     socket.on('chat:new', onChatNew);
+    const onTaskUpdate = (t: any) => {
+      if (!t?.id) return;
+      setTasksList((prev) => {
+        const idx = prev.findIndex((x) => x.id === t.id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], ...t };
+          return copy;
+        }
+        return [t, ...prev];
+      });
+    };
+    socket.on('task:update', onTaskUpdate);
     return () => {
       socket.off('chat:new', onChatNew);
+      socket.off('task:update', onTaskUpdate);
     };
   }, [socket]);
 
@@ -460,9 +478,19 @@ export function SftmModulePanel({
       body: JSON.stringify(taskForm),
     });
     if (res.ok) {
-      setTaskForm({ vehicle_id: '', title: '', priority: 'high', pickup_address: '', delivery_address: '', due_at: '' });
+      setTaskForm({
+        vehicle_id: '',
+        title: '',
+        priority: 'high',
+        pickup_address: '',
+        delivery_address: '',
+        delivery_lat: '',
+        delivery_lng: '',
+        due_at: '',
+        notes: '',
+      });
       setShowForm(false);
-      showToast('Mission planifiée !');
+      showToast('Mission planifiée et envoyée au chauffeur !');
       loadTabData();
     }
   };
@@ -1572,12 +1600,54 @@ export function SftmModulePanel({
 
           {tasksSub === 'tasks' ? (
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
-              <button
-                onClick={() => setShowForm(!showForm)}
-                className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <ClipboardList className="w-4 h-4" /> Nouvelle Mission / Livraison
-              </button>
+              {/* KPI Strip */}
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/25">
+                  <span className="text-amber-300 font-black block text-sm">
+                    {tasksList.filter((t) => ['pending', 'accepted'].includes(t.status)).length}
+                  </span>
+                  <span className="text-slate-400">En attente</span>
+                </div>
+                <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-400/25">
+                  <span className="text-cyan-300 font-black block text-sm">
+                    {tasksList.filter((t) => ['in_progress', 'en_route', 'arrived'].includes(t.status)).length}
+                  </span>
+                  <span className="text-slate-400">En cours</span>
+                </div>
+                <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-400/25">
+                  <span className="text-emerald-300 font-black block text-sm">
+                    {tasksList.filter((t) => t.status === 'completed').length}
+                  </span>
+                  <span className="text-slate-400">Livrées</span>
+                </div>
+              </div>
+
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => setShowForm(!showForm)}
+                  className="flex-1 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <ClipboardList className="w-4 h-4" /> Nouvelle Mission
+                </button>
+                <div className="flex rounded-xl bg-slate-950 border border-slate-800 p-0.5 text-[10px] font-bold">
+                  {[
+                    { id: 'all' as const, lbl: 'Toutes' },
+                    { id: 'active' as const, lbl: 'Actives' },
+                    { id: 'completed' as const, lbl: 'Livrées' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setTaskFilter(f.id)}
+                      className={`px-2 py-1 rounded-lg cursor-pointer ${
+                        taskFilter === f.id ? 'bg-cyan-600 text-white' : 'text-slate-400'
+                      }`}
+                    >
+                      {f.lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {showForm && (
                 <form onSubmit={handleCreateTask} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
@@ -1609,6 +1679,30 @@ export function SftmModulePanel({
                       <option value="urgent">Urgente</option>
                     </select>
                   </div>
+                  {pois.length > 0 && (
+                    <select
+                      defaultValue=""
+                      onChange={(e) => {
+                        const p = pois.find((x) => x.id === e.target.value);
+                        if (p) {
+                          setTaskForm({
+                            ...taskForm,
+                            delivery_address: p.name + (p.description ? ` (${p.description})` : ''),
+                            delivery_lat: String(p.latitude ?? ''),
+                            delivery_lng: String(p.longitude ?? ''),
+                          });
+                        }
+                      }}
+                      className="w-full bg-slate-900 border border-cyan-500/30 rounded-xl px-2.5 py-2 text-cyan-200"
+                    >
+                      <option value="">📍 Remplir destination depuis un POI...</option>
+                      {pois.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({Number(p.latitude).toFixed(3)}, {Number(p.longitude).toFixed(3)})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <input
                     placeholder="Adresse de départ"
                     value={taskForm.pickup_address}
@@ -1621,44 +1715,127 @@ export function SftmModulePanel({
                     onChange={(e) => setTaskForm({ ...taskForm, delivery_address: e.target.value })}
                     className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
                   />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      placeholder="Lat livraison (ex: 33.57)"
+                      value={taskForm.delivery_lat}
+                      onChange={(e) => setTaskForm({ ...taskForm, delivery_lat: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-slate-100 font-mono text-[11px]"
+                    />
+                    <input
+                      placeholder="Lng livraison (ex: -7.59)"
+                      value={taskForm.delivery_lng}
+                      onChange={(e) => setTaskForm({ ...taskForm, delivery_lng: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-slate-100 font-mono text-[11px]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="datetime-local"
+                      value={taskForm.due_at}
+                      onChange={(e) => setTaskForm({ ...taskForm, due_at: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-1.5 text-slate-200 text-[10px]"
+                    />
+                    <input
+                      placeholder="Client / Tél / Notes"
+                      value={taskForm.notes}
+                      onChange={(e) => setTaskForm({ ...taskForm, notes: e.target.value })}
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-slate-100"
+                    />
+                  </div>
                   <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
-                    Dispatcher la mission
+                    Dispatcher la mission (Temps Réel)
                   </button>
                 </form>
               )}
 
-              {tasksList.map((t) => (
-                <div key={t.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-2">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <p className="text-xs font-bold text-slate-100">{t.title}</p>
-                      <p className="text-[10px] text-cyan-400">
-                        {t.vehicle_name || 'Non assigné'} • Priorité {t.priority}
-                      </p>
+              {tasksList
+                .filter((t) =>
+                  taskFilter === 'all'
+                    ? true
+                    : taskFilter === 'completed'
+                      ? t.status === 'completed'
+                      : t.status !== 'completed',
+                )
+                .map((t) => {
+                  const veh = vehiclesList.find((v) => v.vehicleId === t.vehicle_id);
+                  let etaBadge: string | null = null;
+                  if (veh?.latitude && veh?.longitude && t.delivery_lat && t.delivery_lng && t.status !== 'completed') {
+                    const R = 6371;
+                    const dLat = ((t.delivery_lat - veh.latitude) * Math.PI) / 180;
+                    const dLon = ((t.delivery_lng - veh.longitude) * Math.PI) / 180;
+                    const a =
+                      Math.sin(dLat / 2) ** 2 +
+                      Math.cos((veh.latitude * Math.PI) / 180) *
+                        Math.cos((t.delivery_lat * Math.PI) / 180) *
+                        Math.sin(dLon / 2) ** 2;
+                    const distKm = Math.round(R * 2 * Math.asin(Math.sqrt(a)) * 1.18 * 10) / 10;
+                    const etaMin = Math.max(1, Math.round((distKm / Math.max(35, veh.speed || 45)) * 60));
+                    etaBadge = `⏱️ ~${etaMin} min • ${distKm} km`;
+                  }
+                  return (
+                    <div key={t.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-2">
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-slate-100">{t.title}</p>
+                          <p className="text-[10px] text-cyan-400">
+                            {t.vehicle_name || 'Non assigné'} • Priorité {t.priority}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {t.delivery_lat && t.delivery_lng && (
+                            <button
+                              type="button"
+                              onClick={() => onFocusCoords(Number(t.delivery_lat), Number(t.delivery_lng))}
+                              title="Voir destination sur la carte"
+                              className="p-1 rounded-lg bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 cursor-pointer"
+                            >
+                              <MapPin className="w-3 h-3" />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDelete('/api/v1/fleet-tools/tasks', t.id)}
+                            className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      {t.delivery_address && (
+                        <p className="text-[11px] text-slate-300">📍 {t.delivery_address}</p>
+                      )}
+                      {t.notes && <p className="text-[10px] text-slate-400">📝 {t.notes}</p>}
+                      {etaBadge && (
+                        <div className="inline-block px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-bold text-emerald-300">
+                          {etaBadge}
+                        </div>
+                      )}
+                      <div className="grid grid-cols-5 gap-1 pt-1">
+                        {[
+                          { id: 'pending', lbl: 'Attente' },
+                          { id: 'accepted', lbl: 'Acceptée' },
+                          { id: 'en_route', lbl: 'En route' },
+                          { id: 'arrived', lbl: 'Arrivé' },
+                          { id: 'completed', lbl: 'Livrée' },
+                        ].map((st) => (
+                          <button
+                            key={st.id}
+                            onClick={() => handleTaskStatus(t.id, st.id)}
+                            className={`py-1 rounded-lg text-[9px] font-bold cursor-pointer ${
+                              t.status === st.id
+                                ? st.id === 'completed'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-cyan-600 text-white'
+                                : 'bg-slate-900 text-slate-400'
+                            }`}
+                          >
+                            {st.lbl}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <button
-                      onClick={() => handleDelete('/api/v1/fleet-tools/tasks', t.id)}
-                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  {t.delivery_address && <p className="text-[11px] text-slate-400">Destination: {t.delivery_address}</p>}
-                  <div className="flex gap-1 pt-1">
-                    {['pending', 'in_progress', 'completed'].map((st) => (
-                      <button
-                        key={st}
-                        onClick={() => handleTaskStatus(t.id, st)}
-                        className={`flex-1 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
-                          t.status === st ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'
-                        }`}
-                      >
-                        {st === 'pending' ? 'Attente' : st === 'in_progress' ? 'En cours' : 'Terminée'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
+                  );
+                })}
             </div>
           ) : (
             <div className="flex-1 overflow-y-auto p-3 space-y-3">

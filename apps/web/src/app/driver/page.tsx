@@ -100,7 +100,9 @@ export default function DriverPwaPage() {
   const [shiftStatus, setShiftStatus] = useState<'active' | 'pause' | 'off'>('active');
   const lastGpsPushRef = useRef<number>(0);
 
-  // ─── e-POD State ───────────────────────────────────────────────────────────
+  // ─── e-POD & Mission Link State ────────────────────────────────────────────
+  const [selectedTaskId, setSelectedTaskId] = useState('');
+  const [taskFilter, setTaskFilter] = useState<'active' | 'completed'>('active');
   const [recipient, setRecipient] = useState('');
   const [podNotes, setPodNotes] = useState('');
   const [photo, setPhoto] = useState('');
@@ -235,6 +237,28 @@ export default function DriverPwaPage() {
           navigator.vibrate?.([80, 40, 80]);
         } catch {}
       }
+    });
+
+    s.on('task:update', (t: any) => {
+      if (!t?.id) return;
+      setTasks((prev) => {
+        const idx = prev.findIndex((x) => x.id === t.id);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], ...t };
+          return copy;
+        }
+        try {
+          navigator.vibrate?.([100, 50, 100]);
+        } catch {}
+        say(`📦 Nouvelle mission : ${t.title}`);
+        return [t, ...prev];
+      });
+    });
+
+    s.on('epod:new', (pod: any) => {
+      if (!pod?.id) return;
+      setPods((prev) => (prev.some((x) => x.id === pod.id) ? prev : [pod, ...prev]));
     });
 
     socketRef.current = s;
@@ -447,6 +471,25 @@ export default function DriverPwaPage() {
     setAccessInfo(null);
     setEmail('');
     setPassword('');
+  };
+
+  const updateMissionStatus = async (taskId: string, status: string, label: string) => {
+    try {
+      const r = await fetch(`${apiUrl}/api/v1/fleet-tools/tasks/${taskId}/status`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({ status }),
+      });
+      if (r.ok) {
+        const updated = await r.json().catch(() => null);
+        setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, ...(updated || {}), status } : t)));
+        say(`Mission : ${label}`);
+      } else {
+        say('Impossible de mettre à jour le statut.', 'err');
+      }
+    } catch {
+      say('Erreur réseau.', 'err');
+    }
   };
 
   const handleTriggerSos = async () => {
@@ -1114,79 +1157,184 @@ export default function DriverPwaPage() {
           </div>
         )}
 
-        {/* ─── TAB 2: MISSIONS ─── */}
+        {/* ─── TAB 2: MISSIONS (Live ETA + Lifecycle + 1-Tap Nav) ─── */}
         {tab === 'tasks' && (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
               <h2 className="font-black text-cyan-300 uppercase text-[11px]">
-                Missions Assignées ({visibleTasks.length})
+                Missions ({visibleTasks.filter((t) => (taskFilter === 'active' ? t.status !== 'completed' : t.status === 'completed')).length})
               </h2>
-              <button
-                type="button"
-                onClick={() => loadDriverWorkspace(token)}
-                className="text-[10px] text-emerald-300 font-bold flex items-center gap-1"
-              >
-                <RefreshCw className="w-3 h-3" /> Actualiser
-              </button>
+              <div className="flex items-center gap-1.5">
+                <div className="flex rounded-xl bg-slate-950 p-0.5 border border-white/[0.08] text-[10px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setTaskFilter('active')}
+                    className={`px-2.5 py-1 rounded-lg ${taskFilter === 'active' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'}`}
+                  >
+                    Actives
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTaskFilter('completed')}
+                    className={`px-2.5 py-1 rounded-lg ${taskFilter === 'completed' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}`}
+                  >
+                    Livrées
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => loadDriverWorkspace(token)}
+                  className="p-1.5 rounded-xl bg-white/[0.05] text-emerald-300"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
 
-            {visibleTasks.length === 0 ? (
+            {visibleTasks.filter((t) => (taskFilter === 'active' ? t.status !== 'completed' : t.status === 'completed')).length === 0 ? (
               <div className="text-center text-slate-500 py-14 rounded-[26px] bg-white/[0.02] border border-white/[0.06] space-y-1">
                 <ListChecks className="w-8 h-8 mx-auto text-slate-600 mb-1" />
-                <p className="font-bold text-slate-400">Aucune mission en attente</p>
-                <p className="text-[10px]">Les missions envoyées par le dispatch apparaîtront ici.</p>
+                <p className="font-bold text-slate-400">
+                  {taskFilter === 'active' ? 'Aucune mission active' : 'Aucune mission livrée'}
+                </p>
+                <p className="text-[10px]">Les missions envoyées par le dispatch apparaissent ici en direct.</p>
               </div>
             ) : (
-              visibleTasks.map((t) => {
-                const navQuery =
-                  t.latitude && t.longitude
-                    ? `${t.latitude},${t.longitude}`
-                    : encodeURIComponent(t.address || t.title || 'Casablanca');
-                return (
-                  <div
-                    key={t.id}
-                    className="p-4 rounded-[24px] bg-white/[0.04] border border-white/[0.09] space-y-2.5"
-                  >
-                    <div className="flex justify-between items-start gap-2">
-                      <div>
-                        <span className="font-black text-white text-sm">{t.title}</span>
-                        {t.priority && (
-                          <span className="ml-2 px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[9px] font-bold uppercase">
-                            {t.priority}
+              visibleTasks
+                .filter((t) => (taskFilter === 'active' ? t.status !== 'completed' : t.status === 'completed'))
+                .map((t) => {
+                  const destLat = t.delivery_lat ?? t.latitude;
+                  const destLng = t.delivery_lng ?? t.longitude;
+                  const destAddr = t.delivery_address || t.address;
+                  const navQuery =
+                    destLat && destLng
+                      ? `${destLat},${destLng}`
+                      : encodeURIComponent(destAddr || t.title || 'Casablanca');
+
+                  let liveEta: { km: number; min: number } | null = null;
+                  if (coords.lat && coords.lng && destLat && destLng && t.status !== 'completed') {
+                    const R = 6371;
+                    const dLat = ((Number(destLat) - coords.lat) * Math.PI) / 180;
+                    const dLon = ((Number(destLng) - coords.lng) * Math.PI) / 180;
+                    const a =
+                      Math.sin(dLat / 2) ** 2 +
+                      Math.cos((coords.lat * Math.PI) / 180) *
+                        Math.cos((Number(destLat) * Math.PI) / 180) *
+                        Math.sin(dLon / 2) ** 2;
+                    const km = Math.round(R * 2 * Math.asin(Math.sqrt(a)) * 1.18 * 10) / 10;
+                    const min = Math.max(1, Math.round((km / Math.max(35, coords.speedKmh || 45)) * 60));
+                    liveEta = { km, min };
+                  }
+
+                  const statusMap: Record<string, string> = {
+                    pending: 'En attente',
+                    accepted: 'Acceptée',
+                    en_route: 'En route',
+                    arrived: 'Arrivé',
+                    completed: 'Livrée ✓',
+                    failed: 'Échec',
+                  };
+
+                  return (
+                    <div
+                      key={t.id}
+                      className="p-4 rounded-[24px] bg-white/[0.04] border border-white/[0.09] space-y-2.5"
+                    >
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <span className="font-black text-white text-sm">{t.title}</span>
+                          {t.priority && (
+                            <span className="ml-2 px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[9px] font-bold uppercase">
+                              {t.priority}
+                            </span>
+                          )}
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase shrink-0">
+                          {statusMap[t.status] || t.status || 'Assignée'}
+                        </span>
+                      </div>
+
+                      {t.pickup_address && (
+                        <p className="text-[11px] text-slate-400">🏭 Départ : {t.pickup_address}</p>
+                      )}
+                      {destAddr && <p className="text-[11px] text-slate-200">📍 Livraison : {destAddr}</p>}
+                      {t.notes && <p className="text-[10px] text-cyan-200/90">📝 {t.notes}</p>}
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {liveEta && (
+                          <span className="px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-[10px] font-black text-cyan-200">
+                            ⏱️ ETA ~{liveEta.min} min • {liveEta.km} km
+                          </span>
+                        )}
+                        {t.due_at && (
+                          <span className="text-[10px] text-slate-400">
+                            🕒 {new Date(t.due_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
                           </span>
                         )}
                       </div>
-                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase shrink-0">
-                        {t.status || 'Assignée'}
-                      </span>
-                    </div>
-                    {t.address && <p className="text-[11px] text-slate-300">📍 {t.address}</p>}
-                    {t.due_at && (
-                      <p className="text-[10px] text-slate-400">
-                        🕒 Échéance : {new Date(t.due_at).toLocaleString('fr-FR')}
-                      </p>
-                    )}
 
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <a
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${navQuery}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="py-2.5 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 font-bold text-[11px] flex items-center justify-center gap-1 active:scale-95"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" /> Naviguer GPS
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => setTab('epod')}
-                        className="py-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 font-bold text-[11px] active:scale-95"
-                      >
-                        ✍️ Signer e-POD
-                      </button>
+                      {t.status !== 'completed' && (
+                        <div className="grid grid-cols-3 gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => updateMissionStatus(t.id, 'accepted', 'Mission acceptée')}
+                            className={`py-2 rounded-xl text-[10px] font-black border ${
+                              t.status === 'accepted'
+                                ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                                : 'bg-white/[0.05] text-slate-200 border-white/[0.1]'
+                            }`}
+                          >
+                            👍 Accepter
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateMissionStatus(t.id, 'en_route', 'En route vers client')}
+                            className={`py-2 rounded-xl text-[10px] font-black border ${
+                              t.status === 'en_route'
+                                ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                : 'bg-white/[0.05] text-slate-200 border-white/[0.1]'
+                            }`}
+                          >
+                            🚚 En route
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateMissionStatus(t.id, 'arrived', 'Arrivé chez le client')}
+                            className={`py-2 rounded-xl text-[10px] font-black border ${
+                              t.status === 'arrived'
+                                ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                                : 'bg-white/[0.05] text-slate-200 border-white/[0.1]'
+                            }`}
+                          >
+                            📍 Arrivé
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-2 pt-0.5">
+                        <a
+                          href={`https://www.google.com/maps/dir/?api=1&destination=${navQuery}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="py-2.5 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 font-bold text-[11px] flex items-center justify-center gap-1 active:scale-95"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" /> Naviguer GPS
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTaskId(t.id);
+                            if (t.notes && !podNotes) setPodNotes(t.notes);
+                            setTab('epod');
+                          }}
+                          className="py-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 font-bold text-[11px] active:scale-95"
+                        >
+                          ✍️ Livrer &amp; e-POD
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })
+                  );
+                })
             )}
           </div>
         )}
@@ -1212,6 +1360,7 @@ export default function DriverPwaPage() {
                     headers: authHeaders(),
                     body: JSON.stringify({
                       vehicle_id: vehicleId,
+                      task_id: selectedTaskId || null,
                       recipient_name: recipient,
                       notes: podNotes,
                       signature_data: sig,
@@ -1222,13 +1371,19 @@ export default function DriverPwaPage() {
                   });
                   if (r.ok) {
                     const created = await r.json().catch(() => null);
-                    if (created) setPods((prev) => [created, ...prev]);
+                    if (created) setPods((prev) => (prev.some((x) => x.id === created.id) ? prev : [created, ...prev]));
+                    if (selectedTaskId) {
+                      setTasks((prev) =>
+                        prev.map((t) => (t.id === selectedTaskId ? { ...t, status: 'completed' } : t)),
+                      );
+                    }
+                    setSelectedTaskId('');
                     setRecipient('');
                     setPodNotes('');
                     setPhoto('');
                     hasSignatureRef.current = false;
                     canvasRef.current?.getContext('2d')?.clearRect(0, 0, 360, 150);
-                    say('✅ Preuve de livraison e-POD enregistrée !');
+                    say('✅ e-POD enregistré et mission clôturée !');
                   } else {
                     const errBody = await r.json().catch(() => ({}));
                     const errMsg = Array.isArray(errBody?.message)
@@ -1251,6 +1406,23 @@ export default function DriverPwaPage() {
                 </span>
               </div>
 
+              {visibleTasks.filter((t) => t.status !== 'completed').length > 0 && (
+                <select
+                  value={selectedTaskId}
+                  onChange={(e) => setSelectedTaskId(e.target.value)}
+                  className="w-full bg-slate-950 border border-cyan-400/35 rounded-2xl px-3.5 py-2.5 text-cyan-200 text-xs outline-none"
+                >
+                  <option value="">📦 Lier à une mission active (optionnel)</option>
+                  {visibleTasks
+                    .filter((t) => t.status !== 'completed')
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                </select>
+              )}
+
               <input
                 required
                 value={recipient}
@@ -1258,6 +1430,24 @@ export default function DriverPwaPage() {
                 placeholder="Nom & Prénom du destinataire *"
                 className="w-full bg-slate-950 border border-white/[0.12] rounded-2xl px-3.5 py-3 text-slate-100 outline-none focus:border-emerald-400"
               />
+
+              {/* Quick Condition Chips */}
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                {['Livré conforme ✅', 'Remis au gardien 🏢', 'Colis endommagé ⚠️'].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setPodNotes(chip)}
+                    className={`px-2.5 py-1 rounded-full border text-[10px] font-bold whitespace-nowrap shrink-0 ${
+                      podNotes === chip
+                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                        : 'bg-white/[0.05] border-white/[0.1] text-slate-300'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
 
               <div className="space-y-1">
                 <div className="flex justify-between text-[10px] text-slate-400">

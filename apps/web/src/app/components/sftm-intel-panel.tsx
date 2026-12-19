@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useSocket } from '@/providers/root-providers';
 import {
   Route as RouteIcon,
   Fuel,
@@ -127,9 +128,12 @@ export function SftmIntelPanel({
     nightEndHour: 6,
   });
   const [podsData, setPodsData] = useState<any[]>([]);
-  const [podForm, setPodForm] = useState({ vehicle_id: '', recipient_name: '', notes: '', photo_data: '' });
+  const [podSearch, setPodSearch] = useState('');
+  const [epodTasks, setEpodTasks] = useState<any[]>([]);
+  const [podForm, setPodForm] = useState({ vehicle_id: '', task_id: '', recipient_name: '', notes: '', photo_data: '' });
   const [etaTarget, setEtaTarget] = useState({ vehicle_id: '', lat: '33.5731', lng: '-7.5898' });
   const [etaRes, setEtaRes] = useState<any>(null);
+  const socket = useSocket();
   const sigCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const sigDrawingRef = React.useRef(false);
   const [archiveData, setArchiveData] = useState<any>({ totalPoints: 0, runs: [] });
@@ -264,7 +268,28 @@ export function SftmIntelPanel({
   useEffect(() => {
     setShowForm(false);
     load();
+    if (sub === 'epod') {
+      fetch(`${apiUrl}/api/v1/fleet-tools/tasks`, { headers: headers() })
+        .then((r) => (r.ok ? r.json() : []))
+        .then((rows) => {
+          if (Array.isArray(rows)) setEpodTasks(rows);
+        })
+        .catch(() => {});
+    }
   }, [sub, vehicleId, days, reportType, reportLimit]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onEpodNew = (pod: any) => {
+      if (!pod?.id) return;
+      setPodsData((prev) => (prev.some((x) => x.id === pod.id) ? prev : [pod, ...prev]));
+      if (sub === 'epod') say(`📦 Nouvel e-POD reçu : ${pod.recipient_name}`);
+    };
+    socket.on('epod:new', onEpodNew);
+    return () => {
+      socket.off('epod:new', onEpodNew);
+    };
+  }, [socket, sub]);
 
   const submitDvir = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2077,6 +2102,31 @@ export function SftmIntelPanel({
               <p className="font-black text-cyan-300 flex items-center gap-1.5">
                 <Clock className="w-4 h-4" /> Calculateur ETA Temps Réel
               </p>
+              {epodTasks.filter((t) => t.status !== 'completed' && t.vehicle_id && t.delivery_lat && t.delivery_lng).length > 0 && (
+                <select
+                  defaultValue=""
+                  onChange={(e) => {
+                    const t = epodTasks.find((x) => x.id === e.target.value);
+                    if (t) {
+                      setEtaTarget({
+                        vehicle_id: t.vehicle_id,
+                        lat: String(t.delivery_lat),
+                        lng: String(t.delivery_lng),
+                      });
+                    }
+                  }}
+                  className="w-full bg-slate-900 border border-emerald-400/30 rounded-xl px-2 py-1.5 text-emerald-200 text-[11px]"
+                >
+                  <option value="">📦 Pré-remplir depuis une Mission active...</option>
+                  {epodTasks
+                    .filter((t) => t.status !== 'completed' && t.vehicle_id && t.delivery_lat && t.delivery_lng)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} ({t.vehicle_name || 'Véhicule'})
+                      </option>
+                    ))}
+                </select>
+              )}
               <select
                 value={etaTarget.vehicle_id}
                 onChange={(e) => setEtaTarget({ ...etaTarget, vehicle_id: e.target.value })}
@@ -2118,11 +2168,42 @@ export function SftmIntelPanel({
                 Calculer Temps Restant (ETA)
               </button>
               {etaRes?.available && (
-                <div className="p-2 rounded-xl bg-slate-950/75 flex justify-between text-[11px]">
-                  <span className="text-slate-300">
-                    Distance : <strong className="text-white">{etaRes.distanceKm} km</strong>
-                  </span>
-                  <span className="text-emerald-300 font-black">ETA : ~{etaRes.etaMinutes} min</span>
+                <div className="p-2.5 rounded-xl bg-slate-950/80 border border-white/[0.08] space-y-1.5 text-[11px]">
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-300">
+                      Distance : <strong className="text-white">{etaRes.distanceKm} km</strong> • {etaRes.currentSpeed} km/h
+                    </span>
+                    <span className="text-emerald-300 font-black">ETA : ~{etaRes.etaMinutes} min</span>
+                  </div>
+                  {etaRes.arrivalTimeIso && (
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="text-cyan-300">
+                        Arrivée estimée :{' '}
+                        <strong>
+                          {new Date(etaRes.arrivalTimeIso).toLocaleTimeString('fr-FR', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const hhmm = new Date(etaRes.arrivalTimeIso).toLocaleTimeString('fr-FR', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          });
+                          navigator.clipboard?.writeText(
+                            `🚚 SFTMGPS ETA : ${etaRes.vehicleName || 'Votre chauffeur'} arrive dans ~${etaRes.etaMinutes} min (${etaRes.distanceKm} km) vers ${hhmm}.`,
+                          );
+                          say('Message ETA client copié !');
+                        }}
+                        className="px-2 py-0.5 rounded-lg bg-white/[0.08] text-slate-200 font-bold cursor-pointer"
+                      >
+                        📋 Copier ETA
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -2153,7 +2234,7 @@ export function SftmIntelPanel({
                   });
                   if (r.ok) {
                     setShowForm(false);
-                    setPodForm({ vehicle_id: '', recipient_name: '', notes: '', photo_data: '' });
+                    setPodForm({ vehicle_id: '', task_id: '', recipient_name: '', notes: '', photo_data: '' });
                     say('Preuve de livraison e-POD enregistrée !');
                     load();
                   }
@@ -2172,11 +2253,33 @@ export function SftmIntelPanel({
                     </option>
                   ))}
                 </select>
+                {epodTasks.filter((t) => t.status !== 'completed').length > 0 && (
+                  <select
+                    value={podForm.task_id}
+                    onChange={(e) => setPodForm({ ...podForm, task_id: e.target.value })}
+                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="">-- Lier à une mission (optionnel) --</option>
+                    {epodTasks
+                      .filter((t) => t.status !== 'completed')
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.title}
+                        </option>
+                      ))}
+                  </select>
+                )}
                 <input
                   required
                   value={podForm.recipient_name}
                   onChange={(e) => setPodForm({ ...podForm, recipient_name: e.target.value })}
                   placeholder="Nom du destinataire"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <input
+                  value={podForm.notes}
+                  onChange={(e) => setPodForm({ ...podForm, notes: e.target.value })}
+                  placeholder="Commentaire / N° BL"
                   className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
                 />
                 <div className="space-y-1">
@@ -2234,7 +2337,25 @@ export function SftmIntelPanel({
                       const f = e.target.files?.[0];
                       if (!f) return;
                       const reader = new FileReader();
-                      reader.onload = () => setPodForm({ ...podForm, photo_data: String(reader.result || '') });
+                      reader.onload = () => {
+                        const raw = String(reader.result || '');
+                        const img = new Image();
+                        img.onload = () => {
+                          const maxW = 1024;
+                          const scale = img.width > maxW ? maxW / img.width : 1;
+                          const c = document.createElement('canvas');
+                          c.width = Math.round(img.width * scale);
+                          c.height = Math.round(img.height * scale);
+                          const ctx = c.getContext('2d');
+                          if (ctx) {
+                            ctx.drawImage(img, 0, 0, c.width, c.height);
+                            setPodForm((prev) => ({ ...prev, photo_data: c.toDataURL('image/jpeg', 0.72) }));
+                          } else {
+                            setPodForm((prev) => ({ ...prev, photo_data: raw }));
+                          }
+                        };
+                        img.src = raw;
+                      };
                       reader.readAsDataURL(f);
                     }}
                     className="mt-1 block w-full text-[10px] text-slate-400"
@@ -2246,30 +2367,86 @@ export function SftmIntelPanel({
               </form>
             )}
 
-            {podsData.map((p) => (
-              <div key={p.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
-                <div className="flex justify-between items-center">
-                  <span className="font-bold text-white flex items-center gap-1.5">
-                    <FileSignature className="w-3.5 h-3.5 text-emerald-400" /> {p.recipient_name}
-                  </span>
-                  <button
-                    onClick={() => act(`/epod/${p.id}`, 'DELETE', 'e-POD supprimé.')}
-                    className="text-slate-500 hover:text-rose-400 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+            <input
+              value={podSearch}
+              onChange={(e) => setPodSearch(e.target.value)}
+              placeholder="🔍 Filtrer e-POD par destinataire ou véhicule..."
+              className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
+            />
+
+            {podsData
+              .filter(
+                (p) =>
+                  !podSearch.trim() ||
+                  String(p.recipient_name || '').toLowerCase().includes(podSearch.toLowerCase()) ||
+                  String(p.vehicle_name || '').toLowerCase().includes(podSearch.toLowerCase()),
+              )
+              .map((p) => (
+                <div key={p.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="font-bold text-white flex items-center gap-1.5">
+                      <FileSignature className="w-3.5 h-3.5 text-emerald-400" /> {p.recipient_name}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        title="Imprimer Bon de Livraison e-POD"
+                        onClick={() => {
+                          const w = window.open('', '_blank', 'width=680,height=800');
+                          if (!w) return;
+                          w.document.write(`
+                            <html><head><title>Bon e-POD - ${p.recipient_name}</title>
+                            <style>body{font-family:Arial,sans-serif;padding:28px;color:#0f172a}h1{font-size:20px;margin:0 0 8px}img{max-width:100%;border:1px solid #cbd5e1;border-radius:8px;margin-top:8px}.meta{color:#475569;font-size:13px;margin-bottom:16px}</style>
+                            </head><body>
+                            <h1>SFTMGPS — Preuve Électronique de Livraison (e-POD)</h1>
+                            <div class="meta">
+                              <div><strong>Destinataire :</strong> ${p.recipient_name}</div>
+                              <div><strong>Véhicule :</strong> ${p.vehicle_name || '-'}</div>
+                              <div><strong>Date / Heure :</strong> ${new Date(p.delivered_at).toLocaleString('fr-FR')}</div>
+                              ${p.latitude ? `<div><strong>Position GPS :</strong> ${p.latitude}, ${p.longitude}</div>` : ''}
+                              ${p.notes ? `<div><strong>Notes :</strong> ${p.notes}</div>` : ''}
+                            </div>
+                            ${p.signature_data ? `<div><strong>Signature :</strong><br/><img src="${p.signature_data}" style="max-height:140px;background:#0f172a"/></div>` : ''}
+                            ${p.photo_data ? `<div style="margin-top:14px"><strong>Photo :</strong><br/><img src="${p.photo_data}" style="max-height:320px"/></div>` : ''}
+                            <script>setTimeout(()=>window.print(),300);</script>
+                            </body></html>
+                          `);
+                          w.document.close();
+                        }}
+                        className="text-cyan-300 hover:text-cyan-200 cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => act(`/epod/${p.id}`, 'DELETE', 'e-POD supprimé.')}
+                        className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    {p.vehicle_name || 'Livraison'} • {new Date(p.delivered_at).toLocaleString('fr-FR')}
+                  </p>
+                  {p.notes && <p className="text-[10px] text-slate-300">📝 {p.notes}</p>}
+                  {p.latitude && p.longitude && (
+                    <a
+                      href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-cyan-300 hover:underline"
+                    >
+                      📍 {Number(p.latitude).toFixed(4)}, {Number(p.longitude).toFixed(4)}
+                    </a>
+                  )}
+                  {p.signature_data && (
+                    <img src={p.signature_data} alt="Signature" className="h-12 bg-slate-950/80 rounded-lg border border-white/[0.08] p-1" />
+                  )}
+                  {p.photo_data && (
+                    <img src={p.photo_data} alt="Photo livraison" className="w-full h-24 object-cover rounded-xl border border-white/[0.08]" />
+                  )}
                 </div>
-                <p className="text-[10px] text-slate-400">
-                  {p.vehicle_name || 'Livraison'} • {new Date(p.delivered_at).toLocaleString()}
-                </p>
-                {p.signature_data && (
-                  <img src={p.signature_data} alt="Signature" className="h-12 bg-slate-950/80 rounded-lg border border-white/[0.08] p-1" />
-                )}
-                {p.photo_data && (
-                  <img src={p.photo_data} alt="Photo livraison" className="w-full h-24 object-cover rounded-xl border border-white/[0.08]" />
-                )}
-              </div>
-            ))}
+              ))}
           </>
         )}
 

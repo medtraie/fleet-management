@@ -188,7 +188,10 @@ export class FleetToolsService {
   // ─── 5. Fleet Tasks & Dispatching ──────────────────────────────────────────
   async listTasks(tenantId: string) {
     const { rows } = await this.db.query(
-      `SELECT t.*, v.name AS vehicle_name
+      `SELECT t.*,
+              t.delivery_lat::float AS delivery_lat,
+              t.delivery_lng::float AS delivery_lng,
+              v.name AS vehicle_name
        FROM public.fleet_tasks t
        LEFT JOIN public.vehicles v ON v.id = t.vehicle_id
        WHERE t.tenant_id = $1
@@ -200,11 +203,11 @@ export class FleetToolsService {
 
   async createTask(tenantId: string, dto: any) {
     if (!dto.title) throw new BadRequestException('Titre de mission requis.');
-    return this.db.queryOne(
+    const created = await this.db.queryOne<any>(
       `INSERT INTO public.fleet_tasks
          (tenant_id, vehicle_id, title, priority, status, pickup_address, delivery_address, delivery_lat, delivery_lng, due_at, notes)
        VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7, $8, $9, $10)
-       RETURNING *`,
+       RETURNING *, delivery_lat::float AS delivery_lat, delivery_lng::float AS delivery_lng`,
       [
         tenantId,
         dto.vehicle_id || null,
@@ -212,19 +215,51 @@ export class FleetToolsService {
         dto.priority || 'normal',
         dto.pickup_address || null,
         dto.delivery_address || null,
-        dto.delivery_lat ?? null,
-        dto.delivery_lng ?? null,
+        dto.delivery_lat !== undefined && dto.delivery_lat !== '' && dto.delivery_lat !== null
+          ? Number(dto.delivery_lat)
+          : null,
+        dto.delivery_lng !== undefined && dto.delivery_lng !== '' && dto.delivery_lng !== null
+          ? Number(dto.delivery_lng)
+          : null,
         dto.due_at ? new Date(dto.due_at).toISOString() : null,
         dto.notes || null,
       ],
     );
+    let vehicleName: string | null = null;
+    if (created?.vehicle_id) {
+      const v = await this.db.queryOne<{ name: string }>(
+        `SELECT name FROM public.vehicles WHERE id = $1 LIMIT 1`,
+        [created.vehicle_id],
+      );
+      vehicleName = v?.name || null;
+    }
+    const enriched = { ...created, vehicle_name: vehicleName };
+    this.telemetryGateway?.broadcastTask(tenantId, enriched);
+    return enriched;
   }
 
   async updateTaskStatus(tenantId: string, id: string, status: string) {
-    return this.db.queryOne(
-      `UPDATE public.fleet_tasks SET status = $1 WHERE id = $2 AND tenant_id = $3 RETURNING *`,
+    const updated = await this.db.queryOne<any>(
+      `UPDATE public.fleet_tasks
+       SET status = $1
+       WHERE id = $2 AND tenant_id = $3
+       RETURNING *, delivery_lat::float AS delivery_lat, delivery_lng::float AS delivery_lng`,
       [status, id, tenantId],
     );
+    if (updated) {
+      let vehicleName: string | null = null;
+      if (updated.vehicle_id) {
+        const v = await this.db.queryOne<{ name: string }>(
+          `SELECT name FROM public.vehicles WHERE id = $1 LIMIT 1`,
+          [updated.vehicle_id],
+        );
+        vehicleName = v?.name || null;
+      }
+      const enriched = { ...updated, vehicle_name: vehicleName };
+      this.telemetryGateway?.broadcastTask(tenantId, enriched);
+      return enriched;
+    }
+    return updated;
   }
 
   async deleteTask(tenantId: string, id: string) {

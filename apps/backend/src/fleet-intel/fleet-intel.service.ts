@@ -1655,12 +1655,35 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         const r = await fetch(finalUrl, { method: 'GET' });
         return { sent: r.ok, status: r.status, phone };
       }
-      const r = await fetch(apiUrl, {
+
+      // Support Evolution API (extract ?apikey= into header & normalize phone digits)
+      const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      let targetUrl = apiUrl;
+      let cleanDigits = phone.replace(/[^\d]/g, '');
+      if (cleanDigits.startsWith('00')) cleanDigits = cleanDigits.slice(2);
+      try {
+        const parsed = new URL(apiUrl);
+        const keyParam = parsed.searchParams.get('apikey') || parsed.searchParams.get('token');
+        if (keyParam) {
+          reqHeaders['apikey'] = keyParam;
+          reqHeaders['Authorization'] = `Bearer ${keyParam}`;
+          parsed.searchParams.delete('apikey');
+          targetUrl = parsed.toString();
+        }
+      } catch {}
+
+      const r = await fetch(targetUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, number: phone, text: message, message }),
+        headers: reqHeaders,
+        body: JSON.stringify({
+          phone,
+          number: cleanDigits || phone,
+          text: message,
+          message,
+        }),
       });
-      return { sent: r.ok, status: r.status, phone };
+      const respText = await r.text().catch(() => '');
+      return { sent: r.ok, status: r.status, phone, detail: r.ok ? undefined : respText.slice(0, 180) };
     } catch (err: any) {
       return { sent: false, error: err?.message || 'Erreur WhatsApp', phone };
     }

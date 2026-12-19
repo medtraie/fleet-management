@@ -2,13 +2,18 @@ import {
   Injectable,
   BadRequestException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { DatabaseService } from '../database/database.service';
+import { TelemetryGateway } from '../telemetry/telemetry.gateway';
 
 @Injectable()
 export class FleetToolsService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    @Optional() private readonly telemetryGateway?: TelemetryGateway,
+  ) {}
 
   // ─── 1. POI (Points of Interest) ───────────────────────────────────────────
   async listPois(tenantId: string) {
@@ -518,12 +523,27 @@ export class FleetToolsService {
 
   async sendChatMessage(tenantId: string, dto: any) {
     if (!dto.message) throw new BadRequestException('Message vide.');
-    return this.db.queryOne(
+    const inserted = await this.db.queryOne<any>(
       `INSERT INTO public.driver_messages (tenant_id, vehicle_id, sender_role, message)
        VALUES ($1, $2, $3, $4)
        RETURNING *`,
       [tenantId, dto.vehicle_id || null, dto.sender_role || 'dispatcher', dto.message],
     );
+    let vehicleName: string | null = null;
+    if (inserted?.vehicle_id) {
+      const v = await this.db.queryOne<{ name: string }>(
+        `SELECT name FROM public.vehicles WHERE id = $1 LIMIT 1`,
+        [inserted.vehicle_id],
+      );
+      vehicleName = v?.name || null;
+    }
+    const payload = {
+      ...inserted,
+      vehicle_name: vehicleName,
+      sender_name: dto.sender_name || (inserted?.sender_role === 'driver' ? 'Chauffeur' : 'Dispatch'),
+    };
+    this.telemetryGateway?.broadcastChat(tenantId, payload);
+    return payload;
   }
 
   // ─── 12. AI Dashcam & Video Telematics Snapshots ───────────────────────────

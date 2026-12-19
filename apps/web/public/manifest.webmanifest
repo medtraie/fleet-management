@@ -2,13 +2,15 @@
   "id": "/driver",
   "name": "SFTMGPS Driver Cockpit",
   "short_name": "SFTM Driver",
-  "description": "Application Chauffeur SFTMGPS : Accès Véhicule, GPS Live, Missions, e-POD, DVIR & Chat Dispatch",
+  "description": "Application Chauffeur SFTMGPS : GPS Live, Missions, e-POD, DVIR & Chat Temps Réel",
   "start_url": "/driver",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#050811",
-  "theme_color": "#10b981",
+  "theme_color": "#050811",
   "orientation": "portrait",
+  "prefer_related_applications": false,
   "categories": ["navigation", "business", "productivity"],
   "icons": [
     {
@@ -40,6 +42,20 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Cockpit GPS",
+      "short_name": "Cockpit",
+      "url": "/driver?tab=cockpit",
+      "icons": [{ "src": "/pwa-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Chat Dispatch",
+      "short_name": "Chat",
+      "url": "/driver?tab=chat",
+      "icons": [{ "src": "/pwa-icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

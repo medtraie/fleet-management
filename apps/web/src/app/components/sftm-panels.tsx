@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useSocket } from '@/providers/root-providers';
 import {
   Plus,
   Trash2,
@@ -175,6 +176,30 @@ export function SftmModulePanel({
   const [tenantSettings, setTenantSettings] = useState<any>(null);
   const [driversCache, setDriversCache] = useState<any[]>([]);
   const [reportType, setReportType] = useState<'vehicles' | 'alerts' | 'fuel' | 'maintenance' | 'expenses' | 'eco'>('vehicles');
+
+  const socket = useSocket();
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onChatNew = (msg: any) => {
+      if (!msg?.id) return;
+      setChatList((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        return [...prev, msg];
+      });
+    };
+    socket.on('chat:new', onChatNew);
+    return () => {
+      socket.off('chat:new', onChatNew);
+    };
+  }, [socket]);
+
+  useEffect(() => {
+    if (tab === 'chat' && chatSub === 'chat') {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [chatList, tab, chatSub]);
 
   const authHeaders = () => ({
     'Content-Type': 'application/json',
@@ -2162,16 +2187,31 @@ export function SftmModulePanel({
                 {chatList.length === 0 ? (
                   <p className="text-center text-slate-500 py-8">Aucun message échangé.</p>
                 ) : (
-                  chatList.map((m) => (
-                    <div key={m.id} className="p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 space-y-0.5">
-                      <div className="flex justify-between text-[9px] text-emerald-300 font-bold">
-                        <span>{m.vehicle_name || 'Diffusion Flotte'}</span>
-                        <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  chatList.map((m) => {
+                    const isDriver = m.sender_role === 'driver';
+                    return (
+                      <div
+                        key={m.id}
+                        className={`p-2.5 rounded-2xl border space-y-0.5 max-w-[90%] ${
+                          isDriver
+                            ? 'mr-auto bg-cyan-500/12 border-cyan-500/30'
+                            : 'ml-auto bg-emerald-500/12 border-emerald-500/30'
+                        }`}
+                      >
+                        <div className="flex justify-between gap-2 text-[9px] font-bold">
+                          <span className={isDriver ? 'text-cyan-300' : 'text-emerald-300'}>
+                            {isDriver ? `🚚 ${m.vehicle_name || 'Chauffeur'}` : `📡 Dispatch • ${m.vehicle_name || 'Flotte'}`}
+                          </span>
+                          <span className="text-slate-400">
+                            {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-100">{m.message}</p>
                       </div>
-                      <p className="text-xs text-slate-100">{m.message}</p>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
+                <div ref={chatEndRef} />
               </div>
 
               <form

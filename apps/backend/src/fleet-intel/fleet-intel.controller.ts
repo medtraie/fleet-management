@@ -305,6 +305,16 @@ export class FleetIntelController {
   runArchive(@Req() req: any, @Body() body: any) {
     return this.service.runCloudArchive(req.user.tenant_id, Number(body?.older_than_days || 90));
   }
+
+  @Post('driver-sos')
+  driverSos(@Req() req: any, @Body() body: any) {
+    return this.service.driverSos(req.user.tenant_id, req.user.id || req.user.sub, body);
+  }
+
+  @Post('driver-gps')
+  driverMobileGps(@Req() req: any, @Body() body: any) {
+    return this.service.driverMobileGps(req.user.tenant_id, req.user.id || req.user.sub, body);
+  }
 }
 
 @ApiTags('FleetIntelInternal')

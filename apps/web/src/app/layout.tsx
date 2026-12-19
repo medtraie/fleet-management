@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { RootProviders } from "@/providers/root-providers";
@@ -13,11 +13,29 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  themeColor: "#10b981",
+};
+
 export const metadata: Metadata = {
   title: "SFTMGPS — Plateforme SaaS de Gestion de Flotte GPS Enterprise",
   description: "Plateforme cloud native de gestion de flotte GPS en temps réel. Suivi cartographique WebGL, gestion des trajets, carburant, maintenance et alertes.",
   manifest: "/manifest.webmanifest",
-  viewport: "width=device-width, initial-scale=1",
+  icons: {
+    icon: [
+      { url: "/pwa-icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/pwa-icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/pwa-icon-192.png", sizes: "192x192", type: "image/png" }],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "SFTM Driver",
+  },
 };
 
 export default function RootLayout({

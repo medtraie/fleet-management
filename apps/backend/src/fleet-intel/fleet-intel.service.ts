@@ -1192,9 +1192,10 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   async getMyVehicleAccess(tenantId: string, userId: string) {
     await this.ensureUserVehicleTable();
     const row = await this.db.queryOne<any>(
-      `SELECT p.first_name, p.last_name, p.role::text AS role,
+      `SELECT u.email, p.first_name, p.last_name, p.role::text AS role,
               uva.vehicle_id, v.name AS vehicle_name, v.license_plate
        FROM public.profiles p
+       LEFT JOIN public.users u ON u.id = p.id
        LEFT JOIN public.user_vehicle_access uva ON uva.user_id = p.id
        LEFT JOIN public.vehicles v ON v.id = uva.vehicle_id
        WHERE p.id = $1 AND p.tenant_id = $2`,
@@ -1984,5 +1985,102 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       [tenantId, days, deletedPoints],
     );
     return { deletedPoints, run };
+  }
+
+  // ─── Driver PWA: SOS Panic Alert & Live Mobile Phone GPS Tracker ──────────
+  async driverSos(tenantId: string, userId: string, dto: any) {
+    const access = await this.getMyVehicleAccess(tenantId, userId);
+    const vehicleId = access?.vehicle_id || dto?.vehicle_id || null;
+    const driverName =
+      [access?.first_name, access?.last_name].filter(Boolean).join(' ').trim() ||
+      access?.email ||
+      'Chauffeur';
+    let vehicleLabel = access?.vehicle_name || '';
+    if (!vehicleLabel && vehicleId) {
+      const v = await this.db.queryOne<{ name: string }>(
+        `SELECT name FROM public.vehicles WHERE id = $1 AND tenant_id = $2`,
+        [vehicleId, tenantId],
+      );
+      vehicleLabel = v?.name || '';
+    }
+
+    const lat = dto?.latitude != null ? Number(dto.latitude) : null;
+    const lng = dto?.longitude != null ? Number(dto.longitude) : null;
+    const hasCoords = lat !== null && lng !== null && !Number.isNaN(lat) && !Number.isNaN(lng);
+    const coordsText = hasCoords ? ` [GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}]` : '';
+    const note = dto?.message ? ` — ${String(dto.message).slice(0, 180)}` : '';
+    const msg = `🆘 SOS URGENCE CHAUFFEUR : ${driverName}${vehicleLabel ? ` (${vehicleLabel})` : ''}${note}${coordsText}`;
+
+    const alert = hasCoords
+      ? await this.db.queryOne(
+          `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp, geom)
+           VALUES ($1, $2, 'sos_driver', 'critical', $3, now(), ST_SetSRID(ST_MakePoint($4, $5), 4326)::geography)
+           RETURNING *`,
+          [tenantId, vehicleId, msg, lng, lat],
+        )
+      : await this.db.queryOne(
+          `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+           VALUES ($1, $2, 'sos_driver', 'critical', $3, now())
+           RETURNING *`,
+          [tenantId, vehicleId, msg],
+        );
+
+    this.sendWhatsAppAlert(tenantId, msg).catch(() => {});
+    return { sent: true, alert };
+  }
+
+  async driverMobileGps(tenantId: string, userId: string, dto: any) {
+    const access = await this.getMyVehicleAccess(tenantId, userId);
+    const vehicleId = access?.vehicle_id || dto?.vehicle_id;
+    if (!vehicleId) {
+      throw new BadRequestException('Aucun véhicule assigné à ce compte chauffeur.');
+    }
+
+    const v = await this.db.queryOne<{ id: string }>(
+      `SELECT id FROM public.vehicles WHERE id = $1 AND tenant_id = $2`,
+      [vehicleId, tenantId],
+    );
+    if (!v) {
+      throw new NotFoundException('Véhicule introuvable.');
+    }
+
+    const lat = Number(dto?.latitude);
+    const lng = Number(dto?.longitude);
+    if (Number.isNaN(lat) || Number.isNaN(lng)) {
+      throw new BadRequestException('Coordonnées GPS invalides.');
+    }
+    const speedKmh = Math.max(0, Math.min(260, Number(dto?.speed || 0)));
+    const course = dto?.course != null && !Number.isNaN(Number(dto.course)) ? Number(dto.course) : 0;
+    const battery = dto?.battery_level != null ? Number(dto.battery_level) : null;
+
+    const dev = await this.db.queryOne<{ imei: string }>(
+      `SELECT imei FROM public.gps_devices WHERE vehicle_id = $1 LIMIT 1`,
+      [vehicleId],
+    );
+    const imei = (dev?.imei || `MOB-${String(vehicleId).replace(/-/g, '').slice(0, 15)}`).slice(0, 20);
+
+    await this.db.query(
+      `INSERT INTO public.gps_telemetry
+         (vehicle_id, imei, timestamp, latitude, longitude, speed, course, satellites, ignition, geom, attributes)
+       VALUES
+         ($1, $2, now(), $3, $4, $5, $6, 12, TRUE,
+          ST_SetSRID(ST_MakePoint($4, $3), 4326)::geography,
+          $7::jsonb)`,
+      [
+        vehicleId,
+        imei,
+        lat,
+        lng,
+        speedKmh,
+        course,
+        JSON.stringify({
+          source: 'driver_pwa',
+          accuracy: dto?.accuracy ?? null,
+          batteryLevel: battery,
+        }),
+      ],
+    );
+
+    return { recorded: true, vehicle_id: vehicleId, speed: speedKmh, timestamp: new Date().toISOString() };
   }
 }

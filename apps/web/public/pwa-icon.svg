@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050811"/>
+      <stop offset="100%" stop-color="#0b1528"/>
+    </linearGradient>
+    <linearGradient id="aurora" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="50%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <circle cx="256" cy="240" r="154" fill="none" stroke="url(#aurora)" stroke-opacity="0.22" stroke-width="10"/>
+  <circle cx="256" cy="240" r="110" fill="none" stroke="url(#aurora)" stroke-opacity="0.45" stroke-width="10"/>
+  <path d="M256 124 L334 316 L256 276 L178 316 Z" fill="url(#aurora)"/>
+  <circle cx="256" cy="240" r="18" fill="#050811"/>
+  <text x="256" y="438" text-anchor="middle" fill="#ecfdf5" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="46" letter-spacing="4">SFTMGPS</text>
+</svg>

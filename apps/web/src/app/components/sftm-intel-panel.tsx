@@ -2276,21 +2276,36 @@ export function SftmIntelPanel({
         {/* ── DRIVER PWA & CLOUD ROUTE ARCHIVE ── */}
         {sub === 'archive' && (
           <>
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/35 space-y-2">
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/35 space-y-2.5">
               <p className="font-black text-emerald-300 flex items-center gap-1.5">
                 <Smartphone className="w-4 h-4" /> Application Chauffeur Mobile (PWA)
               </p>
-              <p className="text-[10px] text-slate-300">
-                Interface légère installable sur Android/iOS sans App Store pour missions, DVIR, e-POD et chat.
+              <p className="text-[10px] text-slate-300 leading-relaxed">
+                1. Créez le compte du chauffeur (<span className="text-emerald-300 font-bold">Email + Mdps + Véhicule</span>) dans <span className="text-cyan-300 font-bold">Analyse → Accès</span>.
+                <br />
+                2. Partagez le lien <span className="font-mono text-white">/driver</span> au chauffeur pour qu’il l’installe et se connecte.
               </p>
-              <a
-                href="/driver"
-                target="_blank"
-                rel="noreferrer"
-                className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center gap-1.5 text-xs"
-              >
-                <ExternalLink className="w-3.5 h-3.5" /> Ouvrir App Chauffeur (/driver)
-              </a>
+              <div className="grid grid-cols-2 gap-1.5">
+                <a
+                  href="/driver"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="py-2 rounded-xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center gap-1.5 text-xs"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Ouvrir /driver
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = typeof window !== 'undefined' ? `${window.location.origin}/driver` : '/driver';
+                    navigator.clipboard?.writeText(url);
+                    say('Lien /driver copié ! Envoyez-le au chauffeur.');
+                  }}
+                  className="py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-slate-100 font-bold text-xs cursor-pointer"
+                >
+                  📋 Copier Lien
+                </button>
+              </div>
             </div>
 
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2.5">

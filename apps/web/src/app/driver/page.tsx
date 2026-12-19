@@ -140,7 +140,9 @@ export default function DriverPwaPage() {
   }, [tab]);
 
   const apiUrl =
-    typeof window !== 'undefined' ? process.env.NEXT_PUBLIC_API_URL || window.location.origin : '';
+    typeof window !== 'undefined'
+      ? window.location.origin
+      : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 
   const say = useCallback((text: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ text, tone });

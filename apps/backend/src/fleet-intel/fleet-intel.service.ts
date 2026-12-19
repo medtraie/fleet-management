@@ -1379,11 +1379,40 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     if (!admin?.sms_gateway_url) {
       throw new BadRequestException('Configurez d’abord l’URL de la passerelle SMS.');
     }
-    const phone = String(dto.phone || '+212600000000');
-    const url = admin.sms_gateway_url
-      .replace('{phone}', encodeURIComponent(phone))
-      .replace('{message}', encodeURIComponent(dto.message || 'Test SMS SFTMGPS 2027'));
+    const phone = String(dto.phone || '+212600000000').replace(/\s+/g, '');
+    const text = String(dto.message || '✅ Test SMS SFTMGPS 2027 opérationnel !');
+    const rawCfg = String(admin.sms_gateway_url).trim();
+
     try {
+      // 1. Traccar SMS Gateway Cloud Service (URL with ?token=... or raw Cloud Token)
+      const isTraccarUrl = rawCfg.includes('traccar.org/sms');
+      const isRawCloudToken = !rawCfg.startsWith('http') && rawCfg.includes(':APA91');
+      if (isTraccarUrl || isRawCloudToken) {
+        let token = rawCfg;
+        let endpoint = 'https://www.traccar.org/sms/';
+        if (isTraccarUrl) {
+          const parsed = new URL(rawCfg);
+          token = parsed.searchParams.get('token') || parsed.searchParams.get('key') || '';
+          parsed.searchParams.delete('token');
+          parsed.searchParams.delete('key');
+          endpoint = parsed.toString();
+        }
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: token,
+          },
+          body: JSON.stringify({ to: phone, message: text }),
+        });
+        const detail = resp.ok ? undefined : await resp.text().catch(() => '');
+        return { sent: resp.ok, status: resp.status, phone, detail: detail?.slice(0, 180) };
+      }
+
+      // 2. Standard GET URL with {phone} & {message}
+      const url = rawCfg
+        .replace('{phone}', encodeURIComponent(phone))
+        .replace('{message}', encodeURIComponent(text));
       const resp = await fetch(url, { method: 'GET' });
       return { sent: resp.ok, status: resp.status, phone };
     } catch (err: any) {

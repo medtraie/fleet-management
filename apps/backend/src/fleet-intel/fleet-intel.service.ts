@@ -154,12 +154,10 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     );
 
     if (!due.length) return;
-    const smtpHost = process.env.SMTP_HOST;
-    const smtpPort = parseInt(process.env.SMTP_PORT || '587', 10);
-    const smtpFrom = process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@sftmgps.local';
 
     for (const r of due) {
       try {
+        const smtpCfg = await this.getTenantSmtpConfig(r.tenant_id);
         const v = await this.db.queryOne<{ id: string }>(
           `SELECT id FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL LIMIT 1`,
           [r.tenant_id],
@@ -174,22 +172,16 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
             ].join('\n')
           : 'Aucune donnée';
 
-        if (!smtpHost) {
+        if (!smtpCfg) {
           await this.db.query(
             `UPDATE public.scheduled_reports SET last_error = $1 WHERE id = $2`,
-            ['SMTP_HOST non configuré dans apps/backend/.env', r.id],
+            ['Gmail / SMTP non configuré dans WhatsApp & SaaS', r.id],
           );
           continue;
         }
 
         await sendSmtpMail(
-          {
-            host: smtpHost,
-            port: smtpPort,
-            user: process.env.SMTP_USER,
-            pass: process.env.SMTP_PASS,
-            from: smtpFrom,
-          },
+          smtpCfg,
           r.email,
           `[SFTMGPS] ${r.name}`,
           `Rapport automatique SFTMGPS (${r.report_type} • ${r.frequency}).\nNombre de lignes : ${rows.length}`,
@@ -1330,10 +1322,15 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       whatsapp_phone: s.whatsapp_phone || '',
       whatsapp_api_url: s.whatsapp_api_url || '',
       whatsapp_events: { ...this.defaultWhatsappEvents, ...(s.whatsapp_events || {}) },
+      gmail_enabled: !!s.gmail_enabled,
+      gmail_alerts_enabled: s.gmail_alerts_enabled !== false,
+      gmail_user: s.gmail_user || '',
+      gmail_app_pass: s.gmail_app_pass || '',
+      gmail_to: s.gmail_to || '',
       preferred_language: s.preferred_language || 'fr',
       usedDevices: Number(devCount?.cnt || 0),
       usedVehicles: Number(vehCount?.cnt || 0),
-      smtpConfigured: !!process.env.SMTP_HOST,
+      smtpConfigured: !!(process.env.SMTP_HOST || (s.gmail_enabled && s.gmail_user && s.gmail_app_pass)),
     };
   }
 
@@ -1368,6 +1365,15 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         dto.whatsapp_events !== undefined
           ? { ...this.defaultWhatsappEvents, ...dto.whatsapp_events }
           : { ...this.defaultWhatsappEvents, ...(cur.whatsapp_events || {}) },
+      gmail_enabled: dto.gmail_enabled !== undefined ? !!dto.gmail_enabled : !!cur.gmail_enabled,
+      gmail_alerts_enabled:
+        dto.gmail_alerts_enabled !== undefined ? !!dto.gmail_alerts_enabled : cur.gmail_alerts_enabled !== false,
+      gmail_user: dto.gmail_user !== undefined ? String(dto.gmail_user).trim() : cur.gmail_user || '',
+      gmail_app_pass:
+        dto.gmail_app_pass !== undefined
+          ? String(dto.gmail_app_pass).replace(/\s+/g, '')
+          : cur.gmail_app_pass || '',
+      gmail_to: dto.gmail_to !== undefined ? String(dto.gmail_to).trim() : cur.gmail_to || '',
       preferred_language: dto.preferred_language || cur.preferred_language || 'fr',
     };
     await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [JSON.stringify(merged), tenantId]);
@@ -1701,8 +1707,108 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  // ─── Free Gmail SMTP (Reports + Automatic Alerts) ────────────────────────
+  async getTenantSmtpConfig(tenantId: string) {
+    const admin = await this.getSaasAdmin(tenantId);
+    if (admin.gmail_enabled && admin.gmail_user && admin.gmail_app_pass) {
+      return {
+        host: 'smtp.gmail.com',
+        port: 465,
+        user: admin.gmail_user,
+        pass: admin.gmail_app_pass,
+        from: admin.gmail_user,
+      };
+    }
+    if (process.env.SMTP_HOST) {
+      return {
+        host: process.env.SMTP_HOST,
+        port: parseInt(process.env.SMTP_PORT || '587', 10),
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+        from: process.env.SMTP_FROM || process.env.SMTP_USER || 'noreply@sftmgps.local',
+      };
+    }
+    return null;
+  }
+
+  async sendEmailAlert(tenantId: string, subject: string, message: string, eventKey?: string) {
+    const admin = await this.getSaasAdmin(tenantId);
+    if (!admin.gmail_enabled || !admin.gmail_alerts_enabled) return { sent: false };
+    if (eventKey && admin.whatsapp_events?.[eventKey] === false) return { sent: false };
+    const to = admin.gmail_to || admin.gmail_user;
+    if (!to) return { sent: false, reason: 'Email destinataire manquant' };
+    const cfg = await this.getTenantSmtpConfig(tenantId);
+    if (!cfg) return { sent: false, reason: 'Gmail SMTP non configuré' };
+    try {
+      await sendSmtpMail(cfg, to, subject, `${message}\n\n— SFTMGPS Enterprise Cloud`);
+      return { sent: true, to };
+    } catch (err: any) {
+      return { sent: false, error: err?.message || 'Erreur Gmail SMTP' };
+    }
+  }
+
+  async testEmail(tenantId: string, dto: any) {
+    const admin = await this.getSaasAdmin(tenantId);
+    const to = String(dto?.to || admin.gmail_to || admin.gmail_user || '').trim();
+    if (!to) throw new BadRequestException('Adresse email destinataire requise.');
+    const cfg = await this.getTenantSmtpConfig(tenantId);
+    if (!cfg) {
+      return { sent: false, error: 'Activez Gmail et saisissez votre email + mot de passe d’application (16 caractères).' };
+    }
+    try {
+      await sendSmtpMail(
+        cfg,
+        to,
+        '✅ Test SFTMGPS 2027 — Gmail SMTP opérationnel',
+        'Félicitations ! Votre passerelle Gmail gratuite SFTMGPS est connectée et prête à envoyer les rapports et alertes automatiques.',
+      );
+      return { sent: true, to };
+    } catch (err: any) {
+      return { sent: false, error: err?.message || 'Erreur connexion Gmail SMTP' };
+    }
+  }
+
+  async sendReportNowByEmail(tenantId: string, dto: any) {
+    const admin = await this.getSaasAdmin(tenantId);
+    const to = String(dto?.to || admin.gmail_to || admin.gmail_user || '').trim();
+    if (!to) throw new BadRequestException('Configurez d’abord l’email destinataire Gmail.');
+    const cfg = await this.getTenantSmtpConfig(tenantId);
+    if (!cfg) throw new BadRequestException('Configurez d’abord Gmail dans la section WhatsApp & Email.');
+    let vehicleId = dto?.vehicle_id;
+    if (!vehicleId) {
+      const v = await this.db.queryOne<{ id: string }>(
+        `SELECT id FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL LIMIT 1`,
+        [tenantId],
+      );
+      vehicleId = v?.id;
+    }
+    if (!vehicleId) throw new BadRequestException('Aucun véhicule disponible pour le rapport.');
+    const reportType = dto?.report_type || 'general';
+    const days = Number(dto?.days || 7);
+    const rep = await this.getReport(tenantId, vehicleId, reportType, days, Number(dto?.speed_limit || 90), 5);
+    const rows = rep?.rows || [];
+    const csv = rows.length
+      ? [
+          Object.keys(rows[0]).join(','),
+          ...rows.map((x: any) => Object.values(x).map((val) => `"${String(val ?? '')}"`).join(',')),
+        ].join('\n')
+      : 'Aucune donnée';
+    await sendSmtpMail(
+      cfg,
+      to,
+      `[SFTMGPS] Rapport ${reportType.toUpperCase()} (${days}j)`,
+      `Veuillez trouver ci-joint votre rapport SFTMGPS (${reportType}, ${days} derniers jours).\nNombre de lignes : ${rows.length}`,
+      `sftmgps-${reportType}-${days}j.csv`,
+      csv,
+    );
+    return { sent: true, to, rowsCount: rows.length };
+  }
+
   // ─── WhatsApp Instant Alerts (CallMeBot / Evolution / Meta / Webhook) ────
   async sendWhatsAppAlert(tenantId: string, message: string, overridePhone?: string, eventKey?: string) {
+    if (eventKey && !overridePhone) {
+      this.sendEmailAlert(tenantId, `[SFTMGPS Alerte] ${eventKey.toUpperCase()}`, message, eventKey).catch(() => {});
+    }
     const admin = await this.getSaasAdmin(tenantId);
     const phone = (overridePhone || admin.whatsapp_phone || '').replace(/\s+/g, '');
     if (!admin.whatsapp_enabled && !overridePhone) {

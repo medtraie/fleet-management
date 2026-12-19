@@ -1227,12 +1227,38 @@ export function SftmIntelPanel({
                 <p className="font-black text-cyan-300 flex items-center gap-1.5">
                   <FileText className="w-4 h-4" /> Générateur de Rapports
                 </p>
-                <button
-                  onClick={() => window.print()}
-                  className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                >
-                  <Printer className="w-3 h-3" /> PDF
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const r = await fetch(`${base}/send-report-email`, {
+                        method: 'POST',
+                        headers: headers(),
+                        body: JSON.stringify({
+                          vehicle_id: vehicleId,
+                          report_type: reportType,
+                          days,
+                          speed_limit: reportLimit,
+                        }),
+                      });
+                      const d = await r.json().catch(() => ({}));
+                      say(
+                        r.ok && d.sent
+                          ? `Rapport envoyé par Gmail à ${d.to} !`
+                          : d.message || d.error || 'Configurez Gmail dans WhatsApp & Email',
+                      );
+                    }}
+                    className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold cursor-pointer"
+                  >
+                    📧 Gmail
+                  </button>
+                  <button
+                    onClick={() => window.print()}
+                    className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Printer className="w-3 h-3" /> PDF
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <select
@@ -1966,6 +1992,85 @@ export function SftmIntelPanel({
                   className="px-3 py-1.5 rounded-xl bg-white/[0.08] text-emerald-300 font-bold text-[10px] cursor-pointer"
                 >
                   Test WA
+                </button>
+              </div>
+            </form>
+
+            {/* Free Gmail SMTP Reports & Automatic Alerts Config */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await fetch(`${base}/saas-admin`, {
+                  method: 'PUT',
+                  headers: headers(),
+                  body: JSON.stringify({
+                    gmail_enabled: saasData.gmail_enabled,
+                    gmail_alerts_enabled: saasData.gmail_alerts_enabled,
+                    gmail_user: saasData.gmail_user,
+                    gmail_app_pass: saasData.gmail_app_pass,
+                    gmail_to: saasData.gmail_to,
+                  }),
+                });
+                say('Passerelle Gmail gratuite enregistrée !');
+                load();
+              }}
+              className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <p className="font-bold text-cyan-300 text-xs">📧 Rapports &amp; Alertes Gratuits via Gmail</p>
+                <input
+                  type="checkbox"
+                  checked={!!saasData.gmail_enabled}
+                  onChange={(e) => setSaasData({ ...saasData, gmail_enabled: e.target.checked })}
+                />
+              </div>
+              <input
+                type="email"
+                value={saasData.gmail_user || ''}
+                onChange={(e) => setSaasData({ ...saasData, gmail_user: e.target.value })}
+                placeholder="Votre Gmail expéditeur (ex: flotte@gmail.com)"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+              />
+              <input
+                type="password"
+                value={saasData.gmail_app_pass || ''}
+                onChange={(e) => setSaasData({ ...saasData, gmail_app_pass: e.target.value })}
+                placeholder="Mot de passe d'application Google (16 caractères)"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+              />
+              <input
+                type="email"
+                value={saasData.gmail_to || ''}
+                onChange={(e) => setSaasData({ ...saasData, gmail_to: e.target.value })}
+                placeholder="Email destinataire (Rapports & Alertes)"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+              />
+              <label className="flex items-center justify-between text-[10px] text-slate-300 px-1 cursor-pointer">
+                <span>Envoyer aussi les alertes automatiques par Gmail</span>
+                <input
+                  type="checkbox"
+                  checked={saasData.gmail_alerts_enabled !== false}
+                  onChange={(e) => setSaasData({ ...saasData, gmail_alerts_enabled: e.target.checked })}
+                />
+              </label>
+              <div className="flex gap-1.5">
+                <button type="submit" className="flex-1 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black cursor-pointer">
+                  Enregistrer Gmail
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const r = await fetch(`${base}/test-email`, {
+                      method: 'POST',
+                      headers: headers(),
+                      body: JSON.stringify({ to: saasData.gmail_to || saasData.gmail_user }),
+                    });
+                    const d = await r.json().catch(() => ({}));
+                    say(d.sent ? `Email envoyé à ${d.to} !` : d.error || d.message || 'Échec envoi Gmail');
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white/[0.08] text-cyan-300 font-bold text-[10px] cursor-pointer"
+                >
+                  Test Email
                 </button>
               </div>
             </form>

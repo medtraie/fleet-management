@@ -201,6 +201,16 @@ export class FleetIntelController {
     return this.service.sendTestSms(req.user.tenant_id, body);
   }
 
+  @Post('test-email')
+  testEmail(@Req() req: any, @Body() body: any) {
+    return this.service.testEmail(req.user.tenant_id, body);
+  }
+
+  @Post('send-report-email')
+  sendReportEmail(@Req() req: any, @Body() body: any) {
+    return this.service.sendReportNowByEmail(req.user.tenant_id, body);
+  }
+
   @Get('radars')
   listRadars(@Req() req: any) {
     return this.service.listRadars(req.user.tenant_id);

@@ -217,9 +217,22 @@ export default function MapView() {
   const [mapAddressInput, setMapAddressInput] = useState('');
   const [streetViewCoords, setStreetViewCoords] = useState<{ lat: number; lng: number; title: string } | null>(null);
 
-  // Interactive Map Creation Modes (Geofence / POI / Planned Route)
-  const [drawingGeofence, setDrawingGeofence] = useState<{ name: string; radius: number } | null>(null);
-  const drawingGeofenceRef = useRef<{ name: string; radius: number } | null>(null);
+  // Interactive Map Creation Modes (Geofence / POI / Planned Route / Mission Pickup Pin)
+  const [drawingGeofence, setDrawingGeofence] = useState<{
+    name: string;
+    radius: number;
+    color: string;
+    shape: 'circle' | 'rectangle' | 'polygon';
+  } | null>(null);
+  const drawingGeofenceRef = useRef<{
+    name: string;
+    radius: number;
+    color: string;
+    shape: 'circle' | 'rectangle' | 'polygon';
+  } | null>(null);
+  const [zonePoints, setZonePoints] = useState<[number, number][]>([]);
+  const zonePointsRef = useRef<[number, number][]>([]);
+  const tempZoneLayerRef = useRef<any>(null);
 
   const [placingPoi, setPlacingPoi] = useState<{ name: string; category: string; color: string; description: string } | null>(null);
   const placingPoiRef = useRef<{ name: string; category: string; color: string; description: string } | null>(null);
@@ -229,6 +242,10 @@ export default function MapView() {
   const [routeWaypoints, setRouteWaypoints] = useState<[number, number][]>([]);
   const routeWaypointsRef = useRef<[number, number][]>([]);
 
+  const [pickingMissionPickup, setPickingMissionPickup] = useState(false);
+  const pickingMissionPickupRef = useRef(false);
+  const [pickedMissionPickup, setPickedMissionPickup] = useState<{ address: string; lat: number; lng: number; ts: number } | null>(null);
+
   // Live GPS Demo Simulator
   const [simulatingDemo, setSimulatingDemo] = useState(false);
   const demoTimerRef = useRef<any>(null);
@@ -236,6 +253,12 @@ export default function MapView() {
   useEffect(() => {
     drawingGeofenceRef.current = drawingGeofence;
   }, [drawingGeofence]);
+  useEffect(() => {
+    zonePointsRef.current = zonePoints;
+  }, [zonePoints]);
+  useEffect(() => {
+    pickingMissionPickupRef.current = pickingMissionPickup;
+  }, [pickingMissionPickup]);
   useEffect(() => {
     placingPoiRef.current = placingPoi;
   }, [placingPoi]);
@@ -569,6 +592,15 @@ export default function MapView() {
     }
   }, [showZonesOnMap]);
 
+  const getPoiCategoryMeta = (cat?: string) => {
+    const k = String(cat || 'client').toLowerCase();
+    if (k === 'depot') return { icon: '🏭', label: 'Dépôt / Entrepôt', color: '#06b6d4' };
+    if (k === 'station' || k === 'fuel') return { icon: '⛽', label: 'Station Service', color: '#f59e0b' };
+    if (k === 'parking') return { icon: '🅿️', label: 'Parking', color: '#8b5cf6' };
+    if (k === 'danger') return { icon: '⚠️', label: 'Zone Danger', color: '#ef4444' };
+    return { icon: '👤', label: 'Client', color: '#10b981' };
+  };
+
   const drawGeofencesOnMap = (L: any, geoList: any[]) => {
     if (!L || !mapRef.current) return;
     geofenceLayersRef.current.forEach((layer) => mapRef.current.removeLayer(layer));
@@ -578,22 +610,24 @@ export default function MapView() {
     geoList.forEach((g) => {
       try {
         if (!g.geom) return;
+        const zColor = g.color || '#06b6d4';
+        const shapeLbl = g.shape === 'rectangle' ? 'Rectangle' : g.type === 'circle' ? 'Cercle' : 'Polygone';
         if (g.type === 'circle' && g.geom.type === 'Point' && Array.isArray(g.geom.coordinates)) {
           const [lon, lat] = g.geom.coordinates;
           const circle = L.circle([lat, lon], {
             radius: g.radius_meters || 500,
-            color: '#06b6d4',
-            weight: 2,
-            fillColor: '#06b6d4',
-            fillOpacity: 0.16,
+            color: zColor,
+            weight: 2.5,
+            fillColor: zColor,
+            fillOpacity: 0.18,
           }).addTo(mapRef.current);
-          circle.bindPopup(`<strong>${g.name}</strong> (${g.radius_meters || 500} m)`);
+          circle.bindPopup(`<strong>${g.name}</strong><br/><span style="font-size:11px;color:${zColor}">${shapeLbl} • ${g.radius_meters || 500} m</span>`);
           geofenceLayersRef.current.push(circle);
         } else {
           const layer = L.geoJSON(g.geom, {
-            style: { color: '#06b6d4', weight: 2, fillColor: '#06b6d4', fillOpacity: 0.16 },
+            style: { color: zColor, weight: 2.5, fillColor: zColor, fillOpacity: 0.18 },
           }).addTo(mapRef.current);
-          layer.bindPopup(`<strong>${g.name}</strong>`);
+          layer.bindPopup(`<strong>${g.name}</strong><br/><span style="font-size:11px;color:${zColor}">${shapeLbl}</span>`);
           geofenceLayersRef.current.push(layer);
         }
       } catch {}
@@ -607,14 +641,28 @@ export default function MapView() {
     if (!showZonesOnMap) return;
 
     poiList.forEach((p) => {
+      const meta = getPoiCategoryMeta(p.category);
+      const c = p.color || meta.color;
       const icon = L.divIcon({
-        className: 'poi-pin',
-        html: `<div style="display:flex;flex-direction:column;align-items:center;"><div style="background:${p.color || '#10b981'};color:#020617;font-weight:800;font-size:9px;padding:2px 6px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,0.5);white-space:nowrap;">${p.name}</div><div style="width:3px;height:8px;background:${p.color || '#10b981'}"></div></div>`,
-        iconSize: [80, 28],
-        iconAnchor: [40, 28],
+        className: 'poi-pin-2027',
+        html: `
+          <div style="position:relative;display:flex;flex-direction:column;align-items:center;transform:translateY(-6px);">
+            <div style="position:relative;width:36px;height:36px;display:flex;align-items:center;justify-content:center;">
+              <span style="position:absolute;inset:-4px;border-radius:999px;border:2px solid ${c};opacity:0.65;animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></span>
+              <div style="width:32px;height:32px;border-radius:999px;background:radial-gradient(circle at 30% 30%, ${c}, #020617);border:2px solid #ffffff;box-shadow:0 0 16px ${c};display:flex;align-items:center;justify-content:center;font-size:15px;">
+                ${meta.icon}
+              </div>
+            </div>
+            <div style="margin-top:3px;background:rgba(2,6,23,0.92);border:1px solid ${c};color:#f8fafc;font-weight:800;font-size:9px;padding:1px 7px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,0.6);white-space:nowrap;">
+              ${p.name}
+            </div>
+          </div>
+        `,
+        iconSize: [110, 56],
+        iconAnchor: [55, 36],
       });
       const marker = L.marker([p.latitude, p.longitude], { icon }).addTo(mapRef.current);
-      marker.bindPopup(`<strong>${p.name}</strong><br/><span style="font-size:11px;color:#94a3b8">${p.category.toUpperCase()}</span>`);
+      marker.bindPopup(`<strong>${meta.icon} ${p.name}</strong><br/><span style="font-size:11px;color:${c}">${meta.label}</span>`);
       poiLayersRef.current.push(marker);
     });
   };
@@ -803,6 +851,39 @@ export default function MapView() {
     setDrawingRoute(null);
     setRouteWaypoints([]);
     if (res.ok) loadInitialData();
+  };
+
+  const handleFinishDrawGeofence = async () => {
+    if (!drawingGeofence || zonePoints.length < 3) return;
+    const token = localStorage.getItem('access_token');
+    const ring = [...zonePoints.map(([la, ln]) => [ln, la]), [zonePoints[0][1], zonePoints[0][0]]];
+    const res = await fetch(`${getApiUrl()}/api/v1/geofences`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        name: drawingGeofence.name,
+        type: 'polygon',
+        shape: 'polygon',
+        color: drawingGeofence.color,
+        geom: { type: 'Polygon', coordinates: [ring] },
+      }),
+    });
+    if (tempZoneLayerRef.current && mapRef.current) {
+      mapRef.current.removeLayer(tempZoneLayerRef.current);
+      tempZoneLayerRef.current = null;
+    }
+    setDrawingGeofence(null);
+    setZonePoints([]);
+    if (res.ok) loadInitialData();
+  };
+
+  const handleCancelDrawGeofence = () => {
+    if (tempZoneLayerRef.current && mapRef.current) {
+      mapRef.current.removeLayer(tempZoneLayerRef.current);
+      tempZoneLayerRef.current = null;
+    }
+    setDrawingGeofence(null);
+    setZonePoints([]);
   };
 
   const handleCancelDrawRoute = () => {
@@ -1281,6 +1362,23 @@ export default function MapView() {
           const { lat, lng } = e.latlng;
           const token = localStorage.getItem('access_token');
 
+          // 0. Mission Pickup Pin Mode
+          if (pickingMissionPickupRef.current) {
+            setPickingMissionPickup(false);
+            let addr = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+            try {
+              const geoRes = await fetch(
+                `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
+              );
+              if (geoRes.ok) {
+                const geoData = await geoRes.json().catch(() => null);
+                if (geoData?.display_name) addr = geoData.display_name;
+              }
+            } catch {}
+            setPickedMissionPickup({ address: addr, lat, lng, ts: Date.now() });
+            return;
+          }
+
           // 1. Ruler Distance Mode
           if (rulerActiveRef.current) {
             const pts = [...rulerPointsRef.current, [lat, lng] as [number, number]];
@@ -1310,21 +1408,82 @@ export default function MapView() {
             return;
           }
 
-          // 2. Geofence Placement Mode
+          // 2. Geofence Placement Mode (Circle / Rectangle / Polygon)
           const pendingGeo = drawingGeofenceRef.current;
           if (pendingGeo) {
-            setDrawingGeofence(null);
-            const res = await fetch(`${getApiUrl()}/api/v1/geofences`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-              body: JSON.stringify({
-                name: pendingGeo.name,
-                type: 'circle',
-                radius_meters: pendingGeo.radius,
-                geom: { type: 'Point', coordinates: [lng, lat] },
-              }),
-            });
-            if (res.ok) loadInitialData(L);
+            const zColor = pendingGeo.color || '#06b6d4';
+            if (pendingGeo.shape === 'circle') {
+              setDrawingGeofence(null);
+              setZonePoints([]);
+              const res = await fetch(`${getApiUrl()}/api/v1/geofences`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({
+                  name: pendingGeo.name,
+                  type: 'circle',
+                  shape: 'circle',
+                  color: zColor,
+                  radius_meters: pendingGeo.radius,
+                  geom: { type: 'Point', coordinates: [lng, lat] },
+                }),
+              });
+              if (res.ok) loadInitialData(L);
+              return;
+            }
+
+            if (pendingGeo.shape === 'rectangle') {
+              const pts = zonePointsRef.current;
+              if (pts.length === 0) {
+                setZonePoints([[lat, lng]]);
+                if (tempZoneLayerRef.current) map.removeLayer(tempZoneLayerRef.current);
+                tempZoneLayerRef.current = L.circleMarker([lat, lng], {
+                  radius: 6,
+                  color: zColor,
+                  fillColor: zColor,
+                  fillOpacity: 1,
+                }).addTo(map);
+              } else {
+                const [lat1, lng1] = pts[0];
+                const ring = [
+                  [lng1, lat1],
+                  [lng, lat1],
+                  [lng, lat],
+                  [lng1, lat],
+                  [lng1, lat1],
+                ];
+                if (tempZoneLayerRef.current) {
+                  map.removeLayer(tempZoneLayerRef.current);
+                  tempZoneLayerRef.current = null;
+                }
+                setDrawingGeofence(null);
+                setZonePoints([]);
+                const res = await fetch(`${getApiUrl()}/api/v1/geofences`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                  body: JSON.stringify({
+                    name: pendingGeo.name,
+                    type: 'polygon',
+                    shape: 'rectangle',
+                    color: zColor,
+                    geom: { type: 'Polygon', coordinates: [ring] },
+                  }),
+                });
+                if (res.ok) loadInitialData(L);
+              }
+              return;
+            }
+
+            // Polygon multi-point mode
+            const nextPts: [number, number][] = [...zonePointsRef.current, [lat, lng]];
+            setZonePoints(nextPts);
+            if (tempZoneLayerRef.current) map.removeLayer(tempZoneLayerRef.current);
+            tempZoneLayerRef.current = L.polygon(nextPts, {
+              color: zColor,
+              weight: 2.5,
+              dashArray: '5, 5',
+              fillColor: zColor,
+              fillOpacity: 0.2,
+            }).addTo(map);
             return;
           }
 
@@ -2525,26 +2684,38 @@ export default function MapView() {
                       setShowAddTrackerModal(true);
                       setWizardStep(1);
                     }}
-                    onStartDrawGeofence={(name, radius) => {
+                    onStartDrawGeofence={(name, radius, color, shape) => {
                       setRulerActive(false);
                       setPlacingPoi(null);
                       setDrawingRoute(null);
-                      setDrawingGeofence({ name, radius });
+                      setPickingMissionPickup(false);
+                      setZonePoints([]);
+                      setDrawingGeofence({
+                        name,
+                        radius,
+                        color: color || '#06b6d4',
+                        shape: shape || 'circle',
+                      });
                     }}
                     drawingGeofence={!!drawingGeofence}
-                    onCancelDrawGeofence={() => setDrawingGeofence(null)}
+                    drawingGeofenceShape={drawingGeofence?.shape || 'circle'}
+                    zonePointsCount={zonePoints.length}
+                    onFinishDrawGeofence={handleFinishDrawGeofence}
+                    onCancelDrawGeofence={handleCancelDrawGeofence}
                     onStartPlacePoi={(draft) => {
                       setRulerActive(false);
-                      setDrawingGeofence(null);
+                      handleCancelDrawGeofence();
                       setDrawingRoute(null);
+                      setPickingMissionPickup(false);
                       setPlacingPoi(draft);
                     }}
                     placingPoi={!!placingPoi}
                     onCancelPlacePoi={() => setPlacingPoi(null)}
                     onStartDrawRoute={(name, color) => {
                       setRulerActive(false);
-                      setDrawingGeofence(null);
+                      handleCancelDrawGeofence();
                       setPlacingPoi(null);
+                      setPickingMissionPickup(false);
                       setRouteWaypoints([]);
                       setDrawingRoute({ name, color });
                     }}
@@ -2552,6 +2723,16 @@ export default function MapView() {
                     routeWaypointsCount={routeWaypoints.length}
                     onFinishDrawRoute={handleFinishDrawRoute}
                     onCancelDrawRoute={handleCancelDrawRoute}
+                    pickingMissionPickup={pickingMissionPickup}
+                    onStartPickMissionPickup={() => {
+                      setRulerActive(false);
+                      handleCancelDrawGeofence();
+                      setPlacingPoi(null);
+                      setDrawingRoute(null);
+                      setPickingMissionPickup(true);
+                    }}
+                    onCancelPickMissionPickup={() => setPickingMissionPickup(false)}
+                    pickedMissionPickup={pickedMissionPickup}
                     onSelectVehicleForMap={(vid) => {
                       setSelectedVehicleId(vid);
                       const v = activeVehicles[vid];
@@ -2572,6 +2753,93 @@ export default function MapView() {
         {/* ─── FULL-BLEED 2027 SPATIAL MAP CANVAS ──────────────────────────── */}
         <main className="absolute inset-0 z-0">
           <div ref={mapContainerRef} className="w-full h-full" style={{ minHeight: '100%', minWidth: '100%' }} />
+
+          {/* Interactive Placement HUD Banner (Animated POI / Zone / Mission Pin) */}
+          <AnimatePresence>
+            {(placingPoi || drawingGeofence || pickingMissionPickup) && (
+              <motion.div
+                initial={{ y: -20, opacity: 0, scale: 0.95 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: -20, opacity: 0, scale: 0.95 }}
+                className="absolute top-20 left-1/2 -translate-x-1/2 z-30 px-4 py-2.5 rounded-full bg-slate-950/90 backdrop-blur-xl border border-emerald-400/50 shadow-2xl flex items-center gap-3 text-xs font-bold text-white"
+              >
+                {placingPoi && (
+                  <>
+                    <span
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-base animate-bounce shadow-lg"
+                      style={{
+                        backgroundColor: placingPoi.color || getPoiCategoryMeta(placingPoi.category).color,
+                        boxShadow: `0 0 18px ${placingPoi.color || getPoiCategoryMeta(placingPoi.category).color}`,
+                      }}
+                    >
+                      {getPoiCategoryMeta(placingPoi.category).icon}
+                    </span>
+                    <div>
+                      <span className="text-emerald-300 block text-[10px] uppercase font-black">
+                        Mode Placement POI • {getPoiCategoryMeta(placingPoi.category).label}
+                      </span>
+                      <span>Cliquez sur la carte pour placer « {placingPoi.name} »</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPlacingPoi(null)}
+                      className="px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-200 text-[10px] font-black cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </>
+                )}
+
+                {drawingGeofence && (
+                  <>
+                    <span
+                      className="w-4 h-4 rounded-full animate-ping shrink-0"
+                      style={{ backgroundColor: drawingGeofence.color }}
+                    />
+                    <span>
+                      {drawingGeofence.shape === 'circle'
+                        ? `Cliquez sur la carte pour placer le cercle « ${drawingGeofence.name} »`
+                        : drawingGeofence.shape === 'rectangle'
+                          ? zonePoints.length === 0
+                            ? `Rectangle « ${drawingGeofence.name} » : cliquez le 1er coin`
+                            : `Rectangle « ${drawingGeofence.name} » : cliquez le 2e coin`
+                          : `Polygone « ${drawingGeofence.name} » : ${zonePoints.length} point(s) placés`}
+                    </span>
+                    {drawingGeofence.shape === 'polygon' && zonePoints.length >= 3 && (
+                      <button
+                        type="button"
+                        onClick={handleFinishDrawGeofence}
+                        className="px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black cursor-pointer"
+                      >
+                        Terminer ({zonePoints.length})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleCancelDrawGeofence}
+                      className="px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-200 text-[10px] font-black cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </>
+                )}
+
+                {pickingMissionPickup && (
+                  <>
+                    <span className="text-base animate-bounce">📌</span>
+                    <span>Cliquez sur la carte pour définir l&apos;adresse de départ</span>
+                    <button
+                      type="button"
+                      onClick={() => setPickingMissionPickup(false)}
+                      className="px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-200 text-[10px] font-black cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Live Clickable Radar Speeding Flash Alert Banner */}
           <AnimatePresence>

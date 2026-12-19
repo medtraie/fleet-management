@@ -52,8 +52,16 @@ interface PanelProps {
   onOpenDashcam?: (vehicleId?: string) => void;
   onRefreshAll: () => void;
   onOpenWizard: () => void;
-  onStartDrawGeofence: (name: string, radius: number) => void;
+  onStartDrawGeofence: (
+    name: string,
+    radius: number,
+    color?: string,
+    shape?: 'circle' | 'rectangle' | 'polygon',
+  ) => void;
   drawingGeofence: boolean;
+  drawingGeofenceShape?: 'circle' | 'rectangle' | 'polygon';
+  zonePointsCount?: number;
+  onFinishDrawGeofence?: () => void;
   onCancelDrawGeofence: () => void;
   onStartPlacePoi: (poiDraft: { name: string; category: string; color: string; description: string }) => void;
   placingPoi: boolean;
@@ -63,6 +71,10 @@ interface PanelProps {
   routeWaypointsCount: number;
   onFinishDrawRoute: () => void;
   onCancelDrawRoute: () => void;
+  pickingMissionPickup?: boolean;
+  onStartPickMissionPickup?: () => void;
+  onCancelPickMissionPickup?: () => void;
+  pickedMissionPickup?: { address: string; lat: number; lng: number; ts: number } | null;
   onSelectVehicleForMap: (vehicleId: string) => void;
   onFocusCoords: (lat: number, lng: number) => void;
   onTriggerDemoSimulation: (vehicleId?: string) => void;
@@ -83,6 +95,9 @@ export function SftmModulePanel({
   onOpenWizard,
   onStartDrawGeofence,
   drawingGeofence,
+  drawingGeofenceShape = 'circle',
+  zonePointsCount = 0,
+  onFinishDrawGeofence,
   onCancelDrawGeofence,
   onStartPlacePoi,
   placingPoi,
@@ -92,6 +107,10 @@ export function SftmModulePanel({
   routeWaypointsCount,
   onFinishDrawRoute,
   onCancelDrawRoute,
+  pickingMissionPickup = false,
+  onStartPickMissionPickup,
+  onCancelPickMissionPickup,
+  pickedMissionPickup,
   onSelectVehicleForMap,
   onFocusCoords,
   onTriggerDemoSimulation,
@@ -120,7 +139,12 @@ export function SftmModulePanel({
   const [aForm, setAForm] = useState({ vehicle_id: '', driver_id: '' });
   const [fForm, setFForm] = useState({ vehicle_id: '', amount_liters: '', cost: '', odometer: '' });
   const [mForm, setMForm] = useState({ vehicle_id: '', description: '', scheduled_at: '', cost: '' });
-  const [gForm, setGForm] = useState({ name: '', radius: '500' });
+  const [gForm, setGForm] = useState({
+    name: '',
+    radius: '500',
+    color: '#06b6d4',
+    shape: 'circle' as 'circle' | 'rectangle' | 'polygon',
+  });
   const [poiForm, setPoiForm] = useState({ name: '', category: 'client', color: '#10b981', description: '' });
   const [routeForm, setRouteForm] = useState({ name: '', color: '#06b6d4' });
   const [ruleForm, setRuleForm] = useState({
@@ -234,6 +258,14 @@ export function SftmModulePanel({
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [chatList, tab, chatSub]);
+
+  useEffect(() => {
+    if (pickedMissionPickup?.address) {
+      setTaskForm((prev) => ({ ...prev, pickup_address: pickedMissionPickup.address }));
+      setShowForm(true);
+      showToast('Point de départ sélectionné sur la carte !');
+    }
+  }, [pickedMissionPickup]);
 
   const authHeaders = () => ({
     'Content-Type': 'application/json',
@@ -854,7 +886,7 @@ export function SftmModulePanel({
 
           {zonesSub === 'geofences' && (
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
-              <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-2.5">
+              <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-2xl space-y-2.5 text-xs">
                 <p className="text-[11px] font-bold text-cyan-400 flex items-center gap-1.5">
                   <ShieldAlert className="w-4 h-4" /> Nouvelle Zone Geofence
                 </p>
@@ -865,48 +897,142 @@ export function SftmModulePanel({
                   onChange={(e) => setGForm({ ...gForm, name: e.target.value })}
                   className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100"
                 />
+
+                {/* Shape Selector: Circle / Rectangle / Polygon */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'circle' as const, lbl: '⭕ Cercle' },
+                    { id: 'rectangle' as const, lbl: '▭ Rectangle' },
+                    { id: 'polygon' as const, lbl: '⬟ Polygone' },
+                  ].map((sh) => (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      onClick={() => setGForm({ ...gForm, shape: sh.id })}
+                      className={`py-1.5 rounded-xl border text-[10px] font-bold cursor-pointer ${
+                        gForm.shape === sh.id
+                          ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {sh.lbl}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Zone Color Swatches + Picker */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-slate-400 font-bold">Couleur :</span>
+                  <div className="flex items-center gap-1.5">
+                    {['#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'].map((col) => (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setGForm({ ...gForm, color: col })}
+                        className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
+                          gForm.color === col ? 'border-white scale-110' : 'border-transparent'
+                        }`}
+                        style={{ backgroundColor: col }}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      value={gForm.color}
+                      onChange={(e) => setGForm({ ...gForm, color: e.target.value })}
+                      className="w-7 h-6 bg-slate-900 border border-slate-800 rounded-lg p-0.5 cursor-pointer"
+                    />
+                  </div>
+                </div>
+
                 <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    placeholder="Rayon (m)"
-                    value={gForm.radius}
-                    onChange={(e) => setGForm({ ...gForm, radius: e.target.value })}
-                    className="w-28 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100"
-                  />
+                  {gForm.shape === 'circle' && (
+                    <input
+                      type="number"
+                      placeholder="Rayon (m)"
+                      value={gForm.radius}
+                      onChange={(e) => setGForm({ ...gForm, radius: e.target.value })}
+                      className="w-28 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100"
+                    />
+                  )}
                   {!drawingGeofence ? (
                     <button
                       onClick={() => {
                         if (!gForm.name.trim()) return showToast('Saisissez un nom.');
-                        onStartDrawGeofence(gForm.name, parseFloat(gForm.radius) || 500);
+                        onStartDrawGeofence(
+                          gForm.name,
+                          parseFloat(gForm.radius) || 500,
+                          gForm.color,
+                          gForm.shape,
+                        );
                       }}
                       className="flex-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 rounded-xl text-xs cursor-pointer"
                     >
-                      Placer sur carte
+                      {gForm.shape === 'circle'
+                        ? 'Placer sur carte'
+                        : gForm.shape === 'rectangle'
+                          ? 'Tracer Rectangle (2 clics)'
+                          : 'Tracer Polygone'}
                     </button>
                   ) : (
-                    <button
-                      onClick={onCancelDrawGeofence}
-                      className="flex-1 bg-rose-600 text-white font-bold py-2 rounded-xl text-xs cursor-pointer"
-                    >
-                      Annuler
-                    </button>
+                    <div className="flex-1 flex gap-1.5">
+                      {drawingGeofenceShape === 'polygon' && zonePointsCount >= 3 && onFinishDrawGeofence && (
+                        <button
+                          onClick={onFinishDrawGeofence}
+                          className="flex-1 bg-emerald-600 text-white font-bold py-2 rounded-xl text-xs cursor-pointer"
+                        >
+                          Enregistrer ({zonePointsCount})
+                        </button>
+                      )}
+                      <button
+                        onClick={onCancelDrawGeofence}
+                        className="flex-1 bg-rose-600 text-white font-bold py-2 rounded-xl text-xs cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    </div>
                   )}
                 </div>
                 {drawingGeofence && (
-                  <p className="text-[11px] text-amber-300 animate-pulse">Cliquez sur la carte pour placer la zone !</p>
+                  <p className="text-[11px] text-amber-300 animate-pulse">
+                    {drawingGeofenceShape === 'circle'
+                      ? 'Cliquez sur la carte pour placer le centre du cercle !'
+                      : drawingGeofenceShape === 'rectangle'
+                        ? `Cliquez 2 coins opposés sur la carte (${zonePointsCount}/2)`
+                        : `Cliquez les sommets sur la carte (${zonePointsCount} pts) puis Enregistrer`}
+                  </p>
                 )}
               </div>
 
               {geofences.map((g) => (
-                <div key={g.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-bold text-slate-100">{g.name}</p>
-                    <p className="text-[10px] text-cyan-400 uppercase">
-                      {g.type} {g.radius_meters ? `• ${g.radius_meters} m` : ''}
-                    </p>
+                <div
+                  key={g.id}
+                  onClick={() => {
+                    if (g.geom?.type === 'Point' && Array.isArray(g.geom.coordinates)) {
+                      onFocusCoords(g.geom.coordinates[1], g.geom.coordinates[0]);
+                    } else if (g.geom?.type === 'Polygon' && Array.isArray(g.geom.coordinates?.[0]?.[0])) {
+                      onFocusCoords(g.geom.coordinates[0][0][1], g.geom.coordinates[0][0][0]);
+                    }
+                  }}
+                  className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between cursor-pointer hover:border-cyan-500/40"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="w-3 h-3 rounded-full shrink-0"
+                      style={{ backgroundColor: g.color || '#06b6d4' }}
+                    />
+                    <div>
+                      <p className="text-xs font-bold text-slate-100">{g.name}</p>
+                      <p className="text-[10px] text-cyan-400 uppercase">
+                        {g.shape === 'rectangle' ? 'Rectangle' : g.type === 'circle' ? 'Cercle' : 'Polygone'}{' '}
+                        {g.radius_meters ? `• ${g.radius_meters} m` : ''}
+                      </p>
+                    </div>
                   </div>
                   <button
-                    onClick={() => handleDelete('/api/v1/geofences', g.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDelete('/api/v1/geofences', g.id);
+                    }}
                     className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -931,14 +1057,24 @@ export function SftmModulePanel({
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={poiForm.category}
-                    onChange={(e) => setPoiForm({ ...poiForm, category: e.target.value })}
+                    onChange={(e) => {
+                      const cat = e.target.value;
+                      const catColors: Record<string, string> = {
+                        client: '#10b981',
+                        depot: '#06b6d4',
+                        station: '#f59e0b',
+                        parking: '#8b5cf6',
+                        danger: '#ef4444',
+                      };
+                      setPoiForm({ ...poiForm, category: cat, color: catColors[cat] || poiForm.color });
+                    }}
                     className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
                   >
-                    <option value="client">Client</option>
-                    <option value="depot">Dépôt / Entrepôt</option>
-                    <option value="station">Station Service</option>
-                    <option value="parking">Parking</option>
-                    <option value="danger">Zone Danger</option>
+                    <option value="client">👤 Client</option>
+                    <option value="depot">🏭 Dépôt / Entrepôt</option>
+                    <option value="station">⛽ Station Service</option>
+                    <option value="parking">🅿️ Parking</option>
+                    <option value="danger">⚠️ Zone Danger</option>
                   </select>
                   <input
                     type="color"
@@ -960,37 +1096,51 @@ export function SftmModulePanel({
                 ) : (
                   <button
                     onClick={onCancelPlacePoi}
-                    className="w-full py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer"
+                    className="w-full py-2 rounded-xl bg-rose-600 text-white font-bold cursor-pointer animate-pulse"
                   >
-                    Annuler placement POI
+                    Annuler placement POI (Cliquez sur carte)
                   </button>
                 )}
               </div>
 
-              {pois.map((p) => (
-                <div
-                  key={p.id}
-                  onClick={() => onFocusCoords(p.latitude, p.longitude)}
-                  className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between cursor-pointer hover:border-emerald-500/40"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: p.color || '#10b981' }} />
-                    <div>
-                      <p className="text-xs font-bold text-slate-100">{p.name}</p>
-                      <p className="text-[10px] text-slate-400 uppercase">{p.category}</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete('/api/v1/fleet-tools/pois', p.id);
-                    }}
-                    className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
+              {pois.map((p) => {
+                const iconMap: Record<string, string> = {
+                  client: '👤',
+                  depot: '🏭',
+                  station: '⛽',
+                  parking: '🅿️',
+                  danger: '⚠️',
+                };
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => onFocusCoords(p.latitude, p.longitude)}
+                    className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between cursor-pointer hover:border-emerald-500/40"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="w-7 h-7 rounded-full flex items-center justify-center text-sm shrink-0 border border-white/20"
+                        style={{ backgroundColor: `${p.color || '#10b981'}33` }}
+                      >
+                        {iconMap[p.category] || '📍'}
+                      </span>
+                      <div>
+                        <p className="text-xs font-bold text-slate-100">{p.name}</p>
+                        <p className="text-[10px] text-slate-400 uppercase">{p.category}</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDelete('/api/v1/fleet-tools/pois', p.id);
+                      }}
+                      className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -1006,6 +1156,28 @@ export function SftmModulePanel({
                   onChange={(e) => setRouteForm({ ...routeForm, name: e.target.value })}
                   className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
                 />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-slate-400 font-bold">Couleur tracé :</span>
+                  <div className="flex items-center gap-1.5">
+                    {['#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'].map((col) => (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setRouteForm({ ...routeForm, color: col })}
+                        className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
+                          routeForm.color === col ? 'border-white scale-110' : 'border-transparent'
+                        }`}
+                        style={{ backgroundColor: col }}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      value={routeForm.color}
+                      onChange={(e) => setRouteForm({ ...routeForm, color: e.target.value })}
+                      className="w-7 h-6 bg-slate-900 border border-slate-800 rounded-lg p-0.5 cursor-pointer"
+                    />
+                  </div>
+                </div>
                 {!drawingRoute ? (
                   <button
                     onClick={() => {
@@ -1709,6 +1881,65 @@ export function SftmModulePanel({
                     onChange={(e) => setTaskForm({ ...taskForm, pickup_address: e.target.value })}
                     className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
                   />
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const selV = vehiclesList.find((v) => v.vehicleId === taskForm.vehicle_id);
+                        if (typeof navigator !== 'undefined' && navigator.geolocation) {
+                          navigator.geolocation.getCurrentPosition(
+                            async (pos) => {
+                              const { latitude, longitude } = pos.coords;
+                              let addr = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+                              try {
+                                const r = await fetch(
+                                  `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`,
+                                );
+                                if (r.ok) {
+                                  const d = await r.json().catch(() => null);
+                                  if (d?.display_name) addr = d.display_name;
+                                }
+                              } catch {}
+                              setTaskForm((prev) => ({ ...prev, pickup_address: addr }));
+                              showToast('Position actuelle définie !');
+                            },
+                            () => {
+                              if (selV?.latitude && selV?.longitude) {
+                                setTaskForm((prev) => ({
+                                  ...prev,
+                                  pickup_address: `${Number(selV.latitude).toFixed(5)}, ${Number(selV.longitude).toFixed(5)} (${selV.name})`,
+                                }));
+                                showToast(`Position du véhicule ${selV.name} utilisée !`);
+                              } else {
+                                showToast('GPS navigateur bloqué — utilisez Pin sur carte.');
+                              }
+                            },
+                            { enableHighAccuracy: true, timeout: 6000 },
+                          );
+                        }
+                      }}
+                      className="py-1.5 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                    >
+                      📍 Votre position actuelle
+                    </button>
+                    {!pickingMissionPickup ? (
+                      <button
+                        type="button"
+                        onClick={() => onStartPickMissionPickup?.()}
+                        className="py-1.5 px-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-300 text-[10px] font-bold cursor-pointer"
+                      >
+                        📌 Pin sur carte
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onCancelPickMissionPickup?.()}
+                        className="py-1.5 px-2 rounded-xl bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[10px] font-bold cursor-pointer animate-pulse"
+                      >
+                        ✖ Annuler Pin
+                      </button>
+                    )}
+                  </div>
                   <input
                     placeholder="Adresse de livraison"
                     value={taskForm.delivery_address}

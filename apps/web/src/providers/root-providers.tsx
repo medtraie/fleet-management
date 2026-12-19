@@ -34,10 +34,10 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
     // car Next.js ne proxy pas les connexions WebSocket via rewrites()
     const getSocketUrl = () => {
       if (typeof window !== 'undefined') {
-        const protocol = window.location.protocol; // http: ou https:
-        const hostname = window.location.hostname;  // 212.56.41.133
-        // Le backend NestJS écoute sur le port 3001 directement
-        return `${protocol}//${hostname}:3001`;
+        if (window.location.protocol === 'https:') {
+          return window.location.origin;
+        }
+        return `http://${window.location.hostname}:3001`;
       }
       return 'http://localhost:3001';
     };

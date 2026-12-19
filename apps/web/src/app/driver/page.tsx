@@ -204,7 +204,10 @@ export default function DriverPwaPage() {
       return;
     }
 
-    const socketUrl = `${window.location.protocol}//${window.location.hostname}:3001`;
+    const socketUrl =
+      window.location.protocol === 'https:'
+        ? window.location.origin
+        : `http://${window.location.hostname}:3001`;
     const s = io(socketUrl, {
       auth: { token },
       transports: ['websocket', 'polling'],

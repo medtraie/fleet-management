@@ -1293,6 +1293,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     geofence: true,
     fuel_theft: true,
     maintenance: true,
+    cold_chain: true,
   };
 
   async getSaasAdmin(tenantId: string) {
@@ -2122,6 +2123,9 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       // Anti-theft Tow & Night Auto-Immobilizer check
       await this.runAntiTheftCheck(t.id).catch(() => {});
 
+      // Cold-Chain temperature breach check (> alertDelayMin)
+      await this.checkColdChainForTenant(t.id).catch(() => {});
+
       // Maintenance overdue check (once per day per interval)
       const intervals = await this.listServiceIntervals(t.id).catch(() => []);
       const todayKey = new Date().toISOString().slice(0, 10);
@@ -2784,5 +2788,207 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   async deleteTripPnl(tenantId: string, id: string) {
     await this.db.query(`DELETE FROM public.trip_financials WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
     return { deleted: true, id };
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 16. COLD-CHAIN MONITORING & ALERTS (Temperature Curve + >5 min Breach)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  private extractTempFromAttributes(attrs: any): number | null {
+    if (!attrs || typeof attrs !== 'object') return null;
+    const raw = attrs.temp ?? attrs.temperature ?? attrs.temp1 ?? attrs.ble_temp;
+    if (raw === null || raw === undefined || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Number(n.toFixed(1)) : null;
+  }
+
+  async getColdChainConfig(tenantId: string) {
+    const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const cc = (t?.settings && typeof t.settings === 'object' ? t.settings.coldChain : null) || {};
+    return {
+      enabled: cc.enabled !== false,
+      minTempC: Number.isFinite(Number(cc.minTempC)) ? Number(cc.minTempC) : -20,
+      maxTempC: Number.isFinite(Number(cc.maxTempC)) ? Number(cc.maxTempC) : 8,
+      alertDelayMin: Number.isFinite(Number(cc.alertDelayMin)) ? Math.max(1, Number(cc.alertDelayMin)) : 5,
+    };
+  }
+
+  async updateColdChainConfig(tenantId: string, dto: any) {
+    const cur = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const settings = (cur?.settings && typeof cur.settings === 'object' ? { ...cur.settings } : {}) as any;
+    settings.coldChain = {
+      enabled: dto?.enabled !== false,
+      minTempC: Number.isFinite(Number(dto?.minTempC)) ? Number(dto.minTempC) : -20,
+      maxTempC: Number.isFinite(Number(dto?.maxTempC)) ? Number(dto.maxTempC) : 8,
+      alertDelayMin: Number.isFinite(Number(dto?.alertDelayMin)) ? Math.max(1, Number(dto.alertDelayMin)) : 5,
+    };
+    await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [
+      JSON.stringify(settings),
+      tenantId,
+    ]);
+    return settings.coldChain;
+  }
+
+  async getColdChainData(tenantId: string, vehicleId?: string, hours = 24) {
+    const cfg = await this.getColdChainConfig(tenantId);
+    const hrs = Math.min(168, Math.max(1, Number(hours) || 24));
+    const { rows: vehicles } = await this.db.query<any>(
+      `SELECT id, name, plate_number, type, current_status
+       FROM public.vehicles
+       WHERE tenant_id = $1 AND deleted_at IS NULL
+       ORDER BY name ASC`,
+      [tenantId],
+    );
+
+    let selectedVehicleId = vehicleId || '';
+    if (!selectedVehicleId && vehicles.length) {
+      const withTemp = await this.db.queryOne<{ vehicle_id: string }>(
+        `SELECT vehicle_id
+         FROM public.gps_telemetry
+         WHERE tenant_id = $1
+           AND (attributes ? 'temp' OR attributes ? 'temperature' OR attributes ? 'temp1' OR attributes ? 'ble_temp')
+         ORDER BY timestamp DESC
+         LIMIT 1`,
+        [tenantId],
+      );
+      selectedVehicleId = withTemp?.vehicle_id || vehicles[0].id;
+    }
+
+    let points: Array<{ time: string; tempC: number; breach: boolean }> = [];
+    if (selectedVehicleId) {
+      const { rows } = await this.db.query<any>(
+        `SELECT timestamp, attributes
+         FROM public.gps_telemetry
+         WHERE tenant_id = $1
+           AND vehicle_id = $2
+           AND timestamp >= now() - ($3::int * interval '1 hour')
+           AND (attributes ? 'temp' OR attributes ? 'temperature' OR attributes ? 'temp1' OR attributes ? 'ble_temp')
+         ORDER BY timestamp ASC
+         LIMIT 600`,
+        [tenantId, selectedVehicleId, hrs],
+      );
+      points = rows
+        .map((r: any) => {
+          const tempC = this.extractTempFromAttributes(r.attributes);
+          if (tempC === null) return null;
+          return {
+            time: new Date(r.timestamp).toISOString(),
+            tempC,
+            breach: tempC > cfg.maxTempC || tempC < cfg.minTempC,
+          };
+        })
+        .filter(Boolean) as Array<{ time: string; tempC: number; breach: boolean }>;
+    }
+
+    const temps = points.map((p) => p.tempC);
+    const currentTempC = temps.length ? temps[temps.length - 1] : null;
+    const minObserved = temps.length ? Math.min(...temps) : null;
+    const maxObserved = temps.length ? Math.max(...temps) : null;
+    const avgObserved = temps.length
+      ? Number((temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1))
+      : null;
+    const breachCount = points.filter((p) => p.breach).length;
+
+    const { rows: recentAlerts } = await this.db
+      .query<any>(
+        `SELECT a.id, a.vehicle_id, v.name AS vehicle_name, a.message, a.created_at
+         FROM public.alerts a
+         LEFT JOIN public.vehicles v ON v.id = a.vehicle_id
+         WHERE a.tenant_id = $1 AND a.type = 'cold_chain_breach'
+         ORDER BY a.created_at DESC
+         LIMIT 10`,
+        [tenantId],
+      )
+      .catch(() => ({ rows: [] }));
+
+    return {
+      config: cfg,
+      vehicles,
+      selectedVehicleId,
+      hours: hrs,
+      points,
+      stats: {
+        currentTempC,
+        minObserved,
+        maxObserved,
+        avgObserved,
+        breachCount,
+        inBreachNow:
+          currentTempC !== null && (currentTempC > cfg.maxTempC || currentTempC < cfg.minTempC),
+      },
+      recentAlerts,
+    };
+  }
+
+  async checkColdChainForTenant(tenantId: string) {
+    const cfg = await this.getColdChainConfig(tenantId);
+    if (!cfg.enabled) return;
+
+    const lookbackMin = Math.max(cfg.alertDelayMin + 10, 20);
+    const { rows: vehicles } = await this.db.query<any>(
+      `SELECT DISTINCT v.id, v.name
+       FROM public.vehicles v
+       JOIN public.gps_telemetry t ON t.vehicle_id = v.id
+       WHERE v.tenant_id = $1 AND v.deleted_at IS NULL
+         AND t.timestamp >= now() - ($2::int * interval '1 minute')
+         AND (t.attributes ? 'temp' OR t.attributes ? 'temperature' OR t.attributes ? 'temp1' OR t.attributes ? 'ble_temp')`,
+      [tenantId, lookbackMin],
+    );
+
+    for (const v of vehicles) {
+      const { rows } = await this.db.query<any>(
+        `SELECT timestamp, attributes
+         FROM public.gps_telemetry
+         WHERE tenant_id = $1 AND vehicle_id = $2
+           AND timestamp >= now() - ($3::int * interval '1 minute')
+           AND (attributes ? 'temp' OR attributes ? 'temperature' OR attributes ? 'temp1' OR attributes ? 'ble_temp')
+         ORDER BY timestamp DESC
+         LIMIT 60`,
+        [tenantId, v.id, lookbackMin],
+      );
+      if (!rows.length) continue;
+
+      const readings = rows
+        .map((r: any) => ({
+          ts: new Date(r.timestamp).getTime(),
+          tempC: this.extractTempFromAttributes(r.attributes),
+        }))
+        .filter((r) => r.tempC !== null) as Array<{ ts: number; tempC: number }>;
+
+      if (!readings.length) continue;
+      const latest = readings[0];
+      const isOut = (t: number) => t > cfg.maxTempC || t < cfg.minTempC;
+      if (!isOut(latest.tempC)) continue;
+
+      // Find continuous breach duration from latest reading backwards
+      let earliestBreachTs = latest.ts;
+      for (const r of readings) {
+        if (isOut(r.tempC)) {
+          earliestBreachTs = r.ts;
+        } else {
+          break;
+        }
+      }
+      const breachDurationMin = (latest.ts - earliestBreachTs) / 60000;
+      if (breachDurationMin < cfg.alertDelayMin) continue;
+
+      const existing = await this.db.queryOne<any>(
+        `SELECT id FROM public.alerts
+         WHERE tenant_id = $1 AND vehicle_id = $2 AND type = 'cold_chain_breach'
+           AND created_at >= now() - interval '30 minutes'
+         LIMIT 1`,
+        [tenantId, v.id],
+      );
+      if (existing) continue;
+
+      const direction = latest.tempC > cfg.maxTempC ? 'HAUSSE ANORMALE' : 'BAISSE ANORMALE';
+      const msg = `❄️ ALERTE CHAÎNE DU FROID (${v.name}) : ${direction} à ${latest.tempC}°C (seuil ${cfg.minTempC}°C .. ${cfg.maxTempC}°C) pendant ${Math.round(breachDurationMin)} min !`;
+      await this.db.query(
+        `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+         VALUES ($1, $2, 'cold_chain_breach', 'critical', $3, now())`,
+        [tenantId, v.id, msg],
+      );
+      await this.sendWhatsAppAlert(tenantId, msg, undefined, 'cold_chain').catch(() => {});
+    }
   }
 }

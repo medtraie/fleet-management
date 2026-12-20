@@ -1,0 +1,19 @@
+{
+  "name": "sftm-driver-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Capacitor Android wrapper for SFTM Driver OS (212.56.41.133.sslip.io/driver)",
+  "scripts": {
+    "cap:sync": "npx cap sync android",
+    "cap:build": "npx cap copy android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/geolocation": "^6.0.1",
+    "@capacitor/network": "^6.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

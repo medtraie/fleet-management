@@ -1,0 +1,9 @@
+paths:
+  all_others:
+    source: publisher
+hlsAlwaysRemux: yes
+hlsSegmentCount: 5
+hlsSegmentDuration: 1s
+webrtcAdditionalHosts:
+  - 212.56.41.133
+  - 212.56.41.133.sslip.io

@@ -62,7 +62,8 @@ type Sub =
   | 'service'
   | 'activation'
   | 'ai_fuel'
-  | 'trip_pnl';
+  | 'trip_pnl'
+  | 'cold_chain';
 
 const CHECKLIST_ITEMS: { key: string; label: string }[] = [
   { key: 'brakes', label: 'Freins' },
@@ -142,6 +143,10 @@ export function SftmIntelPanel({
   const [podForm, setPodForm] = useState({ vehicle_id: '', task_id: '', recipient_name: '', notes: '', photo_data: '' });
   const [etaTarget, setEtaTarget] = useState({ vehicle_id: '', lat: '33.5731', lng: '-7.5898' });
   const [etaRes, setEtaRes] = useState<any>(null);
+  const [coldChainData, setColdChainData] = useState<any>(null);
+  const [coldChainCfg, setColdChainCfg] = useState({ enabled: true, minTempC: -20, maxTempC: 8, alertDelayMin: 5 });
+  const [coldVehicleId, setColdVehicleId] = useState('');
+  const [coldHours, setColdHours] = useState(24);
   const socket = useSocket();
   const sigCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const sigDrawingRef = React.useRef(false);
@@ -303,6 +308,16 @@ export function SftmIntelPanel({
       } else if (sub === 'trip_pnl') {
         const r = await fetch(`${base}/trip-pnl`, { headers: headers() });
         if (r.ok) setTripPnlData(await r.json());
+      } else if (sub === 'cold_chain') {
+        const q = new URLSearchParams({ hours: String(coldHours) });
+        if (coldVehicleId) q.set('vehicle_id', coldVehicleId);
+        const r = await fetch(`${base}/cold-chain?${q.toString()}`, { headers: headers() });
+        if (r.ok) {
+          const j = await r.json();
+          setColdChainData(j);
+          if (j.config) setColdChainCfg(j.config);
+          if (!coldVehicleId && j.selectedVehicleId) setColdVehicleId(j.selectedVehicleId);
+        }
       }
     } finally {
       setLoading(false);
@@ -509,6 +524,7 @@ export function SftmIntelPanel({
     { id: 'logbook', label: 'Carnet', icon: BookOpen },
     { id: 'ai_fuel', label: 'AI Fuel', icon: Droplets },
     { id: 'trip_pnl', label: 'P&L Jawaz', icon: CreditCard },
+    { id: 'cold_chain', label: 'Chaîne Froid', icon: Thermometer },
   ];
 
   const needsVehicle = sub === 'trips' || sub === 'fuel' || sub === 'report';
@@ -2583,6 +2599,7 @@ export function SftmIntelPanel({
                     { key: 'maintenance', label: '🛠️ Entretien / Vidange' },
                     { key: 'dvir', label: '🔧 Défaut DVIR' },
                     { key: 'epod', label: '📦 Livraison e-POD' },
+                    { key: 'cold_chain', label: '❄️ Chaîne du Froid' },
                   ].map((ev) => {
                     const checked = saasData.whatsapp_events?.[ev.key] !== false;
                     return (
@@ -2916,6 +2933,202 @@ export function SftmIntelPanel({
             ))}
           </div>
         )}
+
+        {/* ── COLD-CHAIN MONITORING & GRAPH ── */}
+        {sub === 'cold_chain' && (() => {
+          const pts: Array<{ time: string; tempC: number; breach: boolean }> = coldChainData?.points || [];
+          const stats = coldChainData?.stats || {};
+          const minCfg = Number(coldChainCfg.minTempC);
+          const maxCfg = Number(coldChainCfg.maxTempC);
+
+          const chartMin = Math.min(minCfg - 5, ...(pts.length ? pts.map((p) => p.tempC) : [minCfg]));
+          const chartMax = Math.max(maxCfg + 5, ...(pts.length ? pts.map((p) => p.tempC) : [maxCfg]));
+          const span = Math.max(1, chartMax - chartMin);
+          const W = 320;
+          const H = 120;
+          const yFor = (t: number) => H - ((t - chartMin) / span) * (H - 16) - 8;
+          const polyPts =
+            pts.length > 1
+              ? pts.map((p, i) => `${((i / (pts.length - 1)) * (W - 16) + 8).toFixed(1)},${yFor(p.tempC).toFixed(1)}`).join(' ')
+              : '';
+          const yMinLine = yFor(minCfg);
+          const yMaxLine = yFor(maxCfg);
+
+          return (
+            <div className="space-y-3">
+              <div className="p-2.5 rounded-xl bg-gradient-to-br from-cyan-500/15 to-sky-500/10 border border-cyan-400/25 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-extrabold text-cyan-200 flex items-center gap-1.5">
+                    <Thermometer className="w-3.5 h-3.5 text-cyan-300" />
+                    Chaîne du Froid (Pharma / Alimentaire)
+                  </div>
+                  <div className="text-[10px] text-slate-300">
+                    Courbe capteur + alerte WhatsApp/Gmail si hors-seuil &gt; {coldChainCfg.alertDelayMin} min
+                  </div>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
+                    stats.inBreachNow
+                      ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40 animate-pulse'
+                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                  }`}
+                >
+                  {stats.inBreachNow ? 'HORS SEUIL !' : 'Conforme'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                <select
+                  value={coldVehicleId}
+                  onChange={async (e) => {
+                    const vid = e.target.value;
+                    setColdVehicleId(vid);
+                    const q = new URLSearchParams({ hours: String(coldHours), vehicle_id: vid });
+                    const r = await fetch(`${base}/cold-chain?${q.toString()}`, { headers: headers() });
+                    if (r.ok) setColdChainData(await r.json());
+                  }}
+                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  {(coldChainData?.vehicles || vehiclesList).map((v: any) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} {v.plate_number ? `(${v.plate_number})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={coldHours}
+                  onChange={async (e) => {
+                    const hrs = Number(e.target.value);
+                    setColdHours(hrs);
+                    const q = new URLSearchParams({ hours: String(hrs) });
+                    if (coldVehicleId) q.set('vehicle_id', coldVehicleId);
+                    const r = await fetch(`${base}/cold-chain?${q.toString()}`, { headers: headers() });
+                    if (r.ok) setColdChainData(await r.json());
+                  }}
+                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value={6}>Dernières 6 heures</option>
+                  <option value={24}>Dernières 24 heures</option>
+                  <option value={72}>Derniers 3 jours</option>
+                  <option value={168}>7 jours</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5 text-center">
+                <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                  <div className="text-[9px] text-slate-400">Actuelle</div>
+                  <div className={`text-xs font-extrabold ${stats.inBreachNow ? 'text-rose-400' : 'text-cyan-300'}`}>
+                    {stats.currentTempC !== null && stats.currentTempC !== undefined ? `${stats.currentTempC}°C` : '--'}
+                  </div>
+                </div>
+                <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                  <div className="text-[9px] text-slate-400">Min</div>
+                  <div className="text-xs font-extrabold text-sky-300">
+                    {stats.minObserved !== null && stats.minObserved !== undefined ? `${stats.minObserved}°C` : '--'}
+                  </div>
+                </div>
+                <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                  <div className="text-[9px] text-slate-400">Max</div>
+                  <div className="text-xs font-extrabold text-amber-300">
+                    {stats.maxObserved !== null && stats.maxObserved !== undefined ? `${stats.maxObserved}°C` : '--'}
+                  </div>
+                </div>
+                <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                  <div className="text-[9px] text-slate-400">Alertes</div>
+                  <div className="text-xs font-extrabold text-rose-300">{stats.breachCount ?? 0}</div>
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-slate-950/90 border border-white/[0.08]">
+                <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
+                  <span>Courbe Température (°C)</span>
+                  <span>
+                    Seuils: {minCfg}°C .. {maxCfg}°C
+                  </span>
+                </div>
+                {pts.length > 1 ? (
+                  <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-32 overflow-visible">
+                    <line x1="8" y1={yMaxLine} x2={W - 8} y2={yMaxLine} stroke="#f43f5e" strokeWidth="1" strokeDasharray="4 3" />
+                    <line x1="8" y1={yMinLine} x2={W - 8} y2={yMinLine} stroke="#38bdf8" strokeWidth="1" strokeDasharray="4 3" />
+                    <polyline fill="none" stroke="#22d3ee" strokeWidth="2" points={polyPts} />
+                    {pts.map((p, i) => {
+                      if (!p.breach) return null;
+                      const cx = (i / (pts.length - 1)) * (W - 16) + 8;
+                      const cy = yFor(p.tempC);
+                      return <circle key={i} cx={cx} cy={cy} r="2.6" fill="#f43f5e" />;
+                    })}
+                  </svg>
+                ) : (
+                  <div className="h-24 flex items-center justify-center text-[10px] text-slate-400 text-center">
+                    Aucune donnée capteur température reçue pour ce véhicule sur la période.
+                  </div>
+                )}
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-200">Configuration Seuils &amp; Alertes</span>
+                  <label className="flex items-center gap-1.5 text-[10px] text-cyan-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={coldChainCfg.enabled}
+                      onChange={(e) => setColdChainCfg({ ...coldChainCfg, enabled: e.target.checked })}
+                    />
+                    Actif
+                  </label>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">Min (°C)</label>
+                    <input
+                      type="number"
+                      value={coldChainCfg.minTempC}
+                      onChange={(e) => setColdChainCfg({ ...coldChainCfg, minTempC: Number(e.target.value) })}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-lg px-2 py-1 text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">Max (°C)</label>
+                    <input
+                      type="number"
+                      value={coldChainCfg.maxTempC}
+                      onChange={(e) => setColdChainCfg({ ...coldChainCfg, maxTempC: Number(e.target.value) })}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-lg px-2 py-1 text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">Délai (min)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={coldChainCfg.alertDelayMin}
+                      onChange={(e) => setColdChainCfg({ ...coldChainCfg, alertDelayMin: Number(e.target.value) })}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-lg px-2 py-1 text-slate-100"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const r = await fetch(`${base}/cold-chain/config`, {
+                      method: 'PUT',
+                      headers: headers(),
+                      body: JSON.stringify(coldChainCfg),
+                    });
+                    if (r.ok) {
+                      setToast('Seuils Chaîne du Froid enregistrés !');
+                      setTimeout(() => setToast(null), 2600);
+                      load();
+                    }
+                  }}
+                  className="w-full py-1.5 rounded-xl bg-cyan-500/85 hover:bg-cyan-500 text-slate-950 font-bold cursor-pointer"
+                >
+                  Enregistrer Seuils &amp; Alerte WhatsApp/Gmail
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ── SMART LEGAL DOCUMENTS VAULT & FLEET COMPLIANCE ── */}
         {sub === 'docs' && (() => {

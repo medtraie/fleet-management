@@ -375,6 +375,30 @@ export class FleetIntelController {
   deleteTripPnl(@Req() req: any, @Param('id') id: string) {
     return this.service.deleteTripPnl(req.user.tenant_id, id);
   }
+
+  // ── 16. Cold-Chain Monitoring ──
+  @Get('cold-chain')
+  getColdChain(
+    @Req() req: any,
+    @Query('vehicle_id') vehicleId?: string,
+    @Query('hours') hours?: string,
+  ) {
+    return this.service.getColdChainData(
+      req.user.tenant_id,
+      vehicleId,
+      hours ? Number(hours) : 24,
+    );
+  }
+
+  @Get('cold-chain/config')
+  getColdChainConfig(@Req() req: any) {
+    return this.service.getColdChainConfig(req.user.tenant_id);
+  }
+
+  @Put('cold-chain/config')
+  updateColdChainConfig(@Req() req: any, @Body() dto: any) {
+    return this.service.updateColdChainConfig(req.user.tenant_id, dto);
+  }
 }
 
 @ApiTags('FleetIntelInternal')

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -442,6 +442,85 @@ export function SftmBentoCockpit({
 }
 
 // ─── 3. AI DUAL DASHCAM VIDEO TELEMATICS WIDGET (SAMSARA / GPSWOX MEDIA) ─────
+function resolvePlayableStreamUrl(rawUrl: string): string {
+  const url = String(rawUrl || '').trim();
+  if (!url) return '';
+  if (url.startsWith('rtsp://') || url.startsWith('rtsps://')) {
+    try {
+      const parsed = new URL(url.replace(/^rtsps?:\/\//, 'http://'));
+      const streamPath = parsed.pathname.replace(/^\/+/, '');
+      if (typeof window !== 'undefined' && streamPath) {
+        const base =
+          window.location.protocol === 'https:'
+            ? `${window.location.origin}/hls`
+            : `http://${window.location.hostname}:8888`;
+        return `${base}/${streamPath}/index.m3u8`;
+      }
+    } catch {
+      return url;
+    }
+  }
+  return url;
+}
+
+function HlsVideoPlayer({ src }: { src: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const resolved = useMemo(() => resolvePlayableStreamUrl(src), [src]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !resolved) return;
+
+    if (!resolved.includes('.m3u8')) {
+      video.src = resolved;
+      return;
+    }
+
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = resolved;
+      return;
+    }
+
+    let hlsInstance: any = null;
+    let cancelled = false;
+
+    const attachHls = () => {
+      const HlsCtor = (window as any).Hls;
+      if (cancelled || !HlsCtor || !HlsCtor.isSupported()) return;
+      hlsInstance = new HlsCtor({ enableWorker: true, lowLatencyMode: true });
+      hlsInstance.loadSource(resolved);
+      hlsInstance.attachMedia(video);
+    };
+
+    if ((window as any).Hls) {
+      attachHls();
+    } else {
+      const existingScript = document.querySelector('script[data-sftm-hls="1"]') as HTMLScriptElement | null;
+      if (existingScript) {
+        existingScript.addEventListener('load', attachHls, { once: true });
+      } else {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
+        s.async = true;
+        s.setAttribute('data-sftm-hls', '1');
+        s.onload = attachHls;
+        document.head.appendChild(s);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+      if (hlsInstance) {
+        try {
+          hlsInstance.destroy();
+        } catch {}
+      }
+    };
+  }, [resolved]);
+
+  return <video ref={videoRef} autoPlay muted playsInline controls className="absolute inset-0 w-full h-full object-cover" />;
+}
+
 export function SftmDashcamWidget({
   vehicle,
   apiUrl,
@@ -523,13 +602,19 @@ export function SftmDashcamWidget({
   const renderChannelFeed = (chKey: 'ch1' | 'ch2' | 'ch3' | 'ch4', compact = false) => {
     const url = String(camCfg[`stream_url_${chKey}`] || '').trim();
     const labels = { ch1: 'CH1 Route', ch2: 'CH2 Cabine IA', ch3: 'CH3 Cargo', ch4: 'CH4 Arrière' };
-    const isVideo = url && (url.includes('.m3u8') || url.includes('.mp4') || url.includes('.webm'));
+    const isVideo =
+      Boolean(url) &&
+      (url.includes('.m3u8') ||
+        url.includes('.mp4') ||
+        url.includes('.webm') ||
+        url.startsWith('rtsp://') ||
+        url.startsWith('rtsps://'));
     const isImage = url && !isVideo && (url.startsWith('http') || url.startsWith('/'));
 
     return (
       <div className={`relative bg-gradient-to-b from-slate-900 via-[#0a1628] to-[#050811] flex flex-col justify-between p-2.5 overflow-hidden ${compact ? 'h-28 rounded-xl border border-white/[0.08]' : 'h-48'}`}>
         {isVideo ? (
-          <video src={url} autoPlay muted playsInline controls className="absolute inset-0 w-full h-full object-cover" />
+          <HlsVideoPlayer src={url} />
         ) : isImage ? (
           <img src={url} alt={labels[chKey]} className="absolute inset-0 w-full h-full object-cover" />
         ) : (

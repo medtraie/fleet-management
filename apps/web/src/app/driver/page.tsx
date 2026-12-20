@@ -134,6 +134,30 @@ export default function DriverPwaPage() {
   // ─── Chat State ────────────────────────────────────────────────────────────
   const [chatText, setChatText] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
+
+  // ─── Offline Queue State (4G Drop Resilience for APK & PWA) ─────────────────
+  const OFFLINE_QUEUE_KEY = 'sftm_driver_offline_queue';
+  const [isOnline, setIsOnline] = useState(true);
+  const [offlineQueue, setOfflineQueue] = useState<
+    Array<{ id: string; path: string; method: 'POST' | 'PUT'; body: any; label: string; createdAt: string }>
+  >([]);
+
+  const enqueueOffline = useCallback(
+    (path: string, method: 'POST' | 'PUT', body: any, label: string) => {
+      setOfflineQueue((prev) => {
+        const next = [
+          ...prev,
+          { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, path, method, body, label, createdAt: new Date().toISOString() },
+        ];
+        try {
+          localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    },
+    [],
+  );
+
   const tabRef = useRef(tab);
   useEffect(() => {
     tabRef.current = tab;
@@ -528,9 +552,82 @@ export default function DriverPwaPage() {
     setPassword('');
   };
 
-  const updateMissionStatus = async (taskId: string, status: string, label: string) => {
+  const flushOfflineQueue = useCallback(async () => {
+    if (!token || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+    let current: Array<{ id: string; path: string; method: 'POST' | 'PUT'; body: any; label: string; createdAt: string }> = [];
     try {
-      const r = await fetch(`${apiUrl}/api/v1/fleet-tools/tasks/${taskId}/status`, {
+      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+      if (raw) current = JSON.parse(raw);
+    } catch {}
+    if (!Array.isArray(current) || current.length === 0) return;
+
+    const remaining: typeof current = [];
+    let synced = 0;
+    for (const item of current) {
+      try {
+        const r = await fetch(`${apiUrl}${item.path}`, {
+          method: item.method,
+          headers: authHeaders(),
+          body: JSON.stringify(item.body),
+        });
+        if (r.ok) {
+          synced++;
+        } else if (r.status >= 500) {
+          remaining.push(item);
+        }
+      } catch {
+        remaining.push(item);
+      }
+    }
+    try {
+      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(remaining));
+    } catch {}
+    setOfflineQueue(remaining);
+    if (synced > 0) {
+      say(`✅ ${synced} action(s) hors-ligne synchronisée(s) !`);
+      loadDriverWorkspace(token);
+    }
+  }, [token, apiUrl, authHeaders, say, loadDriverWorkspace]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setIsOnline(navigator.onLine);
+    try {
+      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setOfflineQueue(parsed);
+      }
+    } catch {}
+    const onOnline = () => {
+      setIsOnline(true);
+      flushOfflineQueue();
+    };
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [flushOfflineQueue]);
+
+  useEffect(() => {
+    if (token && isOnline && offlineQueue.length > 0) {
+      flushOfflineQueue();
+    }
+  }, [token, isOnline, offlineQueue.length, flushOfflineQueue]);
+
+  const updateMissionStatus = async (taskId: string, status: string, label: string) => {
+    const path = `/api/v1/fleet-tools/tasks/${taskId}/status`;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      enqueueOffline(path, 'PUT', { status }, `Statut: ${label}`);
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+      say(`📦 Hors-ligne : ${label} sauvegardé`);
+      return;
+    }
+    try {
+      const r = await fetch(`${apiUrl}${path}`, {
         method: 'PUT',
         headers: authHeaders(),
         body: JSON.stringify({ status }),
@@ -543,7 +640,9 @@ export default function DriverPwaPage() {
         say('Impossible de mettre à jour le statut.', 'err');
       }
     } catch {
-      say('Erreur réseau.', 'err');
+      enqueueOffline(path, 'PUT', { status }, `Statut: ${label}`);
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+      say(`📦 Hors-ligne : ${label} sauvegardé`);
     }
   };
 
@@ -583,16 +682,25 @@ export default function DriverPwaPage() {
     const driverLabel =
       [accessInfo?.first_name, accessInfo?.last_name].filter(Boolean).join(' ').trim() ||
       'Chauffeur';
+    const payload = {
+      vehicle_id: vehicleId || null,
+      sender_role: 'driver',
+      sender_name: driverLabel,
+      message: clean,
+    };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      enqueueOffline('/api/v1/fleet-tools/chat', 'POST', payload, 'Message Chat');
+      setMessages((prev) => [...prev, { id: `local-${Date.now()}`, ...payload, created_at: new Date().toISOString() }]);
+      setChatText('');
+      setSendingChat(false);
+      say('📦 Hors-ligne : message en file d’attente');
+      return;
+    }
     try {
       const r = await fetch(`${apiUrl}/api/v1/fleet-tools/chat`, {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({
-          vehicle_id: vehicleId || null,
-          sender_role: 'driver',
-          sender_name: driverLabel,
-          message: clean,
-        }),
+        body: JSON.stringify(payload),
       });
       if (r.ok) {
         const created = await r.json().catch(() => null);
@@ -605,7 +713,10 @@ export default function DriverPwaPage() {
         say('Erreur envoi message.', 'err');
       }
     } catch {
-      say('Connexion perdue.', 'err');
+      enqueueOffline('/api/v1/fleet-tools/chat', 'POST', payload, 'Message Chat');
+      setMessages((prev) => [...prev, { id: `local-${Date.now()}`, ...payload, created_at: new Date().toISOString() }]);
+      setChatText('');
+      say('📦 Hors-ligne : message en file d’attente');
     } finally {
       setSendingChat(false);
     }
@@ -988,8 +1099,18 @@ export default function DriverPwaPage() {
             )}
           </div>
 
-          <span
-            className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase flex items-center gap-1.5 shrink-0 ${
+          <div className="flex items-center gap-1.5 shrink-0">
+            {(!isOnline || offlineQueue.length > 0) && (
+              <button
+                type="button"
+                onClick={flushOfflineQueue}
+                className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[9px] font-bold"
+              >
+                {!isOnline ? '📶 Hors-ligne' : '⏳ Sync'} {offlineQueue.length > 0 ? `(${offlineQueue.length})` : ''}
+              </button>
+            )}
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase flex items-center gap-1.5 shrink-0 ${
               liveTrackerOn
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
                 : 'bg-slate-800/80 text-slate-400'
@@ -1002,6 +1123,7 @@ export default function DriverPwaPage() {
             />
             {liveTrackerOn ? 'GPS ACTIF' : 'VEILLE'}
           </span>
+          </div>
         </div>
       </header>
 
@@ -1446,39 +1568,50 @@ export default function DriverPwaPage() {
                   return;
                 }
                 setPodSubmitting(true);
+                const sig =
+                  canvasRef.current && hasSignatureRef.current
+                    ? canvasRef.current.toDataURL('image/png')
+                    : '';
+                const epodPayload = {
+                  vehicle_id: vehicleId,
+                  task_id: selectedTaskId || null,
+                  recipient_name: recipient,
+                  notes: podNotes,
+                  signature_data: sig,
+                  photo_data: photo,
+                  latitude: coords.lat,
+                  longitude: coords.lng,
+                };
+                const resetPodForm = () => {
+                  if (selectedTaskId) {
+                    setTasks((prev) =>
+                      prev.map((t) => (t.id === selectedTaskId ? { ...t, status: 'completed' } : t)),
+                    );
+                  }
+                  setSelectedTaskId('');
+                  setRecipient('');
+                  setPodNotes('');
+                  setPhoto('');
+                  hasSignatureRef.current = false;
+                  canvasRef.current?.getContext('2d')?.clearRect(0, 0, 360, 150);
+                };
+                if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                  enqueueOffline('/api/v1/fleet-intel/epod', 'POST', epodPayload, `e-POD: ${recipient}`);
+                  resetPodForm();
+                  setPodSubmitting(false);
+                  say('📦 Hors-ligne : e-POD sauvegardé, envoi auto au retour 4G !');
+                  return;
+                }
                 try {
-                  const sig =
-                    canvasRef.current && hasSignatureRef.current
-                      ? canvasRef.current.toDataURL('image/png')
-                      : '';
                   const r = await fetch(`${apiUrl}/api/v1/fleet-intel/epod`, {
                     method: 'POST',
                     headers: authHeaders(),
-                    body: JSON.stringify({
-                      vehicle_id: vehicleId,
-                      task_id: selectedTaskId || null,
-                      recipient_name: recipient,
-                      notes: podNotes,
-                      signature_data: sig,
-                      photo_data: photo,
-                      latitude: coords.lat,
-                      longitude: coords.lng,
-                    }),
+                    body: JSON.stringify(epodPayload),
                   });
                   if (r.ok) {
                     const created = await r.json().catch(() => null);
                     if (created) setPods((prev) => (prev.some((x) => x.id === created.id) ? prev : [created, ...prev]));
-                    if (selectedTaskId) {
-                      setTasks((prev) =>
-                        prev.map((t) => (t.id === selectedTaskId ? { ...t, status: 'completed' } : t)),
-                      );
-                    }
-                    setSelectedTaskId('');
-                    setRecipient('');
-                    setPodNotes('');
-                    setPhoto('');
-                    hasSignatureRef.current = false;
-                    canvasRef.current?.getContext('2d')?.clearRect(0, 0, 360, 150);
+                    resetPodForm();
                     say('✅ e-POD enregistré et mission clôturée !');
                   } else {
                     const errBody = await r.json().catch(() => ({}));
@@ -1487,6 +1620,10 @@ export default function DriverPwaPage() {
                       : errBody?.message || `HTTP ${r.status}`;
                     say(`Erreur e-POD : ${errMsg}`, 'err');
                   }
+                } catch {
+                  enqueueOffline('/api/v1/fleet-intel/epod', 'POST', epodPayload, `e-POD: ${recipient}`);
+                  resetPodForm();
+                  say('📦 Hors-ligne : e-POD sauvegardé, envoi auto au retour 4G !');
                 } finally {
                   setPodSubmitting(false);
                 }
@@ -1695,15 +1832,23 @@ export default function DriverPwaPage() {
                 return;
               }
               setDvirSubmitting(true);
+              const dvirPayload = {
+                vehicle_id: vehicleId,
+                inspection_type: dvirType,
+                ...dvir,
+              };
+              if (typeof navigator !== 'undefined' && !navigator.onLine) {
+                enqueueOffline('/api/v1/fleet-intel/inspections', 'POST', dvirPayload, 'Inspection DVIR');
+                setDvir((prev) => ({ ...prev, defects: '' }));
+                setDvirSubmitting(false);
+                say('📦 Hors-ligne : DVIR sauvegardé, envoi auto au retour 4G !');
+                return;
+              }
               try {
                 const r = await fetch(`${apiUrl}/api/v1/fleet-intel/inspections`, {
                   method: 'POST',
                   headers: authHeaders(),
-                  body: JSON.stringify({
-                    vehicle_id: vehicleId,
-                    inspection_type: dvirType,
-                    ...dvir,
-                  }),
+                  body: JSON.stringify(dvirPayload),
                 });
                 if (r.ok) {
                   setDvir((prev) => ({ ...prev, defects: '' }));
@@ -1711,6 +1856,10 @@ export default function DriverPwaPage() {
                 } else {
                   say('Erreur lors de l’envoi DVIR.', 'err');
                 }
+              } catch {
+                enqueueOffline('/api/v1/fleet-intel/inspections', 'POST', dvirPayload, 'Inspection DVIR');
+                setDvir((prev) => ({ ...prev, defects: '' }));
+                say('📦 Hors-ligne : DVIR sauvegardé, envoi auto au retour 4G !');
               } finally {
                 setDvirSubmitting(false);
               }

@@ -8,6 +8,10 @@ import { QueclinkParser } from './parsers/queclink.parser';
 import { MeitrackParser } from './parsers/meitrack.parser';
 import { WatchParser } from './parsers/watch.parser';
 import { SuntechParser } from './parsers/suntech.parser';
+import { Jt808Parser } from './parsers/jt808.parser';
+import { RuptelaParser } from './parsers/ruptela.parser';
+import { OsmandParser } from './parsers/osmand.parser';
+import { XexunParser } from './parsers/xexun.parser';
 
 /**
  * ProtocolRegistry - Registre centralisé de tous les parsers de protocoles GPS.
@@ -35,6 +39,10 @@ export class ProtocolRegistry {
     new MeitrackParser(),    // ASCII $$ - MVT/T series - PME
     new WatchParser(),       // ASCII [3G*/SG*] - TKSTAR TK905/915, Wonlex - Maroc
     new SuntechParser(),     // ASCII ST300/SA200/ST4300 - Flottes & Location
+    new Jt808Parser(),       // Binary 0x7E - JT/T 808 & 4G Dashcam (Jimi JC400/Howen) - Maroc
+    new RuptelaParser(),     // Binary - Ruptela FM-Pro4/Eco4 (CANBUS/Poids lourds) - Maroc
+    new OsmandParser(),      // HTTP GET/POST - OsmAnd / Traccar Client Mobile
+    new XexunParser(),       // ASCII NMEA $GPRMC - Xexun TK102-2 / XT009 - Maroc
     new Tk103Parser(),       // ASCII (IMEI...) - TK103, Cobalt - Économique
   ];
 

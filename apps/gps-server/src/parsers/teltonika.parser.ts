@@ -114,22 +114,44 @@ export class TeltonikaParser implements IGpsParser {
       const numIo     = data[offset];  offset += 1;
 
       // IO values: 1-byte IOs
+      const ioAttrs: Record<string, any> = { protocol: 'Teltonika', codecId, eventIoId };
       const num1B = data[offset]; offset += 1;
       let ignition = false;
       for (let j = 0; j < num1B; j++) {
         const ioId  = data[offset]; offset += 1;
         const ioVal = data[offset]; offset += 1;
-        if (ioId === 239) ignition = ioVal === 1; // IO 239 = ignition
+        if (ioId === 239) ignition = ioVal === 1;
+        if (ioId === 21) ioAttrs.gsm_signal = ioVal;
+        if (ioId === 249) ioAttrs.jamming = ioVal === 1;
+        if (ioId === 252) ioAttrs.power_cut = ioVal === 1;
+        if (ioId === 32) ioAttrs.coolant_temp = ioVal;
+        if (ioId === 31) ioAttrs.engine_load = ioVal;
+        if (ioId === 30) ioAttrs.dtc_count = ioVal;
       }
       // IO values: 2-byte IOs
       const num2B = data[offset]; offset += 1;
-      for (let j = 0; j < num2B; j++) { offset += 4; }
+      for (let j = 0; j < num2B; j++) {
+        const ioId = data[offset];
+        const ioVal = data.readUInt16BE(offset + 1);
+        offset += 3;
+        if (ioId === 66) {
+          ioAttrs.ext_voltage = Number((ioVal / 1000).toFixed(2));
+          if (ioAttrs.ext_voltage < 5) ioAttrs.power_cut = true;
+        }
+        if (ioId === 67) ioAttrs.battery_voltage = Number((ioVal / 1000).toFixed(2));
+        if (ioId === 36) ioAttrs.engine_rpm = ioVal;
+      }
       // IO values: 4-byte IOs
       const num4B = data[offset]; offset += 1;
-      for (let j = 0; j < num4B; j++) { offset += 6; }
+      for (let j = 0; j < num4B; j++) {
+        const ioId = data[offset];
+        const ioVal = data.readUInt32BE(offset + 1);
+        offset += 5;
+        if (ioId === 60) ioAttrs.obd_fuel_l100 = Number((ioVal / 10).toFixed(1));
+      }
       // IO values: 8-byte IOs
       const num8B = data[offset]; offset += 1;
-      for (let j = 0; j < num8B; j++) { offset += 10; }
+      for (let j = 0; j < num8B; j++) { offset += 9; }
 
       if (latitude !== 0 && longitude !== 0) {
         results.push({
@@ -142,7 +164,7 @@ export class TeltonikaParser implements IGpsParser {
           course,
           satellites,
           ignition,
-          attributes: { protocol: 'Teltonika', codecId, eventIoId },
+          attributes: ioAttrs,
         });
       }
     }

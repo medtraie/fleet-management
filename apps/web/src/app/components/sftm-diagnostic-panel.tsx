@@ -13,6 +13,8 @@ import {
   Loader2,
   RefreshCw,
   MapPin,
+  Wrench,
+  Send,
 } from 'lucide-react';
 
 export function SftmDiagnosticPanel({
@@ -32,6 +34,9 @@ export function SftmDiagnosticPanel({
   const [loading, setLoading] = useState(false);
   const [diag, setDiag] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mechPhone, setMechPhone] = useState('');
+  const [mechSent, setMechSent] = useState<string | null>(null);
+  const [sendingMech, setSendingMech] = useState(false);
 
   useEffect(() => {
     if (!vehicleId && vehiclesList.length > 0) {
@@ -271,7 +276,94 @@ export function SftmDiagnosticPanel({
               </div>
             </div>
 
-            {/* 5. Recommandations */}
+            {/* 5. OBD-II / CANBUS (Codes DTC & Moteur) */}
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-indigo-500/15 via-slate-950/90 to-cyan-500/10 border border-indigo-400/30 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-indigo-200 flex items-center gap-1.5">
+                  <Wrench className="w-3.5 h-3.5 text-indigo-300" /> OBD-II / CANBUS (Codes DTC)
+                </span>
+                {badge(
+                  (diag.obd?.dtcCount || 0) === 0 && (diag.obd?.dtcCodes?.length || 0) === 0,
+                  '0 Défaut',
+                  `${Math.max(diag.obd?.dtcCount || 0, diag.obd?.dtcCodes?.length || 0)} DTC`,
+                )}
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
+                  <span className="text-slate-400 block text-[9px]">Temp. Moteur</span>
+                  <strong className="text-cyan-300 font-mono">
+                    {diag.obd?.coolantTempC !== null && diag.obd?.coolantTempC !== undefined
+                      ? `${diag.obd.coolantTempC}°C`
+                      : '--'}
+                  </strong>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
+                  <span className="text-slate-400 block text-[9px]">Régime (RPM)</span>
+                  <strong className="text-emerald-300 font-mono">
+                    {diag.obd?.engineRpm !== null && diag.obd?.engineRpm !== undefined ? diag.obd.engineRpm : '--'}
+                  </strong>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
+                  <span className="text-slate-400 block text-[9px]">Conso OBD</span>
+                  <strong className="text-amber-300 font-mono">
+                    {diag.obd?.obdFuelL100 !== null && diag.obd?.obdFuelL100 !== undefined
+                      ? `${diag.obd.obdFuelL100} L/100`
+                      : '--'}
+                  </strong>
+                </div>
+              </div>
+
+              {diag.obd?.dtcCodes?.length > 0 && (
+                <div className="space-y-1">
+                  {diag.obd.dtcCodes.map((d: any, i: number) => (
+                    <div
+                      key={i}
+                      className="p-2 rounded-xl bg-rose-500/15 border border-rose-400/30 flex items-start justify-between gap-2 text-[10px]"
+                    >
+                      <span className="font-mono font-black text-rose-300 shrink-0">{d.code}</span>
+                      <span className="text-rose-100 text-right">{d.description}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex gap-1.5 pt-1">
+                <input
+                  value={mechPhone}
+                  onChange={(e) => setMechPhone(e.target.value)}
+                  placeholder="Tél. Mécanicien (optionnel)"
+                  className="flex-1 bg-slate-950/80 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[10px] text-slate-100 outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={sendingMech}
+                  onClick={async () => {
+                    setSendingMech(true);
+                    setMechSent(null);
+                    try {
+                      const r = await fetch(`${apiUrl}/api/v1/fleet-intel/diagnostic/${vehicleId}/send-mechanic`, {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${localStorage.getItem('access_token')}`,
+                        },
+                        body: JSON.stringify({ mechanic_phone: mechPhone.trim() || undefined }),
+                      });
+                      if (r.ok) setMechSent('Rapport OBD-II envoyé au mécanicien !');
+                    } finally {
+                      setSendingMech(false);
+                    }
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl bg-indigo-500/85 hover:bg-indigo-500 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  <Send className="w-3 h-3" /> {sendingMech ? 'Envoi...' : 'Mécanicien'}
+                </button>
+              </div>
+              {mechSent && <p className="text-[10px] text-emerald-300 font-bold">{mechSent}</p>}
+            </div>
+
+            {/* 6. Recommandations */}
             <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 space-y-1.5">
               <p className="font-bold text-emerald-300 text-[11px]">Diagnostic & Recommandations</p>
               {diag.recommendations.map((rec: string, i: number) => (

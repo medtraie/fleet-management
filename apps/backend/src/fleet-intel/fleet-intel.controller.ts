@@ -399,6 +399,54 @@ export class FleetIntelController {
   updateColdChainConfig(@Req() req: any, @Body() dto: any) {
     return this.service.updateColdChainConfig(req.user.tenant_id, dto);
   }
+
+  // ── 17. OBD-II Send to Mechanic & Client Logistics Portal + Webhook API ──
+  @Post('diagnostic/:vehicleId/send-mechanic')
+  sendDiagnosticToMechanic(
+    @Req() req: any,
+    @Param('vehicleId') vehicleId: string,
+    @Body() dto: any,
+  ) {
+    return this.service.sendDiagnosticToMechanic(req.user.tenant_id, vehicleId, dto);
+  }
+
+  @Get('portals')
+  listPortals(@Req() req: any) {
+    return this.service.listPortals(req.user.tenant_id);
+  }
+
+  @Post('portals')
+  createPortal(@Req() req: any, @Body() dto: any) {
+    return this.service.createPortal(req.user.tenant_id, dto);
+  }
+
+  @Delete('portals/:id')
+  deletePortal(@Req() req: any, @Param('id') id: string) {
+    return this.service.deletePortal(req.user.tenant_id, id);
+  }
+
+  @Put('webhook/config')
+  updateWebhookConfig(@Req() req: any, @Body() dto: any) {
+    return this.service.updateWebhookConfig(req.user.tenant_id, dto);
+  }
+
+  @Post('webhook/test')
+  testWebhook(@Req() req: any) {
+    return this.service.dispatchWebhook(req.user.tenant_id, 'webhook_test', {
+      message: 'Test Webhook SFTMGPS 2027 OK',
+    });
+  }
+}
+
+@ApiTags('PublicPortal')
+@Controller('public-portal')
+export class FleetIntelPublicController {
+  constructor(private readonly service: FleetIntelService) {}
+
+  @Get(':token')
+  getPublicPortal(@Param('token') token: string) {
+    return this.service.getPublicPortalByToken(token);
+  }
 }
 
 @ApiTags('FleetIntelInternal')

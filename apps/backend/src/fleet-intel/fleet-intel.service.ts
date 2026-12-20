@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException, NotFoundException, UnauthorizedException, OnModuleInit, OnModuleDestroy, Logger, Optional } from '@nestjs/common';
-import { randomBytes, scryptSync } from 'crypto';
+import { createHmac, randomBytes, scryptSync } from 'crypto';
 import * as net from 'net';
 import { Queue } from 'bullmq';
 import { DatabaseService } from '../database/database.service';
@@ -1669,9 +1669,62 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     if (connectionOnline) score += 10;
     if (gpsFixValid) score += 10;
 
+    // ── OBD-II / CANBUS DTC Codes & Live Engine Telemetry ──
+    const DTC_DESCRIPTIONS: Record<string, string> = {
+      P0300: 'Ratés d’allumage aléatoires / cylindres multiples',
+      P0171: 'Mélange air/carburant trop pauvre (Ligne 1)',
+      P0172: 'Mélange air/carburant trop riche (Ligne 1)',
+      P0420: 'Efficacité catalyseur inférieure au seuil',
+      P0115: 'Défaut sonde température liquide de refroidissement',
+      P0500: 'Défaut capteur vitesse véhicule (VSS)',
+      P0401: 'Débit recirculation gaz échappement (EGR) insuffisant',
+      P0299: 'Sous-alimentation pression Turbo / Suralimentation',
+      P0190: 'Défaut capteur pression rampe carburant (Common Rail)',
+      P0087: 'Pression rampe carburant trop basse',
+      U0100: 'Perte communication calculateur moteur (ECM/PCM)',
+    };
+
+    const rawDtc = raw.dtc_codes ?? raw.dtc ?? raw.obd_dtc ?? [];
+    const dtcList: string[] = Array.isArray(rawDtc)
+      ? rawDtc.map((c: any) => String(c).trim().toUpperCase()).filter(Boolean)
+      : typeof rawDtc === 'string' && rawDtc.trim()
+        ? rawDtc.split(/[,;\s]+/).map((c) => c.trim().toUpperCase()).filter(Boolean)
+        : [];
+    const dtcCount = Number(raw.dtc_count ?? dtcList.length) || 0;
+    const dtcDetails = dtcList.map((code) => ({
+      code,
+      description: DTC_DESCRIPTIONS[code] || 'Code défaut OBD-II détecté par le calculateur',
+    }));
+
+    const obd = {
+      supported:
+        raw.coolant_temp !== undefined ||
+        raw.engine_rpm !== undefined ||
+        raw.obd_fuel_l100 !== undefined ||
+        dtcCount > 0 ||
+        dtcList.length > 0,
+      dtcCount,
+      dtcCodes: dtcDetails,
+      coolantTempC: raw.coolant_temp !== undefined ? Number(raw.coolant_temp) : null,
+      engineRpm: raw.engine_rpm !== undefined ? Number(raw.engine_rpm) : null,
+      obdFuelL100: raw.obd_fuel_l100 !== undefined ? Number(raw.obd_fuel_l100) : null,
+      engineLoadPct: raw.engine_load !== undefined ? Number(raw.engine_load) : null,
+      extVoltage: raw.ext_voltage !== undefined ? Number(raw.ext_voltage) : null,
+      gsmSignal: raw.gsm_signal !== undefined ? Number(raw.gsm_signal) : null,
+      vin: raw.vin ? String(raw.vin) : null,
+    };
+
+    if (dtcCount > 0 || dtcList.length > 0) {
+      recommendations.unshift(
+        `⚠️ ${Math.max(dtcCount, dtcList.length)} code(s) défaut moteur OBD-II détecté(s) (${dtcList.join(', ') || 'DTC actif'}) — envoyez le rapport au mécanicien.`,
+      );
+    }
+
     return {
       checkedAt: new Date().toISOString(),
       overallScore: Math.min(100, score),
+      vehicleName: vehicle.name,
+      plateNumber: vehicle.license_plate || null,
       server: {
         apiOnline: true,
         postgresOnline: true,
@@ -1704,8 +1757,26 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         items: detectedSensors,
         rawIo: raw,
       },
+      obd,
       recommendations,
     };
+  }
+
+  async sendDiagnosticToMechanic(tenantId: string, vehicleId: string, dto: any) {
+    const diag = await this.runVehicleDiagnostic(tenantId, vehicleId);
+    const dtcTxt = diag.obd.dtcCodes.length
+      ? diag.obd.dtcCodes.map((d: any) => `${d.code} (${d.description})`).join(' | ')
+      : `${diag.obd.dtcCount} code(s) actif(s)`;
+    const msg =
+      `🔧 DIAGNOSTIC OBD-II (${diag.vehicleName}${diag.plateNumber ? ` • ${diag.plateNumber}` : ''}) : ` +
+      `DTC: ${dtcTxt} • ` +
+      `Temp Moteur: ${diag.obd.coolantTempC !== null ? `${diag.obd.coolantTempC}°C` : '--'} • ` +
+      `RPM: ${diag.obd.engineRpm ?? '--'} • ` +
+      `Conso OBD: ${diag.obd.obdFuelL100 !== null ? `${diag.obd.obdFuelL100} L/100km` : '--'}` +
+      (dto?.notes ? ` • Note: ${dto.notes}` : '');
+
+    const wa = await this.sendWhatsAppAlert(tenantId, msg, dto?.mechanic_phone || undefined, 'maintenance');
+    return { sent: true, message: msg, detail: wa };
   }
 
   // ─── Free Gmail SMTP (Reports + Automatic Alerts) ────────────────────────
@@ -1996,7 +2067,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     return { deleted: true, id };
   }
 
-  // ─── Advanced Anti-Theft (Tow Detection > 50m ACC OFF & Night Immobilizer) ─
+  // ─── Advanced Anti-Theft (Tow Detection, Jamming & Power-Cut Tamper + Auto-Immobilizer) ─
   async getAntiTheftConfig(tenantId: string) {
     const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
     const s = (t?.settings && typeof t.settings === 'object' ? t.settings : {}) as any;
@@ -2006,6 +2077,8 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       nightImmobilizerEnabled: !!s.antiTheft?.nightImmobilizerEnabled,
       nightStartHour: Number(s.antiTheft?.nightStartHour ?? 22),
       nightEndHour: Number(s.antiTheft?.nightEndHour ?? 6),
+      jammingTamperAlertEnabled: s.antiTheft?.jammingTamperAlertEnabled !== false,
+      tamperAutoImmobilizer: !!s.antiTheft?.tamperAutoImmobilizer,
     };
   }
 
@@ -2019,6 +2092,12 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         dto.nightImmobilizerEnabled !== undefined ? !!dto.nightImmobilizerEnabled : !!cur.antiTheft?.nightImmobilizerEnabled,
       nightStartHour: Number(dto.nightStartHour ?? cur.antiTheft?.nightStartHour ?? 22),
       nightEndHour: Number(dto.nightEndHour ?? cur.antiTheft?.nightEndHour ?? 6),
+      jammingTamperAlertEnabled:
+        dto.jammingTamperAlertEnabled !== undefined
+          ? !!dto.jammingTamperAlertEnabled
+          : cur.antiTheft?.jammingTamperAlertEnabled !== false,
+      tamperAutoImmobilizer:
+        dto.tamperAutoImmobilizer !== undefined ? !!dto.tamperAutoImmobilizer : !!cur.antiTheft?.tamperAutoImmobilizer,
     };
     await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [
       JSON.stringify({ ...cur, antiTheft: nextCfg }),
@@ -2043,20 +2122,69 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
 
     for (const v of vehicles) {
       const { rows: pts } = await this.db.query(
-        `SELECT latitude::float AS lat, longitude::float AS lng, speed::float AS speed, ignition, timestamp
+        `SELECT latitude::float AS lat, longitude::float AS lng, speed::float AS speed, ignition, attributes, timestamp
          FROM public.gps_telemetry
          WHERE vehicle_id = $1 AND timestamp >= now() - interval '20 minutes'
          ORDER BY timestamp DESC LIMIT 10`,
         [v.id],
       );
-      if (pts.length < 2) continue;
+      if (pts.length < 1) continue;
       const latest = pts[0];
+      const latestAttrs = (latest.attributes && typeof latest.attributes === 'object' ? latest.attributes : {}) as any;
       const prev = pts[pts.length - 1];
+      const prevAttrs = (prev.attributes && typeof prev.attributes === 'object' ? prev.attributes : {}) as any;
       const distM =
-        haversineKm(
-          { ts: 0, lat: prev.lat, lng: prev.lng, speed: 0, ignition: false, fuel: null },
-          { ts: 0, lat: latest.lat, lng: latest.lng, speed: 0, ignition: false, fuel: null },
-        ) * 1000;
+        pts.length >= 2
+          ? haversineKm(
+              { ts: 0, lat: prev.lat, lng: prev.lng, speed: 0, ignition: false, fuel: null },
+              { ts: 0, lat: latest.lat, lng: latest.lng, speed: 0, ignition: false, fuel: null },
+            ) * 1000
+          : 0;
+
+      // 0. GPS Jamming & Power-Cut Tamper Detection
+      if (cfg.jammingTamperAlertEnabled) {
+        const powerCutDetected =
+          latestAttrs.power_cut === true ||
+          latestAttrs.tamper === true ||
+          (latestAttrs.ext_voltage !== undefined && Number(latestAttrs.ext_voltage) < 5);
+        const gsmDrop =
+          prevAttrs.gsm_signal !== undefined &&
+          latestAttrs.gsm_signal !== undefined &&
+          Number(prevAttrs.gsm_signal) >= 2 &&
+          Number(latestAttrs.gsm_signal) === 0;
+        const jammingDetected = latestAttrs.jamming === true || latestAttrs.gsm_jamming === true || gsmDrop;
+
+        if (powerCutDetected || jammingDetected) {
+          const alertType = jammingDetected ? 'jamming_alert' : 'power_cut';
+          const recentTamper = await this.db.queryOne(
+            `SELECT id FROM public.alerts WHERE tenant_id = $1 AND vehicle_id = $2 AND type = $3 AND created_at >= now() - interval '15 minutes'`,
+            [tenantId, v.id, alertType],
+          );
+          if (!recentTamper) {
+            const msg = jammingDetected
+              ? `📡 BROUILLAGE / CHUTE GSM DÉTECTÉE : ${v.name} subit une perte/brouillage signal suspect !`
+              : `⚡ SABOTAGE ALIMENTATION (POWER CUT) : ${v.name} — câble boîtier GPS débranché ou batterie coupée !`;
+            await this.db.query(
+              `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+               VALUES ($1, $2, $3, 'critical', $4, now())`,
+              [tenantId, v.id, alertType, msg],
+            );
+            this.sendWhatsAppAlert(tenantId, msg, undefined, 'tow').catch(() => {});
+            this.dispatchWebhook(tenantId, alertType, { vehicle_id: v.id, vehicle_name: v.name, message: msg }).catch(() => {});
+            events.push({ vehicle: v.name, type: alertType });
+
+            if (cfg.tamperAutoImmobilizer) {
+              await this.sendCommandTemplate(tenantId, {
+                vehicle_id: v.id,
+                command_type: 'auto_immobilize',
+                command_payload: 'RELAY,1#',
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+
+      if (pts.length < 2) continue;
 
       // 1. Tow Detection: ACC OFF + moved > towDistanceM (default 50m)
       if (cfg.towAlertEnabled && !latest.ignition && distM >= cfg.towDistanceM) {
@@ -2990,5 +3118,184 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       );
       await this.sendWhatsAppAlert(tenantId, msg, undefined, 'cold_chain').catch(() => {});
     }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 17. CLIENT LOGISTICS PORTAL (/portal/[token]) + WEBHOOK API (HMAC-SHA256)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  private async ensureClientPortalsTable() {
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.client_portals (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+        client_name TEXT NOT NULL,
+        token TEXT NOT NULL UNIQUE,
+        vehicle_ids JSONB DEFAULT '[]'::jsonb,
+        created_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+  }
+
+  async getWebhookConfig(tenantId: string) {
+    const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const w = (t?.settings && typeof t.settings === 'object' ? t.settings.webhook : null) || {};
+    return {
+      enabled: !!w.enabled,
+      url: String(w.url || ''),
+      secret: String(w.secret || ''),
+      events: Array.isArray(w.events) ? w.events : ['epod_signed', 'mission_updated', 'power_cut', 'jamming_alert'],
+    };
+  }
+
+  async updateWebhookConfig(tenantId: string, dto: any) {
+    const cur = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const settings = (cur?.settings && typeof cur.settings === 'object' ? { ...cur.settings } : {}) as any;
+    settings.webhook = {
+      enabled: !!dto?.enabled,
+      url: String(dto?.url || '').trim(),
+      secret: String(dto?.secret || '').trim(),
+      events: Array.isArray(dto?.events)
+        ? dto.events
+        : ['epod_signed', 'mission_updated', 'power_cut', 'jamming_alert'],
+    };
+    await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [
+      JSON.stringify(settings),
+      tenantId,
+    ]);
+    return settings.webhook;
+  }
+
+  async dispatchWebhook(tenantId: string, event: string, data: any) {
+    const cfg = await this.getWebhookConfig(tenantId);
+    if (!cfg.enabled || !cfg.url) return { sent: false, reason: 'disabled' };
+    if (cfg.events.length && !cfg.events.includes(event) && event !== 'webhook_test') {
+      return { sent: false, reason: 'event_filtered' };
+    }
+    const payload = JSON.stringify({ event, timestamp: new Date().toISOString(), tenant_id: tenantId, data });
+    const signature = cfg.secret ? createHmac('sha256', cfg.secret).update(payload).digest('hex') : '';
+    try {
+      const resp = await fetch(cfg.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(signature ? { 'X-SFTM-Signature': `sha256=${signature}` } : {}),
+        },
+        body: payload,
+      });
+      return { sent: resp.ok, status: resp.status };
+    } catch (e: any) {
+      return { sent: false, error: e?.message || 'network_error' };
+    }
+  }
+
+  async listPortals(tenantId: string) {
+    await this.ensureClientPortalsTable();
+    const { rows } = await this.db.query<any>(
+      `SELECT id, client_name, token, vehicle_ids, created_at
+       FROM public.client_portals WHERE tenant_id = $1 ORDER BY created_at DESC`,
+      [tenantId],
+    );
+    const webhook = await this.getWebhookConfig(tenantId);
+    return { portals: rows, webhook };
+  }
+
+  async createPortal(tenantId: string, dto: any) {
+    if (!dto?.client_name?.trim()) throw new BadRequestException('Nom du client requis.');
+    await this.ensureClientPortalsTable();
+    const token = randomBytes(16).toString('hex');
+    const vehIds = Array.isArray(dto.vehicle_ids) ? dto.vehicle_ids : [];
+    return this.db.queryOne(
+      `INSERT INTO public.client_portals (tenant_id, client_name, token, vehicle_ids)
+       VALUES ($1, $2, $3, $4::jsonb)
+       RETURNING *`,
+      [tenantId, dto.client_name.trim(), token, JSON.stringify(vehIds)],
+    );
+  }
+
+  async deletePortal(tenantId: string, id: string) {
+    await this.ensureClientPortalsTable();
+    await this.db.query(`DELETE FROM public.client_portals WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  async getPublicPortalByToken(token: string) {
+    await this.ensureClientPortalsTable();
+    const portal = await this.db.queryOne<any>(
+      `SELECT p.*, t.name AS tenant_name
+       FROM public.client_portals p
+       JOIN public.tenants t ON t.id = p.tenant_id
+       WHERE p.token = $1`,
+      [token],
+    );
+    if (!portal) throw new NotFoundException('Portail client introuvable ou expiré.');
+
+    const clientKw = `%${String(portal.client_name).toLowerCase()}%`;
+    const vehFilter: string[] = Array.isArray(portal.vehicle_ids) ? portal.vehicle_ids : [];
+
+    const { rows: tasks } = await this.db
+      .query<any>(
+        `SELECT t.*, v.name AS vehicle_name, v.license_plate,
+                g.latitude::float AS live_lat, g.longitude::float AS live_lng, g.speed::float AS live_speed, g.timestamp AS live_ts
+         FROM public.vehicle_tasks t
+         LEFT JOIN public.vehicles v ON v.id = t.vehicle_id
+         LEFT JOIN LATERAL (
+           SELECT latitude, longitude, speed, timestamp
+           FROM public.gps_telemetry
+           WHERE vehicle_id = t.vehicle_id
+           ORDER BY timestamp DESC LIMIT 1
+         ) g ON true
+         WHERE t.tenant_id = $1
+           AND (
+             LOWER(COALESCE(t.title, '')) LIKE $2
+             OR LOWER(COALESCE(t.notes, '')) LIKE $2
+             OR LOWER(COALESCE(t.delivery_address, '')) LIKE $2
+             ${vehFilter.length ? 'OR t.vehicle_id::text = ANY($3::text[])' : ''}
+           )
+         ORDER BY t.created_at DESC
+         LIMIT 40`,
+        vehFilter.length ? [portal.tenant_id, clientKw, vehFilter] : [portal.tenant_id, clientKw],
+      )
+      .catch(() => ({ rows: [] }));
+
+    const { rows: pods } = await this.db
+      .query<any>(
+        `SELECT p.*, v.name AS vehicle_name
+         FROM public.delivery_pods p
+         LEFT JOIN public.vehicles v ON v.id = p.vehicle_id
+         WHERE p.tenant_id = $1
+           AND (
+             LOWER(COALESCE(p.recipient_name, '')) LIKE $2
+             OR LOWER(COALESCE(p.notes, '')) LIKE $2
+             ${vehFilter.length ? 'OR p.vehicle_id::text = ANY($3::text[])' : ''}
+           )
+         ORDER BY p.delivered_at DESC
+         LIMIT 40`,
+        vehFilter.length ? [portal.tenant_id, clientKw, vehFilter] : [portal.tenant_id, clientKw],
+      )
+      .catch(() => ({ rows: [] }));
+
+    const enrichedTasks = tasks.map((t: any) => {
+      let etaKm: number | null = null;
+      let etaMin: number | null = null;
+      const dLat = t.delivery_lat ?? t.latitude;
+      const dLng = t.delivery_lng ?? t.longitude;
+      if (t.live_lat && t.live_lng && dLat && dLng && t.status !== 'completed') {
+        const km = haversineKm(
+          { ts: 0, lat: t.live_lat, lng: t.live_lng, speed: 0, ignition: false, fuel: null },
+          { ts: 0, lat: Number(dLat), lng: Number(dLng), speed: 0, ignition: false, fuel: null },
+        );
+        etaKm = Math.round(km * 1.18 * 10) / 10;
+        etaMin = Math.max(1, Math.round((etaKm / Math.max(35, Number(t.live_speed || 45))) * 60));
+      }
+      return { ...t, etaKm, etaMin };
+    });
+
+    return {
+      client_name: portal.client_name,
+      tenant_name: portal.tenant_name,
+      tasks: enrichedTasks,
+      pods,
+    };
   }
 }

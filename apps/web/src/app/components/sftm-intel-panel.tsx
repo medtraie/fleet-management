@@ -148,6 +148,14 @@ export function SftmIntelPanel({
   const [coldVehicleId, setColdVehicleId] = useState('');
   const [coldHours, setColdHours] = useState(24);
   const [pnlSearch, setPnlSearch] = useState('');
+  const [portalsList, setPortalsList] = useState<any[]>([]);
+  const [portalClientName, setPortalClientName] = useState('');
+  const [webhookCfg, setWebhookCfg] = useState({
+    enabled: false,
+    url: '',
+    secret: '',
+    events: ['epod_signed', 'mission_updated', 'power_cut', 'jamming_alert'],
+  });
   const socket = useSocket();
   const sigCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const sigDrawingRef = React.useRef(false);
@@ -288,8 +296,16 @@ export function SftmIntelPanel({
         const r = await fetch(`${base}/anti-theft`, { headers: headers() });
         if (r.ok) setAntiTheft(await r.json());
       } else if (sub === 'epod') {
-        const r = await fetch(`${base}/epod`, { headers: headers() });
+        const [r, rp] = await Promise.all([
+          fetch(`${base}/epod`, { headers: headers() }),
+          fetch(`${base}/portals`, { headers: headers() }),
+        ]);
         if (r.ok) setPodsData(await r.json());
+        if (rp.ok) {
+          const pj = await rp.json();
+          setPortalsList(pj.portals || []);
+          if (pj.webhook) setWebhookCfg(pj.webhook);
+        }
       } else if (sub === 'archive') {
         const r = await fetch(`${base}/archive`, { headers: headers() });
         if (r.ok) setArchiveData(await r.json());
@@ -1424,6 +1440,64 @@ export function SftmIntelPanel({
                 { cmd: `gprs${pass}`, desc: 'Active le mode de suivi GPRS.' },
                 { cmd: `pw,123456,ip,${serverIp},${serverPort}#`, desc: 'Format alternatif pour montres/traceurs Watch [3G*].' },
                 { cmd: `pw,123456,upload,30#`, desc: 'Règle l’envoi toutes les 30 secondes.' },
+              ],
+            },
+            wanway: {
+              brand: 'Wanway / EV02',
+              models: 'S20, G19, EV02, GS10',
+              protocol: 'GT06 Binary',
+              port: '5001',
+              commands: [
+                { cmd: `SERVER,0,${serverIp},${serverPort},0#`, desc: 'Configure le serveur Contabo SFTMGPS.' },
+                { cmd: `APN,${apn}#`, desc: 'Configure l’APN SIM.' },
+                { cmd: `TIMER,20,300#`, desc: 'Envoi toutes les 20s en marche, 300s à l’arrêt.' },
+                { cmd: `RELAY,1#`, desc: 'Coupure moteur à distance.' },
+                { cmd: `RELAY,0#`, desc: 'Rétablissement moteur.' },
+              ],
+            },
+            ruptela: {
+              brand: 'Ruptela (Poids Lourds / CANBUS)',
+              models: 'FM-Eco4, FM-Pro4, FM-Tco4, Trace5',
+              protocol: 'Ruptela Binary + CANBUS',
+              port: '5001',
+              commands: [
+                { cmd: `${pass} setcfg 100 ${serverIp}:${serverPort}`, desc: 'Configure l’adresse IP et le port du serveur.' },
+                { cmd: `${pass} setcfg 10 ${apn}`, desc: 'Configure l’APN opérateur SIM.' },
+                { cmd: `${pass} getstatus`, desc: 'Vérifie le statut GSM, GPS et CANBUS.' },
+                { cmd: `${pass} setio 1,1`, desc: 'Active la sortie 1 (Immobilisation).' },
+                { cmd: `${pass} reset`, desc: 'Redémarre le boîtier Ruptela.' },
+              ],
+            },
+            jt808: {
+              brand: 'JT/T 808 & Dashcam 4G',
+              models: 'Jimi JC400, JC450, Howen, Streamax MDVR',
+              protocol: 'JT/T 808 Binary + JT1078 Vidéo',
+              port: '5001',
+              commands: [
+                { cmd: `SERVER,0,${serverIp},${serverPort},0#`, desc: 'Pointe la caméra/boîtier JT808 vers 212.56.41.133:5001.' },
+                { cmd: `APN,${apn}#`, desc: 'Configure l’APN 4G de la SIM.' },
+                { cmd: `RTMP,ON,rtsp://${serverIp}:8554/cam1#`, desc: 'Active le flux vidéo RTSP vers MediaMTX.' },
+              ],
+            },
+            xexun: {
+              brand: 'Xexun / TK102-2',
+              models: 'TK102-2, XT009, TK201',
+              protocol: 'Xexun NMEA $GPRMC',
+              port: '5001',
+              commands: [
+                { cmd: `adminip${pass} ${serverIp} ${serverPort}`, desc: 'Connecte le tracker au serveur SFTMGPS.' },
+                { cmd: `apn${pass} ${apn}`, desc: 'Configure l’APN.' },
+                { cmd: `gprs${pass}`, desc: 'Bascule en mode GPRS.' },
+                { cmd: `fix030s***n${pass}`, desc: 'Envoi continu toutes les 30 secondes.' },
+              ],
+            },
+            osmand: {
+              brand: 'OsmAnd / Traccar Client',
+              models: 'Smartphone Android / iOS',
+              protocol: 'OsmAnd HTTP',
+              port: '5001',
+              commands: [
+                { cmd: `http://${serverIp}:${serverPort}/?id=IMEI_MOBILE`, desc: 'URL Serveur à saisir dans Traccar Client / OsmAnd.' },
               ],
             },
           };
@@ -3741,10 +3815,29 @@ export function SftmIntelPanel({
                     max="23"
                     value={antiTheft.nightEndHour}
                     onChange={(e) => setAntiTheft({ ...antiTheft, nightEndHour: Number(e.target.value) })}
-                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono"
                   />
                 </div>
               </div>
+
+              <div className="h-px bg-white/[0.08]" />
+
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="font-bold text-amber-200">Détection Brouillage GSM &amp; Sabotage (Power-Cut)</span>
+                <input
+                  type="checkbox"
+                  checked={antiTheft.jammingTamperAlertEnabled !== false}
+                  onChange={(e) => setAntiTheft({ ...antiTheft, jammingTamperAlertEnabled: e.target.checked })}
+                />
+              </label>
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="text-[11px] text-rose-200">Verrouillage Moteur Auto si Brouillage / Câble Coupé</span>
+                <input
+                  type="checkbox"
+                  checked={!!antiTheft.tamperAutoImmobilizer}
+                  onChange={(e) => setAntiTheft({ ...antiTheft, tamperAutoImmobilizer: e.target.checked })}
+                />
+              </label>
 
               <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
                 Sauvegarder Protection
@@ -3767,6 +3860,142 @@ export function SftmIntelPanel({
         {/* ── LIVE ETA & DIGITAL PROOF OF DELIVERY (e-POD) ── */}
         {sub === 'epod' && (
           <>
+            {/* Client Logistics Portal & Webhook API */}
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-violet-500/15 via-slate-950/90 to-cyan-500/15 border border-violet-400/30 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-black text-violet-200 text-[11px] flex items-center gap-1.5">
+                  <ExternalLink className="w-3.5 h-3.5 text-violet-300" /> Portail Client &amp; Webhook API
+                </span>
+                <span className="text-[9px] px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-200 font-bold">
+                  B2B Self-Service
+                </span>
+              </div>
+
+              <div className="flex gap-1.5">
+                <input
+                  value={portalClientName}
+                  onChange={(e) => setPortalClientName(e.target.value)}
+                  placeholder="Nom du client (ex: Marjane, Centrale...)"
+                  className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[11px] text-slate-100"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!portalClientName.trim()) return;
+                    const r = await fetch(`${base}/portals`, {
+                      method: 'POST',
+                      headers: headers(),
+                      body: JSON.stringify({ client_name: portalClientName.trim() }),
+                    });
+                    if (r.ok) {
+                      setPortalClientName('');
+                      say('Lien Portail Client créé !');
+                      load();
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-violet-500 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                >
+                  + Portail
+                </button>
+              </div>
+
+              {portalsList.length > 0 && (
+                <div className="space-y-1 max-h-28 overflow-y-auto">
+                  {portalsList.map((p: any) => {
+                    const url =
+                      typeof window !== 'undefined' ? `${window.location.origin}/portal/${p.token}` : `/portal/${p.token}`;
+                    return (
+                      <div
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/[0.06] text-[10px]"
+                      >
+                        <span className="font-bold text-white truncate">{p.client_name}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(url);
+                              say(`Lien copié : ${url}`);
+                            }}
+                            className="px-2 py-0.5 rounded-lg bg-cyan-500/20 text-cyan-200 font-bold cursor-pointer"
+                          >
+                            Copier lien
+                          </button>
+                          <a
+                            href={`/portal/${p.token}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-2 py-0.5 rounded-lg bg-white/10 text-white font-bold"
+                          >
+                            Ouvrir
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => act(`/portals/${p.id}`, 'DELETE', 'Portail supprimé.')}
+                            className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="pt-1 border-t border-white/[0.08] space-y-1.5 text-[10px]">
+                <label className="flex items-center justify-between cursor-pointer text-slate-200 font-bold">
+                  <span>Webhook ERP / API Temps Réel</span>
+                  <input
+                    type="checkbox"
+                    checked={webhookCfg.enabled}
+                    onChange={(e) => setWebhookCfg({ ...webhookCfg, enabled: e.target.checked })}
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    value={webhookCfg.url}
+                    onChange={(e) => setWebhookCfg({ ...webhookCfg, url: e.target.value })}
+                    placeholder="https://erp.client.ma/webhook"
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100"
+                  />
+                  <input
+                    value={webhookCfg.secret}
+                    onChange={(e) => setWebhookCfg({ ...webhookCfg, secret: e.target.value })}
+                    placeholder="Secret HMAC-SHA256"
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100"
+                  />
+                </div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const r = await fetch(`${base}/webhook/config`, {
+                        method: 'PUT',
+                        headers: headers(),
+                        body: JSON.stringify(webhookCfg),
+                      });
+                      if (r.ok) say('Webhook API enregistré !');
+                    }}
+                    className="flex-1 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold cursor-pointer"
+                  >
+                    Sauvegarder Webhook
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const r = await fetch(`${base}/webhook/test`, { method: 'POST', headers: headers() });
+                      const j = await r.json().catch(() => ({}));
+                      say(j.sent ? `Webhook test envoyé (HTTP ${j.status}) !` : `Échec Webhook: ${j.reason || j.error || 'inactif'}`);
+                    }}
+                    className="px-3 py-1 rounded-xl bg-cyan-500/20 text-cyan-200 font-bold cursor-pointer"
+                  >
+                    Tester
+                  </button>
+                </div>
+              </div>
+            </div>
+
             {/* Live ETA Calculator */}
             <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/10 border border-cyan-400/30 space-y-2">
               <p className="font-black text-cyan-300 flex items-center gap-1.5">

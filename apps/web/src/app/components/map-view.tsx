@@ -117,6 +117,7 @@ type TabId =
   | 'dvir'
   | 'service'
   | 'activation'
+  | 'media'
   | 'chat'
   | 'vehicles'
   | 'devices'
@@ -1773,7 +1774,8 @@ export default function MapView() {
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
     { id: 'activation', label: 'Activation', icon: SlidersHorizontal },
-    { id: 'chat', label: 'Cam/Chat', icon: MessageSquare },
+    { id: 'media', label: 'Caméras', icon: Camera },
+    { id: 'chat', label: 'Chat', icon: MessageSquare },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
     { id: 'devices', label: 'Boîtiers', icon: Cpu },
     { id: 'sensors', label: 'Capteurs', icon: Activity },
@@ -1804,7 +1806,8 @@ export default function MapView() {
     dvir: 'Inspections Véhicules (DVIR)',
     service: 'Entretien, Intervalles & Interventions',
     activation: 'Activation Boîtiers GPS & Commandes',
-    chat: 'Caméra IA & Chat Chauffeurs',
+    media: 'Caméra Live & Media HD',
+    chat: 'Chat Chauffeurs Temps Réel',
     vehicles: 'Véhicules & Groupes',
     devices: 'Boîtiers & Simulateur GPS',
     sensors: 'Capteurs IO & Commandes',

@@ -576,7 +576,7 @@ export function SftmDashcamWidget({
       initial={{ opacity: 0, scale: 0.93, y: -10 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.93, y: -10 }}
-      className="absolute top-16 left-4 z-[1100] w-80 sm:w-[420px] sftm-glass rounded-3xl overflow-hidden shadow-2xl"
+      className="fixed top-20 right-4 md:right-16 z-[1100] w-[calc(100vw-6rem)] max-w-[440px] sftm-glass rounded-3xl overflow-hidden shadow-2xl border border-cyan-400/30"
     >
       <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between">
         <div className="flex items-center gap-2">

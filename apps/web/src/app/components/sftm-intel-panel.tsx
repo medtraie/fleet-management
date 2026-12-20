@@ -59,7 +59,8 @@ type Sub =
   | 'epod'
   | 'archive'
   | 'dvir'
-  | 'service';
+  | 'service'
+  | 'activation';
 
 const CHECKLIST_ITEMS: { key: string; label: string }[] = [
   { key: 'brakes', label: 'Freins' },
@@ -187,6 +188,20 @@ export function SftmIntelPanel({
     checklist: Object.fromEntries(CHECKLIST_ITEMS.map((c) => [c.key, true])),
   });
   const [svcForm, setSvcForm] = useState({ vehicle_id: '', name: '', every_km: '10000', every_days: '', every_hours: '' });
+  const [serviceSub, setServiceSub] = useState<'intervals' | 'interventions'>('intervals');
+  const [maintLogs, setMaintLogs] = useState<any[]>([]);
+  const [maintFilter, setMaintFilter] = useState<'all' | 'scheduled' | 'in_progress' | 'completed'>('all');
+  const [maintForm, setMaintForm] = useState({
+    vehicle_id: '',
+    description: '',
+    cost: '',
+    scheduled_at: new Date().toISOString().slice(0, 16),
+    status: 'scheduled',
+  });
+  const [activationBrand, setActivationBrand] = useState('coban');
+  const [activationApn, setActivationApn] = useState('internet.iam.ma');
+  const [activationPass, setActivationPass] = useState('123456');
+  const [activationSimPhone, setActivationSimPhone] = useState('');
 
   const headers = () => ({
     'Content-Type': 'application/json',
@@ -263,8 +278,12 @@ export function SftmIntelPanel({
         const r = await fetch(`${base}/inspections`, { headers: headers() });
         if (r.ok) setInspections(await r.json());
       } else if (sub === 'service') {
-        const r = await fetch(`${base}/service-intervals`, { headers: headers() });
-        if (r.ok) setIntervals(await r.json());
+        const [r1, r2] = await Promise.all([
+          fetch(`${base}/service-intervals`, { headers: headers() }),
+          fetch(`${apiUrl}/api/v1/maintenance`, { headers: headers() }),
+        ]);
+        if (r1.ok) setIntervals(await r1.json());
+        if (r2.ok) setMaintLogs(await r2.json());
       }
     } finally {
       setLoading(false);
@@ -469,7 +488,6 @@ export function SftmIntelPanel({
     { id: 'rules', label: 'Règles', icon: Zap },
     { id: 'scheduled', label: 'Planifiés', icon: CalendarClock },
     { id: 'logbook', label: 'Carnet', icon: BookOpen },
-    { id: 'service', label: 'Entretien', icon: Wrench },
   ];
 
   const needsVehicle = sub === 'trips' || sub === 'fuel' || sub === 'report';
@@ -810,133 +828,730 @@ export function SftmIntelPanel({
           </>
         )}
 
-        {/* ── SERVICE INTERVALS ── */}
-        {sub === 'service' && (
-          <>
-            <button
-              onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Nouvel intervalle d&apos;entretien
-            </button>
-            {showForm && (
-              <form onSubmit={submitService} className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                <select
-                  required
-                  value={svcForm.vehicle_id}
-                  onChange={(e) => setSvcForm({ ...svcForm, vehicle_id: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
-                >
-                  <option value="">-- Véhicule --</option>
-                  {vehiclesList.map((v) => (
-                    <option key={v.vehicleId} value={v.vehicleId}>
-                      {v.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  required
-                  placeholder="Ex: Vidange moteur"
-                  value={svcForm.name}
-                  onChange={(e) => setSvcForm({ ...svcForm, name: e.target.value })}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
-                />
-                <div className="grid grid-cols-3 gap-1.5">
-                  <input
-                    type="number"
-                    placeholder="Km"
-                    value={svcForm.every_km}
-                    onChange={(e) => setSvcForm({ ...svcForm, every_km: e.target.value })}
-                    className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
-                  />
-                  <input
-                    type="number"
-                    placeholder="Heures"
-                    value={svcForm.every_hours}
-                    onChange={(e) => setSvcForm({ ...svcForm, every_hours: e.target.value })}
-                    className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
-                  />
-                  <input
-                    type="number"
-                    placeholder="Jours"
-                    value={svcForm.every_days}
-                    onChange={(e) => setSvcForm({ ...svcForm, every_days: e.target.value })}
-                    className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
-                  />
-                </div>
-                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
-                  Créer
-                </button>
-              </form>
-            )}
-            {intervals.map((s) => (
-              <div
-                key={s.id}
-                className={`p-3 rounded-2xl border space-y-1.5 ${
-                  s.status === 'overdue'
-                    ? 'bg-rose-500/10 border-rose-500/40'
-                    : s.status === 'soon'
-                      ? 'bg-amber-500/10 border-amber-500/35'
-                      : 'bg-slate-950/60 border-white/[0.06]'
-                }`}
-              >
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="font-bold text-slate-100">{s.name}</p>
-                    <p className="text-[10px] text-slate-500">
-                      {s.vehicle_name} • odomètre {s.currentOdometer} km
-                    </p>
+        {/* ── SMART ENTRETIEN (INTERVALS + INTERVENTIONS & ATELIER) ── */}
+        {sub === 'service' && (() => {
+          const overdueCnt = intervals.filter((x) => x.status === 'overdue').length;
+          const soonCnt = intervals.filter((x) => x.status === 'soon').length;
+          const totalMaintCost = maintLogs.reduce((s, m) => s + Number(m.cost || 0), 0);
+
+          const filteredLogs = maintLogs.filter((m) =>
+            maintFilter === 'all' ? true : m.status === maintFilter,
+          );
+
+          return (
+            <>
+              {/* Maintenance KPI Strip */}
+              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/12 via-slate-950/80 to-amber-500/10 border border-white/[0.1] space-y-2">
+                <div className="grid grid-cols-4 gap-1 text-center text-[9px] font-black">
+                  <div className="p-1.5 rounded-xl bg-white/[0.05] text-slate-200">
+                    <span className="text-xs block text-white">{intervals.length}</span>
+                    Intervalles
                   </div>
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
-                      s.status === 'overdue'
-                        ? 'bg-rose-500/25 text-rose-300'
-                        : s.status === 'soon'
-                          ? 'bg-amber-500/25 text-amber-300'
-                          : 'bg-emerald-500/20 text-emerald-300'
-                    }`}
-                  >
-                    {s.status === 'overdue' ? 'En retard' : s.status === 'soon' ? 'Bientôt' : 'OK'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-300 flex items-center gap-3">
-                  {s.kmRemaining !== null && (
-                    <span className="flex items-center gap-1">
-                      <RouteIcon className="w-3 h-3" /> {s.kmRemaining} km
-                    </span>
-                  )}
-                  {s.hoursRemaining !== null && s.hoursRemaining !== undefined && (
-                    <span className="flex items-center gap-1 text-cyan-300">
-                      <Cpu className="w-3 h-3" /> {s.hoursRemaining} h moteur
-                    </span>
-                  )}
-                  {s.daysRemaining !== null && (
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> {s.daysRemaining} j
-                    </span>
-                  )}
-                </p>
-                <div className="flex gap-1.5">
-                  <button
-                    onClick={() => act(`/service-intervals/${s.id}/done`, 'PUT', 'Entretien effectué, compteur remis à zéro.')}
-                    className="flex-1 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold cursor-pointer"
-                  >
-                    Entretien effectué
-                  </button>
-                  <button
-                    onClick={() => act(`/service-intervals/${s.id}`, 'DELETE', 'Intervalle supprimé.')}
-                    className="px-2 py-1 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="p-1.5 rounded-xl bg-rose-500/15 text-rose-300">
+                    <span className="text-xs block">{overdueCnt}</span>
+                    En retard
+                  </div>
+                  <div className="p-1.5 rounded-xl bg-amber-500/15 text-amber-300">
+                    <span className="text-xs block">{soonCnt}</span>
+                    Bientôt
+                  </div>
+                  <div className="p-1.5 rounded-xl bg-emerald-500/15 text-emerald-300">
+                    <span className="text-xs block">{totalMaintCost.toLocaleString()}</span>
+                    MAD Atelier
+                  </div>
                 </div>
               </div>
-            ))}
-            {intervals.length === 0 && !loading && (
-              <p className="text-center text-slate-500 py-6">Aucun intervalle défini.</p>
-            )}
-          </>
-        )}
+
+              {/* Sub-tabs: Intervalles vs Interventions */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/[0.08] text-[10px] font-black">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setServiceSub('intervals');
+                    setShowForm(false);
+                  }}
+                  className={`py-1.5 rounded-lg cursor-pointer ${
+                    serviceSub === 'intervals' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'
+                  }`}
+                >
+                  📅 Intervalles ({intervals.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setServiceSub('interventions');
+                    setShowForm(false);
+                  }}
+                  className={`py-1.5 rounded-lg cursor-pointer ${
+                    serviceSub === 'interventions' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'
+                  }`}
+                >
+                  🛠️ Interventions ({maintLogs.length})
+                </button>
+              </div>
+
+              {serviceSub === 'intervals' && (
+                <>
+                  <button
+                    onClick={() => setShowForm(!showForm)}
+                    className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> Nouvel intervalle préventif
+                  </button>
+                  {showForm && (
+                    <form onSubmit={submitService} className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                      <select
+                        required
+                        value={svcForm.vehicle_id}
+                        onChange={(e) => setSvcForm({ ...svcForm, vehicle_id: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                      >
+                        <option value="">-- Véhicule --</option>
+                        {vehiclesList.map((v) => (
+                          <option key={v.vehicleId} value={v.vehicleId}>
+                            {v.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* Quick Preventive Templates */}
+                      <div className="flex flex-wrap gap-1">
+                        {[
+                          { name: 'Vidange Huile & Filtres', km: '10000', days: '180' },
+                          { name: 'Plaquettes & Freins', km: '30000', days: '365' },
+                          { name: 'Courroie Distribution', km: '80000', days: '1095' },
+                          { name: 'Pneumatiques', km: '50000', days: '730' },
+                          { name: 'Batterie & Alternateur', km: '', days: '365' },
+                          { name: 'Clim / Groupe Frigo', km: '', days: '180' },
+                        ].map((tpl) => (
+                          <button
+                            key={tpl.name}
+                            type="button"
+                            onClick={() =>
+                              setSvcForm({
+                                ...svcForm,
+                                name: tpl.name,
+                                every_km: tpl.km,
+                                every_days: tpl.days,
+                              })
+                            }
+                            className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-emerald-500/20 border border-white/[0.08] text-[9px] font-bold text-emerald-300 cursor-pointer"
+                          >
+                            {tpl.name}
+                          </button>
+                        ))}
+                      </div>
+
+                      <input
+                        required
+                        placeholder="Nom de l'entretien (ex: Vidange moteur)"
+                        value={svcForm.name}
+                        onChange={(e) => setSvcForm({ ...svcForm, name: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                      />
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <input
+                          type="number"
+                          placeholder="Tous les Km"
+                          value={svcForm.every_km}
+                          onChange={(e) => setSvcForm({ ...svcForm, every_km: e.target.value })}
+                          className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                        />
+                        <input
+                          type="number"
+                          placeholder="Heures moteur"
+                          value={svcForm.every_hours}
+                          onChange={(e) => setSvcForm({ ...svcForm, every_hours: e.target.value })}
+                          className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                        />
+                        <input
+                          type="number"
+                          placeholder="Tous les Jours"
+                          value={svcForm.every_days}
+                          onChange={(e) => setSvcForm({ ...svcForm, every_days: e.target.value })}
+                          className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                        />
+                      </div>
+                      <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer">
+                        Créer Intervalle
+                      </button>
+                    </form>
+                  )}
+
+                  {intervals.map((s) => {
+                    const pct =
+                      s.every_km && s.kmRemaining !== null
+                        ? Math.max(0, Math.min(100, Math.round((s.kmRemaining / s.every_km) * 100)))
+                        : s.status === 'overdue'
+                          ? 0
+                          : s.status === 'soon'
+                            ? 20
+                            : 85;
+                    return (
+                      <div
+                        key={s.id}
+                        className={`p-3 rounded-2xl border space-y-2 ${
+                          s.status === 'overdue'
+                            ? 'bg-rose-500/10 border-rose-500/40'
+                            : s.status === 'soon'
+                              ? 'bg-amber-500/10 border-amber-500/35'
+                              : 'bg-slate-950/60 border-white/[0.06]'
+                        }`}
+                      >
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <p className="font-bold text-slate-100">{s.name}</p>
+                            <p className="text-[10px] text-slate-400">
+                              {s.vehicle_name} • odomètre {s.currentOdometer} km
+                            </p>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                              s.status === 'overdue'
+                                ? 'bg-rose-500/25 text-rose-300'
+                                : s.status === 'soon'
+                                  ? 'bg-amber-500/25 text-amber-300'
+                                  : 'bg-emerald-500/20 text-emerald-300'
+                            }`}
+                          >
+                            {s.status === 'overdue' ? 'En retard' : s.status === 'soon' ? 'Bientôt' : 'OK'}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
+                          <div
+                            className={`h-full ${
+                              s.status === 'overdue'
+                                ? 'bg-rose-500'
+                                : s.status === 'soon'
+                                  ? 'bg-amber-400'
+                                  : 'bg-emerald-400'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-slate-300 flex flex-wrap items-center gap-3">
+                          {s.kmRemaining !== null && (
+                            <span className="flex items-center gap-1">
+                              <RouteIcon className="w-3 h-3" /> {s.kmRemaining} km
+                            </span>
+                          )}
+                          {s.hoursRemaining !== null && s.hoursRemaining !== undefined && (
+                            <span className="flex items-center gap-1 text-cyan-300">
+                              <Cpu className="w-3 h-3" /> {s.hoursRemaining} h moteur
+                            </span>
+                          )}
+                          {s.daysRemaining !== null && (
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3 h-3" /> {s.daysRemaining} j
+                            </span>
+                          )}
+                        </p>
+                        <div className="flex gap-1.5">
+                          <button
+                            onClick={() => act(`/service-intervals/${s.id}/done`, 'PUT', 'Entretien effectué, compteur remis à zéro.')}
+                            className="flex-1 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold cursor-pointer"
+                          >
+                            ✅ Entretien effectué
+                          </button>
+                          <button
+                            onClick={() => act(`/service-intervals/${s.id}`, 'DELETE', 'Intervalle supprimé.')}
+                            className="px-2 py-1 rounded-lg text-slate-500 hover:text-rose-400 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {intervals.length === 0 && !loading && (
+                    <p className="text-center text-slate-500 py-6">Aucun intervalle défini.</p>
+                  )}
+                </>
+              )}
+
+              {serviceSub === 'interventions' && (
+                <>
+                  <button
+                    onClick={() => setShowForm(!showForm)}
+                    className="w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> Enregistrer une Intervention Atelier
+                  </button>
+
+                  {showForm && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const r = await fetch(`${apiUrl}/api/v1/maintenance`, {
+                          method: 'POST',
+                          headers: headers(),
+                          body: JSON.stringify({
+                            vehicle_id: maintForm.vehicle_id,
+                            description: maintForm.description,
+                            cost: maintForm.cost ? Number(maintForm.cost) : 0,
+                            scheduled_at: new Date(maintForm.scheduled_at).toISOString(),
+                            status: maintForm.status,
+                          }),
+                        });
+                        if (r.ok) {
+                          setShowForm(false);
+                          setMaintForm({
+                            vehicle_id: '',
+                            description: '',
+                            cost: '',
+                            scheduled_at: new Date().toISOString().slice(0, 16),
+                            status: 'scheduled',
+                          });
+                          say('Intervention enregistrée !');
+                          load();
+                        }
+                      }}
+                      className="p-3 rounded-2xl bg-slate-950 border border-slate-800 space-y-2"
+                    >
+                      <select
+                        required
+                        value={maintForm.vehicle_id}
+                        onChange={(e) => setMaintForm({ ...maintForm, vehicle_id: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
+                      >
+                        <option value="">-- Véhicule --</option>
+                        {vehiclesList.map((v) => (
+                          <option key={v.vehicleId} value={v.vehicleId}>
+                            {v.name}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex flex-wrap gap-1">
+                        {['Vidange complète', 'Changement pneus', 'Plaquettes freins', 'Diagnostic moteur', 'Réparation carrosserie'].map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => setMaintForm({ ...maintForm, description: d })}
+                            className="px-2 py-0.5 rounded-lg bg-slate-900 border border-white/[0.08] text-[9px] font-bold text-cyan-300 cursor-pointer"
+                          >
+                            {d}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        required
+                        placeholder="Nature de l'intervention (ex: Changement embrayage)"
+                        value={maintForm.description}
+                        onChange={(e) => setMaintForm({ ...maintForm, description: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
+                      />
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="Coût (MAD)"
+                          value={maintForm.cost}
+                          onChange={(e) => setMaintForm({ ...maintForm, cost: e.target.value })}
+                          className="bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-slate-100"
+                        />
+                        <select
+                          value={maintForm.status}
+                          onChange={(e) => setMaintForm({ ...maintForm, status: e.target.value })}
+                          className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-1.5 text-slate-100"
+                        >
+                          <option value="scheduled">Planifiée</option>
+                          <option value="in_progress">En atelier</option>
+                          <option value="completed">Terminée</option>
+                        </select>
+                      </div>
+                      <input
+                        type="datetime-local"
+                        required
+                        value={maintForm.scheduled_at}
+                        onChange={(e) => setMaintForm({ ...maintForm, scheduled_at: e.target.value })}
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-2.5 py-1.5 text-slate-100"
+                      />
+                      <button type="submit" className="w-full py-2 rounded-xl bg-cyan-600 text-white font-bold cursor-pointer">
+                        Enregistrer Intervention
+                      </button>
+                    </form>
+                  )}
+
+                  <div className="grid grid-cols-4 gap-1 text-[10px] font-bold">
+                    {[
+                      { id: 'all' as const, lbl: 'Toutes' },
+                      { id: 'scheduled' as const, lbl: 'Planifiées' },
+                      { id: 'in_progress' as const, lbl: 'Atelier' },
+                      { id: 'completed' as const, lbl: 'Terminées' },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setMaintFilter(f.id)}
+                        className={`py-1 rounded-lg cursor-pointer ${
+                          maintFilter === f.id ? 'bg-cyan-600 text-white' : 'bg-slate-900 text-slate-400'
+                        }`}
+                      >
+                        {f.lbl}
+                      </button>
+                    ))}
+                  </div>
+
+                  {filteredLogs.map((m) => (
+                    <div key={m.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <p className="font-bold text-white">{m.description}</p>
+                          <p className="text-[10px] text-cyan-300">
+                            {m.vehicles?.name || 'Véhicule'} • {Number(m.cost || 0).toLocaleString()} MAD
+                          </p>
+                        </div>
+                        <button
+                          onClick={async () => {
+                            await fetch(`${apiUrl}/api/v1/maintenance/${m.id}`, {
+                              method: 'DELETE',
+                              headers: headers(),
+                            });
+                            say('Intervention supprimée.');
+                            load();
+                          }}
+                          className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-[10px] text-slate-400">
+                        📅 {new Date(m.scheduled_at).toLocaleString('fr-FR')}
+                      </p>
+                      <div className="grid grid-cols-3 gap-1">
+                        {[
+                          { id: 'scheduled', lbl: 'Planifiée' },
+                          { id: 'in_progress', lbl: 'En atelier' },
+                          { id: 'completed', lbl: 'Terminée ✓' },
+                        ].map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={async () => {
+                              await fetch(`${apiUrl}/api/v1/maintenance/${m.id}`, {
+                                method: 'PUT',
+                                headers: headers(),
+                                body: JSON.stringify({
+                                  status: st.id,
+                                  completed_at: st.id === 'completed' ? new Date().toISOString() : null,
+                                }),
+                              });
+                              load();
+                            }}
+                            className={`py-1 rounded-lg text-[9px] font-bold cursor-pointer ${
+                              m.status === st.id ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-400'
+                            }`}
+                          >
+                            {st.lbl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {filteredLogs.length === 0 && !loading && (
+                    <p className="text-center text-slate-500 py-6">Aucune intervention enregistrée.</p>
+                  )}
+                </>
+              )}
+            </>
+          );
+        })()}
+
+        {/* ── GPS DEVICE ACTIVATION, PROTOCOLS & COMMAND TEMPLATES ── */}
+        {sub === 'activation' && (() => {
+          const serverIp = '212.56.41.133';
+          const serverPort = '5001';
+          const pass = activationPass || '123456';
+          const apn = activationApn || 'internet.iam.ma';
+
+          const protocols: Record<
+            string,
+            {
+              brand: string;
+              models: string;
+              protocol: string;
+              port: string;
+              commands: { cmd: string; desc: string }[];
+            }
+          > = {
+            coban: {
+              brand: 'Coban',
+              models: '303F, GPS10X Series (103A/B), GPS30X Series (303G/H)',
+              protocol: 'H02 / TK103 (ASCII)',
+              port: '5001',
+              commands: [
+                { cmd: `reset${pass}`, desc: 'Réinitialise le boîtier GPS aux paramètres d’usine (Redémarrage).' },
+                { cmd: `begin${pass}`, desc: 'Initialise et active le boîtier avec le mot de passe par défaut.' },
+                { cmd: `timezone${pass} 0`, desc: 'Règle le fuseau horaire du tracker sur UTC+0 (Heure Maroc / GMT).' },
+                { cmd: `apn${pass} ${apn}`, desc: 'Configure l’APN internet de la carte SIM (IAM / Orange / Inwi).' },
+                { cmd: `adminip${pass} ${serverIp} ${serverPort}`, desc: 'Pointe le boîtier vers le serveur Contabo SFTMGPS (IP + Port 5001).' },
+                { cmd: `gprs${pass}`, desc: 'Bascule le tracker du mode SMS vers le mode GPRS (Temps Réel Internet).' },
+                { cmd: `fix030s***n${pass}`, desc: 'Envoie la position GPS toutes les 30 secondes en continu.' },
+                { cmd: `stop${pass}`, desc: 'Coupe le relais moteur / pompe à carburant (Immobilisation).' },
+                { cmd: `resume${pass}`, desc: 'Rétablit le circuit moteur pour autoriser le démarrage.' },
+              ],
+            },
+            concox: {
+              brand: 'Concox / Jimi IoT',
+              models: 'GT06N, WeTrack2, ET200, JM-VL03, AT4, CRX1',
+              protocol: 'GT06 (Binary 0x78 0x78)',
+              port: '5001',
+              commands: [
+                { cmd: `FACTORY#`, desc: 'Restaure les réglages d’usine du boîtier Concox.' },
+                { cmd: `APN,${apn}#`, desc: 'Configure l’APN GPRS de votre opérateur SIM.' },
+                { cmd: `SERVER,0,${serverIp},${serverPort},0#`, desc: 'Connecte le boîtier à l’IP SFTMGPS et au port TCP 5001.' },
+                { cmd: `GMT,E,0,0#`, desc: 'Synchronise l’horloge interne sur UTC+0.' },
+                { cmd: `TIMER,15#`, desc: 'Intervalle d’envoi GPS : toutes les 15 secondes quand le contact est ON.' },
+                { cmd: `RELAY,1#`, desc: 'Coupe le moteur à distance via le relais de sécurité.' },
+                { cmd: `RELAY,0#`, desc: 'Rétablit l’alimentation moteur à distance.' },
+                { cmd: `STATUS#`, desc: 'Demande l’état complet (GSM, GPS, Batterie, ACC, Relais).' },
+              ],
+            },
+            teltonika: {
+              brand: 'Teltonika Telematics',
+              models: 'FMB920, FMB120, FMC130, FMM130, FMB003, FMB640',
+              protocol: 'Teltonika Codec 8 / 8 Extended / Codec 12',
+              port: '5001',
+              commands: [
+                { cmd: `  setparam 2001:${apn}`, desc: 'Configure l’APN SIM (Note : 2 espaces au début si sans login SMS).' },
+                { cmd: `  setparam 2004:${serverIp}`, desc: 'Définit l’IP du serveur SFTMGPS (212.56.41.133).' },
+                { cmd: `  setparam 2005:${serverPort}`, desc: 'Définit le port TCP du serveur SFTMGPS (5001).' },
+                { cmd: `  setparam 2006:0`, desc: 'Sélectionne le protocole TCP (0 = TCP, 1 = UDP).' },
+                { cmd: `  getinfo`, desc: 'Retourne les infos système (IMEI, Firmware, GPS Fix, GPRS).' },
+                { cmd: `  setdigout 1`, desc: 'Active la sortie digitale DOUT1 (Coupure moteur).' },
+                { cmd: `  setdigout 0`, desc: 'Désactive DOUT1 (Rétablissement moteur).' },
+                { cmd: `  cpureset`, desc: 'Redémarre le processeur du boîtier Teltonika.' },
+              ],
+            },
+            sinotrack: {
+              brand: 'Sinotrack',
+              models: 'ST-901, ST-901L, ST-902, ST-906, ST-907',
+              protocol: 'H02 / GT06 (Auto-détecté)',
+              port: '5001',
+              commands: [
+                { cmd: `RESET`, desc: 'Réinitialisation usine du tracker Sinotrack (mot de passe 0000).' },
+                { cmd: `8030000 ${apn}`, desc: 'Configure l’APN de la carte SIM (mot de passe 0000).' },
+                { cmd: `8040000 ${serverIp} ${serverPort}`, desc: 'Pointe le boîtier vers le serveur SFTMGPS (212.56.41.133:5001).' },
+                { cmd: `7100000`, desc: 'Bascule le tracker en mode GPRS permanent.' },
+                { cmd: `8050000 15`, desc: 'Envoie la position toutes les 15 secondes en mouvement.' },
+                { cmd: `9400000`, desc: 'Coupe l’alimentation moteur (modèles avec relais).' },
+                { cmd: `9410000`, desc: 'Rétablit l’alimentation moteur.' },
+                { cmd: `RCONF`, desc: 'Affiche toute la configuration actuelle par SMS.' },
+              ],
+            },
+            queclink: {
+              brand: 'Queclink',
+              models: 'GV500, GV300, GL300, GV55, GV75',
+              protocol: 'Queclink +RESP:GT (ASCII)',
+              port: '5001',
+              commands: [
+                { cmd: `AT+GTBSI=gv500,${apn},,,0,,,,FFFF$`, desc: 'Configure l’APN GPRS de la carte SIM.' },
+                { cmd: `AT+GTSRI=gv500,3,,1,${serverIp},${serverPort},,0,0,,,FFFF$`, desc: 'Configure l’IP et le port 5001 du serveur SFTMGPS en TCP.' },
+                { cmd: `AT+GTFRI=gv500,1,1,,,0000,0000,30,30,30,30,FFFF$`, desc: 'Fréquence d’envoi GPS toutes les 30 secondes.' },
+                { cmd: `AT+GTOUT=gv500,1,,,0,0,0,0,0,0,0,FFFF$`, desc: 'Active la sortie relais (Coupure moteur).' },
+                { cmd: `AT+GTOUT=gv500,0,,,0,0,0,0,0,0,0,FFFF$`, desc: 'Désactive la sortie relais (Rétablissement moteur).' },
+              ],
+            },
+            suntech: {
+              brand: 'Suntech',
+              models: 'ST310U, ST300, SA200, ST4310, ST4300',
+              protocol: 'Suntech ASCII (SA200/ST300)',
+              port: '5001',
+              commands: [
+                { cmd: `SA200CMD;0000000000;02;Enable1`, desc: 'Active la sortie 1 (Immobilisation moteur).' },
+                { cmd: `SA200CMD;0000000000;02;Disable1`, desc: 'Désactive la sortie 1 (Rétablissement moteur).' },
+                { cmd: `SA200NTW;0000000000;02;1;${apn};;;${serverIp};${serverPort};;;;`, desc: 'Configure l’APN, l’IP SFTMGPS et le port 5001.' },
+                { cmd: `SA200CMD;0000000000;02;Reboot`, desc: 'Redémarre le boîtier Suntech.' },
+              ],
+            },
+            meitrack: {
+              brand: 'Meitrack',
+              models: 'MVT380, T366, T1, T333, MT90',
+              protocol: 'Meitrack $$ (ASCII)',
+              port: '5001',
+              commands: [
+                { cmd: `0000,A21,1,${serverIp},${serverPort},${apn},,`, desc: 'Configure serveur TCP (212.56.41.133:5001) et APN SIM.' },
+                { cmd: `0000,A12,2,0`, desc: 'Active l’intervalle d’envoi GPRS automatique (toutes les 20s).' },
+                { cmd: `0000,C01,0,12222`, desc: 'Active la sortie 1 (Coupure moteur sécurisée).' },
+                { cmd: `0000,C01,0,02222`, desc: 'Désactive la sortie 1 (Rétablissement moteur).' },
+                { cmd: `0000,F11`, desc: 'Redémarre le boîtier Meitrack.' },
+              ],
+            },
+            tkstar: {
+              brand: 'TKSTAR / Watch / Wonlex',
+              models: 'TK905, TK915, TK906, Wonlex Q50',
+              protocol: 'Watch [3G*/SG*] / H02',
+              port: '5001',
+              commands: [
+                { cmd: `apn${pass} ${apn}`, desc: 'Configure l’APN SIM sur TKSTAR.' },
+                { cmd: `adminip${pass} ${serverIp} ${serverPort}`, desc: 'Connecte le boîtier à 212.56.41.133:5001.' },
+                { cmd: `gprs${pass}`, desc: 'Active le mode de suivi GPRS.' },
+                { cmd: `pw,123456,ip,${serverIp},${serverPort}#`, desc: 'Format alternatif pour montres/traceurs Watch [3G*].' },
+                { cmd: `pw,123456,upload,30#`, desc: 'Règle l’envoi toutes les 30 secondes.' },
+              ],
+            },
+          };
+
+          const cur = protocols[activationBrand] || protocols.coban;
+
+          return (
+            <div className="space-y-3">
+              {/* Server Info Banner */}
+              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/85 to-cyan-500/15 border border-emerald-400/35 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase text-emerald-300">Serveur Contabo SFTMGPS</span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black">
+                    ✓ Actif • Auto-Détection
+                  </span>
+                </div>
+                <p className="text-xs font-mono text-white">
+                  IP : <strong>{serverIp}</strong> • Port TCP : <strong className="text-cyan-300">{serverPort}</strong>
+                </p>
+              </div>
+
+              {/* Manufacturer Selector */}
+              <div className="space-y-1">
+                <label className="text-[10px] font-black uppercase text-slate-400">
+                  Fabricant de l&apos;appareil ({Object.keys(protocols).length} protocoles)
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {Object.entries(protocols).map(([k, info]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setActivationBrand(k)}
+                      className={`p-2 rounded-xl border text-left text-[10px] font-bold cursor-pointer transition ${
+                        activationBrand === k
+                          ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                          : 'bg-slate-950/60 border-white/[0.08] text-slate-300 hover:border-white/20'
+                      }`}
+                    >
+                      <span className="block font-black text-xs">{info.brand}</span>
+                      <span className="text-[9px] text-slate-400 truncate block">{info.protocol}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Models & SIM APN Config */}
+              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-xs">
+                <div>
+                  <span className="text-[10px] text-cyan-300 font-black uppercase">Modèles compatibles :</span>
+                  <p className="text-[11px] text-slate-200 font-semibold mt-0.5">{cur.models}</p>
+                </div>
+
+                <div className="space-y-1 pt-1 border-t border-white/[0.06]">
+                  <span className="text-[10px] text-slate-400 font-bold">Opérateur SIM Maroc (APN) :</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[
+                      { lbl: 'Maroc Telecom', apn: 'internet.iam.ma' },
+                      { lbl: 'Orange', apn: 'internet.orange.ma' },
+                      { lbl: 'Inwi', apn: 'www.inwi.ma' },
+                    ].map((op) => (
+                      <button
+                        key={op.apn}
+                        type="button"
+                        onClick={() => setActivationApn(op.apn)}
+                        className={`py-1 px-1.5 rounded-lg border text-[9px] font-bold cursor-pointer ${
+                          activationApn === op.apn
+                            ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-200'
+                            : 'bg-slate-900 border-white/[0.08] text-slate-400'
+                        }`}
+                      >
+                        {op.lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <input
+                      value={activationApn}
+                      onChange={(e) => setActivationApn(e.target.value)}
+                      placeholder="APN"
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[10px] text-slate-100 font-mono"
+                    />
+                    <input
+                      value={activationPass}
+                      onChange={(e) => setActivationPass(e.target.value)}
+                      placeholder="Mot de passe (123456)"
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[10px] text-slate-100 font-mono"
+                    />
+                  </div>
+                  <input
+                    value={activationSimPhone}
+                    onChange={(e) => setActivationSimPhone(e.target.value)}
+                    placeholder="N° SIM du boîtier (opt. pour envoi SMS direct)"
+                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[10px] text-slate-100"
+                  />
+                </div>
+              </div>
+
+              {/* Commands List + Explanation */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase text-emerald-300">
+                    Commandes d&apos;activation ({cur.commands.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(cur.commands.map((c) => c.cmd).join('\n'));
+                      say('Toutes les commandes copiées !');
+                    }}
+                    className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-[9px] font-black cursor-pointer"
+                  >
+                    📋 Tout copier
+                  </button>
+                </div>
+
+                {cur.commands.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="p-2.5 rounded-2xl bg-slate-950/75 border border-white/[0.08] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <code className="text-[11px] font-mono text-cyan-300 break-all select-all">
+                        {item.cmd}
+                      </code>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(item.cmd);
+                            say(`Commande copiée : ${item.cmd}`);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[9px] font-bold cursor-pointer"
+                        >
+                          📋
+                        </button>
+                        {activationSimPhone.trim() && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const r = await fetch(`${base}/test-sms`, {
+                                method: 'POST',
+                                headers: headers(),
+                                body: JSON.stringify({
+                                  phone: activationSimPhone.trim(),
+                                  message: item.cmd,
+                                }),
+                              });
+                              const d = await r.json().catch(() => ({}));
+                              say(d.sent ? `SMS envoyé au boîtier !` : d.detail || d.error || 'SMS échoué');
+                            }}
+                            className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-[9px] font-bold cursor-pointer"
+                          >
+                            📲 SMS
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-relaxed">{item.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ── HOS / TACHOGRAPH DRIVING HOURS ── */}
         {sub === 'hos' && (

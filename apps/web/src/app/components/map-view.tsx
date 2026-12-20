@@ -63,6 +63,8 @@ import {
   Smartphone,
   KeyRound,
   ClipboardCheck,
+  Wrench,
+  SlidersHorizontal,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
@@ -113,6 +115,8 @@ type TabId =
   | 'archive'
   | 'users'
   | 'dvir'
+  | 'service'
+  | 'activation'
   | 'chat'
   | 'vehicles'
   | 'devices'
@@ -1767,6 +1771,8 @@ export default function MapView() {
     { id: 'archive', label: 'PWA/Cloud', icon: Smartphone },
     { id: 'users', label: 'Accès', icon: KeyRound },
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
+    { id: 'service', label: 'Entretien', icon: Wrench },
+    { id: 'activation', label: 'Activation', icon: SlidersHorizontal },
     { id: 'chat', label: 'Cam/Chat', icon: MessageSquare },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
     { id: 'devices', label: 'Boîtiers', icon: Cpu },
@@ -1796,6 +1802,8 @@ export default function MapView() {
     archive: 'App Chauffeur PWA & Archive Cloud',
     users: 'Accès & Comptes Chauffeurs',
     dvir: 'Inspections Véhicules (DVIR)',
+    service: 'Entretien, Intervalles & Interventions',
+    activation: 'Activation Boîtiers GPS & Commandes',
     chat: 'Caméra IA & Chat Chauffeurs',
     vehicles: 'Véhicules & Groupes',
     devices: 'Boîtiers & Simulateur GPS',
@@ -2646,7 +2654,9 @@ export default function MapView() {
                   activeTab === 'epod' ||
                   activeTab === 'archive' ||
                   activeTab === 'users' ||
-                  activeTab === 'dvir') && (
+                  activeTab === 'dvir' ||
+                  activeTab === 'service' ||
+                  activeTab === 'activation') && (
                   <SftmIntelPanel
                     apiUrl={getApiUrl()}
                     vehiclesList={vehicleList}
@@ -2673,6 +2683,8 @@ export default function MapView() {
                   activeTab !== 'archive' &&
                   activeTab !== 'users' &&
                   activeTab !== 'dvir' &&
+                  activeTab !== 'service' &&
+                  activeTab !== 'activation' &&
                   activeTab !== 'radar' &&
                   activeTab !== 'diagnostic' && (
                   <SftmModulePanel

@@ -60,7 +60,9 @@ type Sub =
   | 'archive'
   | 'dvir'
   | 'service'
-  | 'activation';
+  | 'activation'
+  | 'ai_fuel'
+  | 'trip_pnl';
 
 const CHECKLIST_ITEMS: { key: string; label: string }[] = [
   { key: 'brakes', label: 'Freins' },
@@ -202,6 +204,17 @@ export function SftmIntelPanel({
   const [activationApn, setActivationApn] = useState('internet.iam.ma');
   const [activationPass, setActivationPass] = useState('123456');
   const [activationSimPhone, setActivationSimPhone] = useState('');
+  const [aiFuelData, setAiFuelData] = useState<any>(null);
+  const [tripPnlData, setTripPnlData] = useState<any>({ totalRevenue: 0, totalNetProfit: 0, totalJawaz: 0, avgMarginPct: 0, trips: [] });
+  const [pnlForm, setPnlForm] = useState({
+    vehicle_id: '',
+    title: '',
+    distance_km: '220',
+    revenue_mad: '3500',
+    consumption_l100: '18',
+    driver_allowance_mad: '250',
+    include_jawaz: true,
+  });
 
   const headers = () => ({
     'Content-Type': 'application/json',
@@ -284,6 +297,12 @@ export function SftmIntelPanel({
         ]);
         if (r1.ok) setIntervals(await r1.json());
         if (r2.ok) setMaintLogs(await r2.json());
+      } else if (sub === 'ai_fuel') {
+        const r = await fetch(`${base}/ai-fuel-audit?days=${days}`, { headers: headers() });
+        if (r.ok) setAiFuelData(await r.json());
+      } else if (sub === 'trip_pnl') {
+        const r = await fetch(`${base}/trip-pnl`, { headers: headers() });
+        if (r.ok) setTripPnlData(await r.json());
       }
     } finally {
       setLoading(false);
@@ -488,6 +507,8 @@ export function SftmIntelPanel({
     { id: 'rules', label: 'Règles', icon: Zap },
     { id: 'scheduled', label: 'Planifiés', icon: CalendarClock },
     { id: 'logbook', label: 'Carnet', icon: BookOpen },
+    { id: 'ai_fuel', label: 'AI Fuel', icon: Droplets },
+    { id: 'trip_pnl', label: 'P&L Jawaz', icon: CreditCard },
   ];
 
   const needsVehicle = sub === 'trips' || sub === 'fuel' || sub === 'report';
@@ -2694,6 +2715,206 @@ export function SftmIntelPanel({
               </div>
             </form>
           </>
+        )}
+
+        {/* ── AI FUEL THEFT & IDLE AUDIT ── */}
+        {sub === 'ai_fuel' && aiFuelData && (
+          <div className="space-y-3">
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-rose-500/15 via-slate-950/85 to-amber-500/15 border border-rose-400/35 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase text-amber-300">Audit IA Carburant ({aiFuelData.days}j)</span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[9px] font-black">
+                  {aiFuelData.totalTheftEvents} Vol(s) suspect(s)
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                <div className="p-2 rounded-xl bg-slate-950/80">
+                  <span className="text-slate-400 block text-[9px]">Ralenti Total</span>
+                  <strong className="text-amber-300">{Math.round(aiFuelData.totalIdleMinutes / 60)}h {aiFuelData.totalIdleMinutes % 60}m</strong>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-950/80">
+                  <span className="text-slate-400 block text-[9px]">Gaspi Estimé</span>
+                  <strong className="text-white">{aiFuelData.totalWastedLiters} L</strong>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-950/80">
+                  <span className="text-slate-400 block text-[9px]">Perte Totale</span>
+                  <strong className="text-rose-300">{Number(aiFuelData.totalWastedMad).toLocaleString()} MAD</strong>
+                </div>
+              </div>
+            </div>
+
+            {aiFuelData.vehicles?.map((v: any) => (
+              <div
+                key={v.vehicle_id}
+                className={`p-3 rounded-2xl border space-y-1.5 ${
+                  v.risk === 'high'
+                    ? 'bg-rose-500/12 border-rose-400/45'
+                    : v.risk === 'medium'
+                      ? 'bg-amber-500/10 border-amber-400/35'
+                      : 'bg-white/[0.03] border-white/[0.08]'
+                }`}
+              >
+                <div className="flex justify-between items-center">
+                  <span className="font-black text-white">{v.vehicle_name}</span>
+                  <span className="text-xs font-black text-rose-300">-{v.wastedMad} MAD</span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  {v.distanceKm} km • Ralenti : <strong>{v.idleMinutes} min</strong> ({v.idleWastedLiters} L) • Chutes :{' '}
+                  <strong className={v.dropsCount > 0 ? 'text-rose-300' : 'text-slate-200'}>{v.dropsCount}</strong>
+                </p>
+                <p className="text-[10px] text-slate-200 leading-relaxed">{v.recommendation}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ── TRIP P&L & AUTOROUTE JAWAZ CALCULATOR ── */}
+        {sub === 'trip_pnl' && (
+          <div className="space-y-3">
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/85 to-cyan-500/15 border border-emerald-400/35 grid grid-cols-3 gap-1.5 text-center text-[10px]">
+              <div className="p-2 rounded-xl bg-slate-950/80">
+                <span className="text-slate-400 block text-[9px]">CA Transport</span>
+                <strong className="text-white">{Number(tripPnlData.totalRevenue).toLocaleString()} MAD</strong>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-950/80">
+                <span className="text-slate-400 block text-[9px]">Péage Jawaz</span>
+                <strong className="text-amber-300">{Number(tripPnlData.totalJawaz).toLocaleString()} MAD</strong>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-950/80">
+                <span className="text-slate-400 block text-[9px]">Bénéfice Net</span>
+                <strong className="text-emerald-300">
+                  {Number(tripPnlData.totalNetProfit).toLocaleString()} MAD ({tripPnlData.avgMarginPct}%)
+                </strong>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Calculer Rentabilité d&apos;un Trajet
+            </button>
+
+            {showForm && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const r = await fetch(`${base}/trip-pnl`, {
+                    method: 'POST',
+                    headers: headers(),
+                    body: JSON.stringify(pnlForm),
+                  });
+                  if (r.ok) {
+                    setShowForm(false);
+                    setPnlForm({ ...pnlForm, title: '' });
+                    say('Calcul P&L enregistré !');
+                    load();
+                  }
+                }}
+                className="p-3 rounded-2xl bg-slate-950 border border-white/[0.1] space-y-2 text-xs"
+              >
+                <input
+                  required
+                  value={pnlForm.title}
+                  onChange={(e) => setPnlForm({ ...pnlForm, title: e.target.value })}
+                  placeholder="Trajet (ex: Casa → Tanger Med)"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                />
+                <select
+                  value={pnlForm.vehicle_id}
+                  onChange={(e) => setPnlForm({ ...pnlForm, vehicle_id: e.target.value })}
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">-- Véhicule --</option>
+                  {vehiclesList.map((v) => (
+                    <option key={v.vehicleId} value={v.vehicleId}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="number"
+                    required
+                    value={pnlForm.distance_km}
+                    onChange={(e) => setPnlForm({ ...pnlForm, distance_km: e.target.value })}
+                    placeholder="Distance (km)"
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                  <input
+                    type="number"
+                    required
+                    value={pnlForm.revenue_mad}
+                    onChange={(e) => setPnlForm({ ...pnlForm, revenue_mad: e.target.value })}
+                    placeholder="Prix Facturé (MAD)"
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="number"
+                    value={pnlForm.consumption_l100}
+                    onChange={(e) => setPnlForm({ ...pnlForm, consumption_l100: e.target.value })}
+                    placeholder="Conso (L/100km)"
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                  <input
+                    type="number"
+                    value={pnlForm.driver_allowance_mad}
+                    onChange={(e) => setPnlForm({ ...pnlForm, driver_allowance_mad: e.target.value })}
+                    placeholder="Frais Chauffeur (MAD)"
+                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                  />
+                </div>
+                <label className="flex items-center justify-between text-[10px] text-slate-300 px-1 cursor-pointer">
+                  <span>Inclure estimation Péage Autoroute (Jawaz ~0.45 MAD/km)</span>
+                  <input
+                    type="checkbox"
+                    checked={pnlForm.include_jawaz}
+                    onChange={(e) => setPnlForm({ ...pnlForm, include_jawaz: e.target.checked })}
+                  />
+                </label>
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  Calculer &amp; Enregistrer P&amp;L
+                </button>
+              </form>
+            )}
+
+            {tripPnlData.trips?.map((t: any) => (
+              <div key={t.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-1.5">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <p className="font-bold text-white">{t.title}</p>
+                    <p className="text-[10px] text-cyan-300">
+                      {t.vehicle_name || 'Flotte'} • {t.distance_km} km
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
+                        t.net_profit_mad >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      {t.net_profit_mad >= 0 ? '+' : ''}
+                      {t.net_profit_mad} MAD ({t.margin_pct}%)
+                    </span>
+                    <button
+                      onClick={() => act(`/trip-pnl/${t.id}`, 'DELETE', 'Trajet P&L supprimé.')}
+                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-4 gap-1 text-[9px] text-slate-400 pt-1">
+                  <span>Facturé: <strong className="text-slate-200">{t.revenue_mad}</strong></span>
+                  <span>Fuel: <strong className="text-slate-200">{t.fuel_cost_mad}</strong></span>
+                  <span>Jawaz: <strong className="text-amber-300">{t.jawaz_toll_mad}</strong></span>
+                  <span>Chauf/Ent: <strong className="text-slate-200">{Math.round(t.driver_allowance_mad + t.maintenance_cost_mad)}</strong></span>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
 
         {/* ── SMART LEGAL DOCUMENTS VAULT & FLEET COMPLIANCE ── */}

@@ -98,6 +98,8 @@ export default function DriverPwaPage() {
   const [sosConfirm, setSosConfirm] = useState(false);
   const [sosSending, setSosSending] = useState(false);
   const [shiftStatus, setShiftStatus] = useState<'active' | 'pause' | 'off'>('active');
+  const [qrInput, setQrInput] = useState('');
+  const [showQrModal, setShowQrModal] = useState(false);
   const lastGpsPushRef = useRef<number>(0);
 
   // ─── e-POD & Mission Link State ────────────────────────────────────────────
@@ -189,6 +191,10 @@ export default function DriverPwaPage() {
 
     const saved = localStorage.getItem(TOKEN_KEY) || '';
     if (saved) setToken(saved);
+    try {
+      const q = new URLSearchParams(window.location.search).get('qr');
+      if (q) sessionStorage.setItem('pending_vehicle_qr', q);
+    } catch {}
     setAuthReady(true);
 
     return () => {
@@ -329,9 +335,58 @@ export default function DriverPwaPage() {
     [apiUrl, authHeaders],
   );
 
+  const submitQrCheckin = useCallback(
+    async (rawCode: string, activeToken?: string) => {
+      const tok = activeToken || token;
+      if (!tok || !rawCode.trim()) return;
+      let code = rawCode.trim();
+      try {
+        if (code.includes('qr=')) {
+          code = new URL(code).searchParams.get('qr') || code;
+        }
+      } catch {}
+      try {
+        const r = await fetch(`${apiUrl}/api/v1/fleet-intel/driver-qr-checkin`, {
+          method: 'POST',
+          headers: authHeaders(tok),
+          body: JSON.stringify({ qr_token: code }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && d?.checked_in) {
+          setVehicleId(d.vehicle_id);
+          setAccessInfo((prev) => ({
+            ...(prev || {}),
+            vehicle_id: d.vehicle_id,
+            vehicle_name: d.vehicle_name,
+            license_plate: d.license_plate,
+          }));
+          setShiftStatus('active');
+          setShowQrModal(false);
+          setQrInput('');
+          say(`🪪 Véhicule lié via QR : ${d.vehicle_name} !`);
+        } else {
+          say(d?.message || 'QR Code invalide.', 'err');
+        }
+      } catch {
+        say('Erreur réseau QR Check-in.', 'err');
+      }
+    },
+    [token, apiUrl, authHeaders, say],
+  );
+
   useEffect(() => {
-    if (token) loadDriverWorkspace(token);
-  }, [token, loadDriverWorkspace]);
+    if (token) {
+      loadDriverWorkspace(token).then(() => {
+        try {
+          const pendingQr = sessionStorage.getItem('pending_vehicle_qr');
+          if (pendingQr) {
+            sessionStorage.removeItem('pending_vehicle_qr');
+            submitQrCheckin(pendingQr, token);
+          }
+        } catch {}
+      });
+    }
+  }, [token, loadDriverWorkspace, submitQrCheckin]);
 
   // ─── Fast Fallback Sync (every 4s when Chat open or Socket disconnected) ────
   useEffect(() => {
@@ -1110,6 +1165,47 @@ export default function DriverPwaPage() {
                 <p className="text-2xl font-black text-white">{pods.length}</p>
                 <p className="text-[10px] text-slate-400">Nouvelle signature →</p>
               </button>
+            </div>
+
+            {/* Optional QR Check-in Card */}
+            <div className="p-3.5 rounded-[24px] bg-white/[0.03] border border-white/[0.08] space-y-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="font-black text-cyan-300 text-xs">🪪 QR Check-in Cabine (Optionnel)</p>
+                  <p className="text-[10px] text-slate-400">
+                    Scannez le QR dans la cabine ou saisissez le code SFTM-...
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQrModal(!showQrModal)}
+                  className="px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 font-black text-[10px] active:scale-95"
+                >
+                  {showQrModal ? 'Fermer' : 'Code QR'}
+                </button>
+              </div>
+              {showQrModal && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submitQrCheckin(qrInput);
+                  }}
+                  className="flex gap-2 pt-1"
+                >
+                  <input
+                    value={qrInput}
+                    onChange={(e) => setQrInput(e.target.value)}
+                    placeholder="SFTM-XXXX..."
+                    className="flex-1 bg-slate-950 border border-white/[0.12] rounded-xl px-3 py-2 text-xs text-white font-mono outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs"
+                  >
+                    Valider
+                  </button>
+                </form>
+              )}
             </div>
 
             {/* SOS Emergency Card */}

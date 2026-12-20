@@ -1406,12 +1406,44 @@ export function SftmModulePanel({
                           e.stopPropagation();
                           onOpenDashcam(v.id);
                         }}
-                        title="Ouvrir Caméra IA DualCam"
+                        title="Ouvrir Caméra Live JT1078/RTSP"
                         className="p-1.5 rounded-lg text-cyan-400 hover:bg-cyan-500/10 cursor-pointer"
                       >
                         <Camera className="w-4 h-4" />
                       </button>
                     )}
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        const r = await fetch(`${apiUrl}/api/v1/fleet-intel/vehicle-qr/${v.id}`, {
+                          headers: authHeaders(),
+                        });
+                        if (!r.ok) return showToast('Impossible de générer le QR.');
+                        const qr = await r.json();
+                        const driverLink = `${window.location.origin}/driver?qr=${encodeURIComponent(qr.qr_token)}`;
+                        const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(driverLink)}`;
+                        const w = window.open('', '_blank', 'width=420,height=540');
+                        if (w) {
+                          w.document.write(`
+                            <html><head><title>QR Check-in - ${v.name}</title>
+                            <style>body{font-family:Arial,sans-serif;text-align:center;padding:24px;color:#0f172a}img{border:8px solid #10b981;border-radius:16px;margin:12px 0}.code{font-family:monospace;font-size:16px;font-weight:bold;background:#f1f5f9;padding:6px 12px;border-radius:8px;display:inline-block}</style>
+                            </head><body>
+                            <h2>SFTMGPS — QR Check-in Chauffeur</h2>
+                            <p><strong>${v.name}</strong> (${v.license_plate || ''})</p>
+                            <img src="${qrImg}" width="220" height="220" />
+                            <div><span class="code">${qr.qr_token}</span></div>
+                            <p style="font-size:12px;color:#475569;margin-top:12px">Scannez ce QR dans la cabine pour prendre le véhicule en charge.</p>
+                            <script>setTimeout(()=>window.print(),400);</script>
+                            </body></html>
+                          `);
+                          w.document.close();
+                        }
+                      }}
+                      title="Imprimer QR Check-in Cabine"
+                      className="px-1.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 text-[10px] font-black cursor-pointer"
+                    >
+                      QR
+                    </button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();

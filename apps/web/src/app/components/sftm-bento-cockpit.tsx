@@ -451,11 +451,48 @@ export function SftmDashcamWidget({
   apiUrl: string;
   onClose: () => void;
 }) {
-  const [channel, setChannel] = useState<'road_cam' | 'cabin_ai'>('road_cam');
+  const [channel, setChannel] = useState<'ch1' | 'ch2' | 'ch3' | 'ch4' | 'quad'>('ch1');
   const [capturing, setCapturing] = useState(false);
+  const [showCfg, setShowCfg] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [camCfg, setCamCfg] = useState<any>({
+    protocol: 'JT1078',
+    camera_imei: '',
+    stream_url_ch1: '',
+    stream_url_ch2: '',
+    stream_url_ch3: '',
+    stream_url_ch4: '',
+  });
+
+  useEffect(() => {
+    if (!vehicle?.vehicleId) return;
+    const token = localStorage.getItem('access_token');
+    fetch(`${apiUrl}/api/v1/fleet-intel/cameras/${vehicle.vehicleId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setCamCfg(d);
+      })
+      .catch(() => {});
+  }, [vehicle?.vehicleId, apiUrl]);
 
   if (!vehicle) return null;
+
+  const saveCamConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = localStorage.getItem('access_token');
+    const r = await fetch(`${apiUrl}/api/v1/fleet-intel/cameras`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...camCfg, vehicle_id: vehicle.vehicleId }),
+    });
+    if (r.ok) {
+      setShowCfg(false);
+      setSavedMsg(`Flux ${camCfg.protocol} enregistré !`);
+      setTimeout(() => setSavedMsg(null), 3000);
+    }
+  };
 
   const captureSnapshot = async () => {
     setCapturing(true);
@@ -466,12 +503,12 @@ export function SftmDashcamWidget({
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           vehicle_id: vehicle.vehicleId,
-          camera_channel: channel,
+          camera_channel: channel === 'ch2' ? 'cabin_ai' : 'road_cam',
           event_type: 'hd_snapshot',
           speed: vehicle.speed,
           latitude: vehicle.latitude,
           longitude: vehicle.longitude,
-          notes: `Capture ${channel === 'road_cam' ? 'Route Avant HD' : 'Cabine IA'} • ${vehicle.speed.toFixed(1)} km/h`,
+          notes: `Capture ${camCfg.protocol} (${channel.toUpperCase()}) • ${vehicle.speed.toFixed(1)} km/h`,
         }),
       });
       if (res.ok) {
@@ -483,80 +520,150 @@ export function SftmDashcamWidget({
     }
   };
 
+  const renderChannelFeed = (chKey: 'ch1' | 'ch2' | 'ch3' | 'ch4', compact = false) => {
+    const url = String(camCfg[`stream_url_${chKey}`] || '').trim();
+    const labels = { ch1: 'CH1 Route', ch2: 'CH2 Cabine IA', ch3: 'CH3 Cargo', ch4: 'CH4 Arrière' };
+    const isVideo = url && (url.includes('.m3u8') || url.includes('.mp4') || url.includes('.webm'));
+    const isImage = url && !isVideo && (url.startsWith('http') || url.startsWith('/'));
+
+    return (
+      <div className={`relative bg-gradient-to-b from-slate-900 via-[#0a1628] to-[#050811] flex flex-col justify-between p-2.5 overflow-hidden ${compact ? 'h-28 rounded-xl border border-white/[0.08]' : 'h-48'}`}>
+        {isVideo ? (
+          <video src={url} autoPlay muted playsInline controls className="absolute inset-0 w-full h-full object-cover" />
+        ) : isImage ? (
+          <img src={url} alt={labels[chKey]} className="absolute inset-0 w-full h-full object-cover" />
+        ) : (
+          <svg className="absolute inset-0 w-full h-full opacity-35 pointer-events-none" viewBox="0 0 400 200">
+            {chKey === 'ch1' || chKey === 'ch4' ? (
+              <>
+                <line x1="0" y1="95" x2="400" y2="95" stroke="#06b6d4" strokeWidth="0.6" strokeDasharray="4 4" />
+                <polygon points="165,95 235,95 360,200 40,200" fill="rgba(16,185,129,0.12)" stroke="#10b981" strokeWidth="1.5" />
+                <line x1="200" y1="95" x2="200" y2="200" stroke="#34d399" strokeWidth="1.5" strokeDasharray="8 8" />
+              </>
+            ) : (
+              <>
+                <circle cx="200" cy="92" r="42" fill="none" stroke="#10b981" strokeWidth="1.5" strokeDasharray="6 4" />
+                <rect x="155" y="48" width="90" height="95" rx="14" fill="rgba(16,185,129,0.08)" stroke="#06b6d4" strokeWidth="1.2" />
+              </>
+            )}
+          </svg>
+        )}
+
+        <div className="relative z-10 flex items-center justify-between text-[9px] font-mono">
+          <span className="px-1.5 py-0.5 rounded bg-black/70 text-emerald-300 border border-emerald-500/30">
+            {labels[chKey]} • {camCfg.protocol || 'JT1078'}
+          </span>
+          <span className="px-1.5 py-0.5 rounded bg-black/70 text-slate-300">
+            {url ? (url.startsWith('rtsp://') ? 'RTSP Bridge' : 'LIVE HD') : 'Mode ADAS'}
+          </span>
+        </div>
+
+        {!compact && (
+          <div className="relative z-10 flex items-end justify-between text-[10px] font-mono text-slate-300">
+            <div className="bg-black/65 px-2 py-1 rounded-lg">
+              <span className="text-emerald-400 font-bold">{vehicle.speed.toFixed(1)} km/h</span> •{' '}
+              {vehicle.latitude.toFixed(4)}, {vehicle.longitude.toFixed(4)}
+            </div>
+            <span className="bg-black/65 px-2 py-1 rounded-lg">{new Date().toLocaleTimeString()}</span>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.93, y: -10 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.93, y: -10 }}
-      className="absolute top-16 left-4 z-[1100] w-80 sm:w-96 sftm-glass rounded-3xl overflow-hidden shadow-2xl"
+      className="absolute top-16 left-4 z-[1100] w-80 sm:w-[420px] sftm-glass rounded-3xl overflow-hidden shadow-2xl"
     >
       <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
           <span className="text-xs font-extrabold text-white truncate">
-            AI DualCam • {vehicle.name}
+            Live Dashcam ({camCfg.protocol}) • {vehicle.name}
           </span>
         </div>
-        <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowCfg(!showCfg)}
+            className="text-[10px] px-2 py-0.5 rounded-lg bg-white/[0.08] text-cyan-300 font-bold cursor-pointer"
+          >
+            ⚙️ Flux
+          </button>
+          <button onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
-      {/* Simulated Live AI Video Feed Canvas */}
-      <div className="relative h-48 bg-gradient-to-b from-slate-900 via-[#0a1628] to-[#050811] flex flex-col justify-between p-3 overflow-hidden">
-        {/* Perspective Road / AI HUD Grid SVG */}
-        <svg className="absolute inset-0 w-full h-full opacity-35 pointer-events-none" viewBox="0 0 400 200">
-          {channel === 'road_cam' ? (
-            <>
-              <line x1="0" y1="95" x2="400" y2="95" stroke="#06b6d4" strokeWidth="0.6" strokeDasharray="4 4" />
-              <polygon points="165,95 235,95 360,200 40,200" fill="rgba(16,185,129,0.12)" stroke="#10b981" strokeWidth="1.5" />
-              <line x1="200" y1="95" x2="200" y2="200" stroke="#34d399" strokeWidth="1.5" strokeDasharray="8 8" />
-              <rect x="175" y="68" width="50" height="32" rx="4" fill="none" stroke="#06b6d4" strokeWidth="1.5" />
-            </>
-          ) : (
-            <>
-              <circle cx="200" cy="92" r="42" fill="none" stroke="#10b981" strokeWidth="1.5" strokeDasharray="6 4" />
-              <rect x="155" y="48" width="90" height="95" rx="14" fill="rgba(16,185,129,0.08)" stroke="#06b6d4" strokeWidth="1.2" />
-            </>
-          )}
-        </svg>
-
-        <div className="relative z-10 flex items-center justify-between text-[10px] font-mono">
-          <span className="px-2 py-0.5 rounded-md bg-black/60 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-            <ShieldCheck className="w-3 h-3" />
-            {channel === 'road_cam' ? 'ADAS Voie OK • Distance Sûre' : 'IA Conducteur : Vigilant (99%)'}
-          </span>
-          <span className="px-2 py-0.5 rounded-md bg-black/60 text-slate-300">1080p • 30fps</span>
-        </div>
-
-        <div className="relative z-10 flex items-end justify-between text-[10px] font-mono text-slate-300">
-          <div className="bg-black/60 px-2 py-1 rounded-lg">
-            <span className="text-emerald-400 font-bold">{vehicle.speed.toFixed(1)} km/h</span> •{' '}
-            {vehicle.latitude.toFixed(4)}, {vehicle.longitude.toFixed(4)}
+      {showCfg ? (
+        <form onSubmit={saveCamConfig} className="p-3 bg-slate-950/90 space-y-2 text-[11px]">
+          <div className="grid grid-cols-2 gap-1.5">
+            <select
+              value={camCfg.protocol || 'JT1078'}
+              onChange={(e) => setCamCfg({ ...camCfg, protocol: e.target.value })}
+              className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+            >
+              <option value="JT1078">JT/T 1078 (4G MDVR)</option>
+              <option value="RTSP">RTSP / MediaMTX</option>
+              <option value="HLS">HLS (.m3u8)</option>
+              <option value="MJPEG">HTTP / MJPEG</option>
+            </select>
+            <input
+              value={camCfg.camera_imei || ''}
+              onChange={(e) => setCamCfg({ ...camCfg, camera_imei: e.target.value })}
+              placeholder="IMEI Caméra (opt.)"
+              className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+            />
           </div>
-          <span className="bg-black/60 px-2 py-1 rounded-lg">{new Date().toLocaleTimeString()}</span>
+          {(['ch1', 'ch2', 'ch3', 'ch4'] as const).map((k, i) => (
+            <input
+              key={k}
+              value={camCfg[`stream_url_${k}`] || ''}
+              onChange={(e) => setCamCfg({ ...camCfg, [`stream_url_${k}`]: e.target.value })}
+              placeholder={`URL Flux CH${i + 1} (https://.../stream.m3u8 ou rtsp://...)`}
+              className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 font-mono text-[10px]"
+            />
+          ))}
+          <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+            Enregistrer Flux Caméras
+          </button>
+        </form>
+      ) : channel === 'quad' ? (
+        <div className="grid grid-cols-2 gap-1.5 p-2 bg-slate-950">
+          {(['ch1', 'ch2', 'ch3', 'ch4'] as const).map((k) => (
+            <div key={k} onClick={() => setChannel(k)} className="cursor-pointer">
+              {renderChannelFeed(k, true)}
+            </div>
+          ))}
         </div>
-      </div>
+      ) : (
+        renderChannelFeed(channel)
+      )}
 
       {/* Controls */}
       <div className="p-2.5 bg-slate-950/80 flex items-center justify-between gap-2">
         <div className="flex gap-1 bg-slate-900 p-1 rounded-xl border border-white/[0.06] text-[10px] font-bold">
-          <button
-            onClick={() => setChannel('road_cam')}
-            className={`px-2.5 py-1 rounded-lg cursor-pointer flex items-center gap-1 ${
-              channel === 'road_cam' ? 'bg-emerald-600 text-white' : 'text-slate-400'
-            }`}
-          >
-            <Video className="w-3 h-3" /> Route
-          </button>
-          <button
-            onClick={() => setChannel('cabin_ai')}
-            className={`px-2.5 py-1 rounded-lg cursor-pointer flex items-center gap-1 ${
-              channel === 'cabin_ai' ? 'bg-cyan-600 text-white' : 'text-slate-400'
-            }`}
-          >
-            <Camera className="w-3 h-3" /> Cabine IA
-          </button>
+          {[
+            { id: 'ch1' as const, lbl: 'CH1' },
+            { id: 'ch2' as const, lbl: 'CH2' },
+            { id: 'ch3' as const, lbl: 'CH3' },
+            { id: 'ch4' as const, lbl: 'CH4' },
+            { id: 'quad' as const, lbl: 'Quad' },
+          ].map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setChannel(c.id)}
+              className={`px-2 py-1 rounded-lg cursor-pointer ${
+                channel === c.id ? 'bg-emerald-600 text-white' : 'text-slate-400'
+              }`}
+            >
+              {c.lbl}
+            </button>
+          ))}
         </div>
 
         <button
@@ -565,7 +672,7 @@ export function SftmDashcamWidget({
           className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer"
         >
           <Camera className="w-3.5 h-3.5" />
-          {capturing ? '...' : 'Capturer HD'}
+          {capturing ? '...' : 'Capturer'}
         </button>
       </div>
 

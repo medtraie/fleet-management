@@ -335,6 +335,46 @@ export class FleetIntelController {
   driverMobileGps(@Req() req: any, @Body() body: any) {
     return this.service.driverMobileGps(req.user.tenant_id, req.user.id || req.user.sub, body);
   }
+
+  @Get('cameras/:vehicleId')
+  getVehicleCamera(@Req() req: any, @Param('vehicleId') vehicleId: string) {
+    return this.service.getVehicleCamera(req.user.tenant_id, vehicleId);
+  }
+
+  @Post('cameras')
+  upsertVehicleCamera(@Req() req: any, @Body() body: any) {
+    return this.service.upsertVehicleCamera(req.user.tenant_id, body);
+  }
+
+  @Get('vehicle-qr/:vehicleId')
+  getVehicleQr(@Req() req: any, @Param('vehicleId') vehicleId: string) {
+    return this.service.getOrCreateVehicleQr(req.user.tenant_id, vehicleId);
+  }
+
+  @Post('driver-qr-checkin')
+  driverQrCheckin(@Req() req: any, @Body() body: any) {
+    return this.service.driverQrCheckin(req.user.tenant_id, req.user.id || req.user.sub, body?.qr_token);
+  }
+
+  @Get('ai-fuel-audit')
+  aiFuelAudit(@Req() req: any, @Query('days') days?: string) {
+    return this.service.getAiFuelAudit(req.user.tenant_id, Number(days || 14));
+  }
+
+  @Get('trip-pnl')
+  listTripPnl(@Req() req: any) {
+    return this.service.listTripPnl(req.user.tenant_id);
+  }
+
+  @Post('trip-pnl')
+  createTripPnl(@Req() req: any, @Body() body: any) {
+    return this.service.createTripPnl(req.user.tenant_id, body);
+  }
+
+  @Delete('trip-pnl/:id')
+  deleteTripPnl(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteTripPnl(req.user.tenant_id, id);
+  }
 }
 
 @ApiTags('FleetIntelInternal')

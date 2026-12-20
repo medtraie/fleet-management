@@ -2437,4 +2437,352 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
 
     return { recorded: true, vehicle_id: vehicleId, speed: speedKmh, timestamp: new Date().toISOString() };
   }
+
+  // ─── 1. Live Dashcam (JT1078 / RTSP / HLS / MJPEG) Config ────────────────
+  private async ensureCamerasTable() {
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.vehicle_cameras (
+        vehicle_id UUID PRIMARY KEY,
+        tenant_id UUID NOT NULL,
+        protocol VARCHAR(30) NOT NULL DEFAULT 'JT1078',
+        camera_imei VARCHAR(40),
+        stream_url_ch1 TEXT,
+        stream_url_ch2 TEXT,
+        stream_url_ch3 TEXT,
+        stream_url_ch4 TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `);
+  }
+
+  async getVehicleCamera(tenantId: string, vehicleId: string) {
+    await this.ensureCamerasTable();
+    const row = await this.db.queryOne(
+      `SELECT * FROM public.vehicle_cameras WHERE vehicle_id = $1 AND tenant_id = $2`,
+      [vehicleId, tenantId],
+    );
+    return (
+      row || {
+        vehicle_id: vehicleId,
+        protocol: 'JT1078',
+        camera_imei: '',
+        stream_url_ch1: '',
+        stream_url_ch2: '',
+        stream_url_ch3: '',
+        stream_url_ch4: '',
+      }
+    );
+  }
+
+  async upsertVehicleCamera(tenantId: string, dto: any) {
+    if (!dto?.vehicle_id) throw new BadRequestException('Véhicule requis.');
+    await this.ensureCamerasTable();
+    return this.db.queryOne(
+      `INSERT INTO public.vehicle_cameras
+         (vehicle_id, tenant_id, protocol, camera_imei, stream_url_ch1, stream_url_ch2, stream_url_ch3, stream_url_ch4, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+       ON CONFLICT (vehicle_id) DO UPDATE SET
+         protocol = EXCLUDED.protocol,
+         camera_imei = EXCLUDED.camera_imei,
+         stream_url_ch1 = EXCLUDED.stream_url_ch1,
+         stream_url_ch2 = EXCLUDED.stream_url_ch2,
+         stream_url_ch3 = EXCLUDED.stream_url_ch3,
+         stream_url_ch4 = EXCLUDED.stream_url_ch4,
+         updated_at = now()
+       RETURNING *`,
+      [
+        dto.vehicle_id,
+        tenantId,
+        dto.protocol || 'JT1078',
+        dto.camera_imei || null,
+        dto.stream_url_ch1 || null,
+        dto.stream_url_ch2 || null,
+        dto.stream_url_ch3 || null,
+        dto.stream_url_ch4 || null,
+      ],
+    );
+  }
+
+  // ─── 2. Optional Driver QR Code Check-in Inside Truck ────────────────────
+  private async ensureVehicleQrTable() {
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.vehicle_qr_tokens (
+        vehicle_id UUID PRIMARY KEY,
+        tenant_id UUID NOT NULL,
+        qr_token VARCHAR(64) UNIQUE NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `);
+  }
+
+  async getOrCreateVehicleQr(tenantId: string, vehicleId: string) {
+    await this.ensureVehicleQrTable();
+    const veh = await this.db.queryOne<any>(
+      `SELECT id, name, license_plate FROM public.vehicles WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
+      [vehicleId, tenantId],
+    );
+    if (!veh) throw new NotFoundException('Véhicule introuvable.');
+    let row = await this.db.queryOne<{ qr_token: string }>(
+      `SELECT qr_token FROM public.vehicle_qr_tokens WHERE vehicle_id = $1 AND tenant_id = $2`,
+      [vehicleId, tenantId],
+    );
+    if (!row) {
+      const token = `SFTM-${randomBytes(8).toString('hex').toUpperCase()}`;
+      row = await this.db.queryOne<{ qr_token: string }>(
+        `INSERT INTO public.vehicle_qr_tokens (vehicle_id, tenant_id, qr_token) VALUES ($1, $2, $3) RETURNING qr_token`,
+        [vehicleId, tenantId, token],
+      );
+    }
+    return {
+      vehicle_id: veh.id,
+      vehicle_name: veh.name,
+      license_plate: veh.license_plate,
+      qr_token: row?.qr_token,
+    };
+  }
+
+  async driverQrCheckin(tenantId: string, userId: string, qrToken: string) {
+    if (!qrToken) throw new BadRequestException('Code QR requis.');
+    await this.ensureVehicleQrTable();
+    await this.ensureUserVehicleTable();
+    const cleanToken = String(qrToken).trim();
+    const match = await this.db.queryOne<{ vehicle_id: string }>(
+      `SELECT vehicle_id FROM public.vehicle_qr_tokens WHERE qr_token = $1 AND tenant_id = $2`,
+      [cleanToken, tenantId],
+    );
+    if (!match) throw new NotFoundException('QR Code véhicule invalide ou expiré.');
+
+    const veh = await this.db.queryOne<any>(
+      `SELECT id, name, license_plate FROM public.vehicles WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
+      [match.vehicle_id, tenantId],
+    );
+    if (!veh) throw new NotFoundException('Véhicule introuvable.');
+
+    // Update driver's active vehicle link
+    await this.db.query(`DELETE FROM public.user_vehicle_access WHERE user_id = $1 AND tenant_id = $2`, [
+      userId,
+      tenantId,
+    ]);
+    await this.db.query(
+      `INSERT INTO public.user_vehicle_access (tenant_id, user_id, vehicle_id) VALUES ($1, $2, $3)`,
+      [tenantId, userId, veh.id],
+    );
+
+    const prof = await this.db.queryOne<{ first_name: string; last_name: string }>(
+      `SELECT first_name, last_name FROM public.profiles WHERE id = $1`,
+      [userId],
+    );
+    const driverName = [prof?.first_name, prof?.last_name].filter(Boolean).join(' ').trim() || 'Chauffeur';
+    await this.db.query(
+      `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+       VALUES ($1, $2, 'qr_checkin', 'info', $3, now())`,
+      [tenantId, veh.id, `🪪 Prise en main QR : ${driverName} a scanné ${veh.name} (${veh.license_plate || ''})`],
+    );
+
+    return {
+      checked_in: true,
+      vehicle_id: veh.id,
+      vehicle_name: veh.name,
+      license_plate: veh.license_plate,
+    };
+  }
+
+  // ─── 3. AI Fuel Theft & Idle Waste Audit ─────────────────────────────────
+  async getAiFuelAudit(tenantId: string, days = 14) {
+    const { rows: vehicles } = await this.db.query<any>(
+      `SELECT id, name, type, license_plate FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY name ASC`,
+      [tenantId],
+    );
+    const FUEL_PRICE_MAD = 13.5;
+    const items: any[] = [];
+    let totalWastedLiters = 0;
+    let totalWastedMad = 0;
+    let totalIdleMinutes = 0;
+    let totalTheftEvents = 0;
+
+    for (const v of vehicles) {
+      const pts = await this.loadPoints(tenantId, v.id, days);
+      const isHeavy = v.type === 'truck' || v.type === 'heavy_machinery';
+      const idleRateLh = isHeavy ? 3.2 : 1.6;
+
+      let idleMs = 0;
+      let totalKm = 0;
+      let dropsCount = 0;
+      let suspectedStolenLiters = 0;
+
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        const dt = Math.min(b.ts - a.ts, 10 * 60_000);
+        if (dt <= 0) continue;
+        totalKm += haversineKm(a, b);
+        if (b.ignition && b.speed <= 2) {
+          idleMs += dt;
+        }
+        if (a.fuel !== null && b.fuel !== null && b.speed <= 3) {
+          const drop = a.fuel - b.fuel;
+          if (drop >= 8) {
+            dropsCount++;
+            suspectedStolenLiters += drop;
+          }
+        }
+      }
+
+      const idleMinutes = Math.round(idleMs / 60_000);
+      const idleWastedLiters = Math.round(((idleMinutes / 60) * idleRateLh) * 10) / 10;
+      const totalVehicleWasteL = Math.round((idleWastedLiters + suspectedStolenLiters) * 10) / 10;
+      const wastedMad = Math.round(totalVehicleWasteL * FUEL_PRICE_MAD);
+
+      totalIdleMinutes += idleMinutes;
+      totalWastedLiters += totalVehicleWasteL;
+      totalWastedMad += wastedMad;
+      totalTheftEvents += dropsCount;
+
+      let risk: 'low' | 'medium' | 'high' = 'low';
+      let recommendation = 'Consommation et temps de ralenti maîtrisés.';
+      if (dropsCount > 0) {
+        risk = 'high';
+        recommendation = `🚨 ${dropsCount} chute(s) suspecte(s) (~${Math.round(suspectedStolenLiters)} L) à l'arrêt : vérifiez le réservoir !`;
+      } else if (idleMinutes > 180) {
+        risk = 'medium';
+        recommendation = `⚠️ Ralenti excessif (${Math.round(idleMinutes / 60)}h moteur ON à 0 km/h) : sensibilisez le chauffeur à couper le contact.`;
+      }
+
+      items.push({
+        vehicle_id: v.id,
+        vehicle_name: v.name,
+        license_plate: v.license_plate,
+        distanceKm: Math.round(totalKm * 10) / 10,
+        idleMinutes,
+        idleWastedLiters,
+        dropsCount,
+        suspectedStolenLiters: Math.round(suspectedStolenLiters * 10) / 10,
+        totalWastedLiters: totalVehicleWasteL,
+        wastedMad,
+        risk,
+        recommendation,
+      });
+    }
+
+    items.sort((a, b) => b.wastedMad - a.wastedMad);
+    return {
+      days,
+      fuelPriceMad: FUEL_PRICE_MAD,
+      totalIdleMinutes,
+      totalWastedLiters: Math.round(totalWastedLiters * 10) / 10,
+      totalWastedMad,
+      totalTheftEvents,
+      vehicles: items,
+    };
+  }
+
+  // ─── 4. Trip Profitability & Autoroute Jawaz Calculator (Trip P&L) ────────
+  private async ensureTripPnlTable() {
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.trip_financials (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        tenant_id UUID NOT NULL,
+        vehicle_id UUID,
+        task_id UUID,
+        title VARCHAR(180) NOT NULL,
+        distance_km NUMERIC(10,2) NOT NULL DEFAULT 0,
+        revenue_mad NUMERIC(12,2) NOT NULL DEFAULT 0,
+        fuel_cost_mad NUMERIC(12,2) NOT NULL DEFAULT 0,
+        jawaz_toll_mad NUMERIC(12,2) NOT NULL DEFAULT 0,
+        driver_allowance_mad NUMERIC(12,2) NOT NULL DEFAULT 0,
+        maintenance_cost_mad NUMERIC(12,2) NOT NULL DEFAULT 0,
+        net_profit_mad NUMERIC(12,2) NOT NULL DEFAULT 0,
+        margin_pct NUMERIC(6,2) NOT NULL DEFAULT 0,
+        include_jawaz BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `);
+  }
+
+  async listTripPnl(tenantId: string) {
+    await this.ensureTripPnlTable();
+    const { rows } = await this.db.query(
+      `SELECT f.*,
+              f.distance_km::float AS distance_km,
+              f.revenue_mad::float AS revenue_mad,
+              f.fuel_cost_mad::float AS fuel_cost_mad,
+              f.jawaz_toll_mad::float AS jawaz_toll_mad,
+              f.driver_allowance_mad::float AS driver_allowance_mad,
+              f.maintenance_cost_mad::float AS maintenance_cost_mad,
+              f.net_profit_mad::float AS net_profit_mad,
+              f.margin_pct::float AS margin_pct,
+              v.name AS vehicle_name
+       FROM public.trip_financials f
+       LEFT JOIN public.vehicles v ON v.id = f.vehicle_id
+       WHERE f.tenant_id = $1
+       ORDER BY f.created_at DESC LIMIT 60`,
+      [tenantId],
+    );
+    const totalRevenue = rows.reduce((s: number, r: any) => s + Number(r.revenue_mad || 0), 0);
+    const totalNetProfit = rows.reduce((s: number, r: any) => s + Number(r.net_profit_mad || 0), 0);
+    const totalJawaz = rows.reduce((s: number, r: any) => s + Number(r.jawaz_toll_mad || 0), 0);
+    return {
+      totalRevenue: Math.round(totalRevenue),
+      totalNetProfit: Math.round(totalNetProfit),
+      totalJawaz: Math.round(totalJawaz),
+      avgMarginPct: totalRevenue > 0 ? Math.round((totalNetProfit / totalRevenue) * 1000) / 10 : 0,
+      trips: rows,
+    };
+  }
+
+  async createTripPnl(tenantId: string, dto: any) {
+    if (!dto?.title) throw new BadRequestException('Titre du trajet requis.');
+    await this.ensureTripPnlTable();
+    const dist = Math.max(0, Number(dto.distance_km || 0));
+    const revenue = Math.max(0, Number(dto.revenue_mad || 0));
+    const avgL100 = Number(dto.consumption_l100 || 18);
+    const fuelPrice = Number(dto.fuel_price_mad || 13.5);
+    const fuelCost =
+      dto.fuel_cost_mad !== undefined && dto.fuel_cost_mad !== ''
+        ? Number(dto.fuel_cost_mad)
+        : Math.round((dist * (avgL100 / 100) * fuelPrice) * 100) / 100;
+    const includeJawaz = dto.include_jawaz !== false;
+    const jawazToll =
+      dto.jawaz_toll_mad !== undefined && dto.jawaz_toll_mad !== ''
+        ? Number(dto.jawaz_toll_mad)
+        : includeJawaz
+          ? Math.round(dist * 0.45 * 100) / 100
+          : 0;
+    const driverAllow = Number(dto.driver_allowance_mad || 0);
+    const maintCost =
+      dto.maintenance_cost_mad !== undefined && dto.maintenance_cost_mad !== ''
+        ? Number(dto.maintenance_cost_mad)
+        : Math.round(dist * 0.35 * 100) / 100;
+
+    const totalCost = fuelCost + jawazToll + driverAllow + maintCost;
+    const netProfit = Math.round((revenue - totalCost) * 100) / 100;
+    const marginPct = revenue > 0 ? Math.round((netProfit / revenue) * 1000) / 10 : 0;
+
+    return this.db.queryOne(
+      `INSERT INTO public.trip_financials
+         (tenant_id, vehicle_id, task_id, title, distance_km, revenue_mad, fuel_cost_mad, jawaz_toll_mad, driver_allowance_mad, maintenance_cost_mad, net_profit_mad, margin_pct, include_jawaz)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       RETURNING *`,
+      [
+        tenantId,
+        dto.vehicle_id || null,
+        dto.task_id || null,
+        dto.title,
+        dist,
+        revenue,
+        fuelCost,
+        jawazToll,
+        driverAllow,
+        maintCost,
+        netProfit,
+        marginPct,
+        includeJawaz,
+      ],
+    );
+  }
+
+  async deleteTripPnl(tenantId: string, id: string) {
+    await this.db.query(`DELETE FROM public.trip_financials WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
 }

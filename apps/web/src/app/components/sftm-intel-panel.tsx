@@ -2673,6 +2673,7 @@ export function SftmIntelPanel({
                     { key: 'dvir', label: '🔧 Défaut DVIR' },
                     { key: 'epod', label: '📦 Livraison e-POD' },
                     { key: 'cold_chain', label: '❄️ Chaîne du Froid' },
+                    { key: 'adas_dms', label: '👁️ ADAS / DMS Fatigue' },
                   ].map((ev) => {
                     const checked = saasData.whatsapp_events?.[ev.key] !== false;
                     return (

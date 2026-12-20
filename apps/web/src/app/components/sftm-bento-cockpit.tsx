@@ -533,6 +533,8 @@ export function SftmDashcamWidget({
   const [channel, setChannel] = useState<'ch1' | 'ch2' | 'ch3' | 'ch4' | 'quad'>('ch1');
   const [capturing, setCapturing] = useState(false);
   const [showCfg, setShowCfg] = useState(false);
+  const [showAdas, setShowAdas] = useState(false);
+  const [adasEvents, setAdasEvents] = useState<any[]>([]);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [camCfg, setCamCfg] = useState<any>({
     protocol: 'JT1078',
@@ -542,6 +544,19 @@ export function SftmDashcamWidget({
     stream_url_ch3: '',
     stream_url_ch4: '',
   });
+
+  const loadAdasEvents = () => {
+    if (!vehicle?.vehicleId) return;
+    const token = localStorage.getItem('access_token');
+    fetch(`${apiUrl}/api/v1/fleet-intel/adas-dms?vehicle_id=${vehicle.vehicleId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => {
+        if (Array.isArray(d)) setAdasEvents(d);
+      })
+      .catch(() => {});
+  };
 
   useEffect(() => {
     if (!vehicle?.vehicleId) return;
@@ -554,6 +569,7 @@ export function SftmDashcamWidget({
         if (d) setCamCfg(d);
       })
       .catch(() => {});
+    loadAdasEvents();
   }, [vehicle?.vehicleId, apiUrl]);
 
   if (!vehicle) return null;
@@ -670,10 +686,29 @@ export function SftmDashcamWidget({
             Live Dashcam ({camCfg.protocol}) • {vehicle.name}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setShowCfg(!showCfg)}
+            onClick={() => {
+              setShowAdas(!showAdas);
+              setShowCfg(false);
+            }}
+            className={`text-[10px] px-2 py-0.5 rounded-lg font-bold cursor-pointer flex items-center gap-1 ${
+              showAdas
+                ? 'bg-rose-500 text-white'
+                : adasEvents.some((e) => !e.acknowledged)
+                  ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40 animate-pulse'
+                  : 'bg-white/[0.08] text-amber-300'
+            }`}
+          >
+            👁️ ADAS/DMS ({adasEvents.filter((e) => !e.acknowledged).length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowCfg(!showCfg);
+              setShowAdas(false);
+            }}
             className="text-[10px] px-2 py-0.5 rounded-lg bg-white/[0.08] text-cyan-300 font-bold cursor-pointer"
           >
             ⚙️ Flux
@@ -684,7 +719,93 @@ export function SftmDashcamWidget({
         </div>
       </div>
 
-      {showCfg ? (
+      {showAdas ? (
+        <div className="p-3 bg-slate-950/95 space-y-2.5 text-[11px]">
+          <div className="flex items-center justify-between">
+            <span className="font-extrabold text-amber-300">Alertes IA Fatigue &amp; ADAS (JC400 / JT808)</span>
+            <span className="text-[9px] text-slate-400">WhatsApp + Gmail Auto</span>
+          </div>
+          <div className="grid grid-cols-4 gap-1">
+            {[
+              { id: 'fatigue', label: '😴 Fatigue' },
+              { id: 'phone_call', label: '📱 Tél.' },
+              { id: 'smoking', label: '🚬 Tabac' },
+              { id: 'fcw', label: '💥 Choc' },
+            ].map((sim) => (
+              <button
+                key={sim.id}
+                type="button"
+                onClick={async () => {
+                  const token = localStorage.getItem('access_token');
+                  const r = await fetch(`${apiUrl}/api/v1/fleet-intel/adas-dms`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                    body: JSON.stringify({
+                      vehicle_id: vehicle.vehicleId,
+                      event_type: sim.id,
+                      speed: vehicle.speed,
+                      latitude: vehicle.latitude,
+                      longitude: vehicle.longitude,
+                    }),
+                  });
+                  if (r.ok) {
+                    setSavedMsg(`Alerte ${sim.label} envoyée (App + WhatsApp) !`);
+                    setTimeout(() => setSavedMsg(null), 3000);
+                    loadAdasEvents();
+                  }
+                }}
+                className="py-1 px-1.5 rounded-lg bg-white/[0.06] hover:bg-rose-500/25 border border-white/[0.08] text-[9px] font-bold text-slate-200 cursor-pointer"
+              >
+                {sim.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-1.5 max-h-44 overflow-y-auto">
+            {adasEvents.length === 0 ? (
+              <p className="text-center text-slate-500 py-5 text-[10px]">
+                Aucune alerte ADAS / DMS détectée pour ce véhicule.
+              </p>
+            ) : (
+              adasEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  className={`p-2 rounded-xl border flex items-center justify-between gap-2 ${
+                    ev.acknowledged
+                      ? 'bg-white/[0.02] border-white/[0.06] opacity-65'
+                      : 'bg-rose-500/15 border-rose-400/35'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-white truncate">
+                      [{ev.category}] {ev.event_type} • {Math.round(ev.speed || 0)} km/h
+                    </div>
+                    <div className="text-[9px] text-slate-400">
+                      {ev.created_at ? new Date(ev.created_at).toLocaleString('fr-FR') : ''}
+                    </div>
+                  </div>
+                  {!ev.acknowledged && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const token = localStorage.getItem('access_token');
+                        await fetch(`${apiUrl}/api/v1/fleet-intel/adas-dms/${ev.id}/ack`, {
+                          method: 'PUT',
+                          headers: { Authorization: `Bearer ${token}` },
+                        });
+                        loadAdasEvents();
+                      }}
+                      className="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[9px] font-black shrink-0 cursor-pointer"
+                    >
+                      OK
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      ) : showCfg ? (
         <form onSubmit={saveCamConfig} className="p-3 bg-slate-950/90 space-y-2 text-[11px]">
           <div className="grid grid-cols-2 gap-1.5">
             <select

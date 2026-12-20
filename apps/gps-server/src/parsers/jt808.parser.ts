@@ -97,6 +97,31 @@ export class Jt808Parser implements IGpsParser {
     const longitude = lngSign * (rawLng / 1_000_000);
     if (latitude === 0 && longitude === 0) return [];
 
+    const attrs: Record<string, any> = {
+      protocol: 'JT808',
+      power_cut: Boolean(alarmFlag & (1 << 8)),
+      tamper: Boolean(alarmFlag & (1 << 7)),
+      sos: Boolean(alarmFlag & 0x01),
+    };
+
+    // Parse JT808 / JT1078 Additional Info Tags (0x64 = ADAS, 0x65 = DMS)
+    let extraOff = offset + 28;
+    while (extraOff + 2 <= body.length - 1) {
+      const tagId = body[extraOff];
+      const tagLen = body[extraOff + 1];
+      if (extraOff + 2 + tagLen > body.length - 1) break;
+      const tagPayload = body.slice(extraOff + 2, extraOff + 2 + tagLen);
+      if (tagId === 0x64 && tagLen >= 6) {
+        const t = tagPayload[5];
+        attrs.adas_event = t === 1 ? 'fcw' : t === 2 ? 'ldw' : t === 3 ? 'headway' : 'adas_alert';
+      } else if (tagId === 0x65 && tagLen >= 6) {
+        const t = tagPayload[5];
+        attrs.dms_event =
+          t === 1 ? 'fatigue' : t === 2 ? 'phone_call' : t === 3 ? 'smoking' : t === 4 ? 'distraction' : t === 5 ? 'driver_absent' : 'dms_alert';
+      }
+      extraOff += 2 + tagLen;
+    }
+
     return [
       {
         imei: phone,
@@ -107,12 +132,7 @@ export class Jt808Parser implements IGpsParser {
         speed,
         course,
         ignition: Boolean(statusFlag & 0x01),
-        attributes: {
-          protocol: 'JT808',
-          power_cut: Boolean(alarmFlag & (1 << 8)),
-          tamper: Boolean(alarmFlag & (1 << 7)),
-          sos: Boolean(alarmFlag & 0x01),
-        },
+        attributes: attrs,
       },
     ];
   }

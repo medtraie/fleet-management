@@ -436,6 +436,22 @@ export class FleetIntelController {
       message: 'Test Webhook SFTMGPS 2027 OK',
     });
   }
+
+  // ── 18. ADAS / DMS Camera Fatigue & Distraction Alerts ──
+  @Get('adas-dms')
+  listAdasDms(@Req() req: any, @Query('vehicle_id') vehicleId?: string) {
+    return this.service.listAdasDmsEvents(req.user.tenant_id, vehicleId);
+  }
+
+  @Post('adas-dms')
+  ingestAdasDms(@Req() req: any, @Body() dto: any) {
+    return this.service.ingestAdasDmsEvent(req.user.tenant_id, dto);
+  }
+
+  @Put('adas-dms/:id/ack')
+  ackAdasDms(@Req() req: any, @Param('id') id: string) {
+    return this.service.acknowledgeAdasDmsEvent(req.user.tenant_id, id);
+  }
 }
 
 @ApiTags('PublicPortal')

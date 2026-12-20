@@ -1294,6 +1294,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     fuel_theft: true,
     maintenance: true,
     cold_chain: true,
+    adas_dms: true,
   };
 
   async getSaasAdmin(tenantId: string) {
@@ -2253,6 +2254,9 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
 
       // Cold-Chain temperature breach check (> alertDelayMin)
       await this.checkColdChainForTenant(t.id).catch(() => {});
+
+      // ADAS / DMS camera fatigue & distraction check
+      await this.checkAdasDmsFromTelemetry(t.id).catch(() => {});
 
       // Maintenance overdue check (once per day per interval)
       const intervals = await this.listServiceIntervals(t.id).catch(() => []);
@@ -3297,5 +3301,157 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       tasks: enrichedTasks,
       pods,
     };
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 18. ADAS / DMS CAMERA FATIGUE & DISTRACTION ALERTS
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  private async ensureAdasDmsTable() {
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.adas_dms_events (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+        vehicle_id UUID REFERENCES public.vehicles(id) ON DELETE CASCADE,
+        driver_name TEXT,
+        category TEXT NOT NULL DEFAULT 'DMS',
+        event_type TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'critical',
+        snapshot_url TEXT,
+        speed DOUBLE PRECISION DEFAULT 0,
+        latitude DOUBLE PRECISION,
+        longitude DOUBLE PRECISION,
+        acknowledged BOOLEAN DEFAULT false,
+        created_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+  }
+
+  private adasDmsLabel(eventType: string): string {
+    const map: Record<string, string> = {
+      fatigue: 'Somnolence / Fatigue Chauffeur',
+      yawning: 'Bâillement Répété (Fatigue)',
+      phone_call: 'Téléphone au Volant',
+      smoking: 'Cigarette en Cabine',
+      distraction: 'Distraction / Regard Détourné',
+      driver_absent: 'Chauffeur Absent du Siège',
+      fcw: 'Risque Collision Frontale (FCW)',
+      ldw: 'Franchissement de Ligne (LDW)',
+      headway: 'Distance Sécurité Insuffisante',
+    };
+    return map[eventType] || `Alerte Caméra IA (${eventType})`;
+  }
+
+  async listAdasDmsEvents(tenantId: string, vehicleId?: string) {
+    await this.ensureAdasDmsTable();
+    const params: any[] = [tenantId];
+    const whereVeh = vehicleId ? `AND e.vehicle_id = $2` : '';
+    if (vehicleId) params.push(vehicleId);
+    const { rows } = await this.db.query<any>(
+      `SELECT e.*, v.name AS vehicle_name, v.license_plate
+       FROM public.adas_dms_events e
+       LEFT JOIN public.vehicles v ON v.id = e.vehicle_id
+       WHERE e.tenant_id = $1 ${whereVeh}
+       ORDER BY e.created_at DESC
+       LIMIT 40`,
+      params,
+    );
+    return rows;
+  }
+
+  async ingestAdasDmsEvent(tenantId: string, dto: any) {
+    await this.ensureAdasDmsTable();
+    const eventType = String(dto?.event_type || 'fatigue').trim();
+    const category =
+      dto?.category || (['fcw', 'ldw', 'headway'].includes(eventType) ? 'ADAS' : 'DMS');
+    const severity = ['fatigue', 'phone_call', 'fcw'].includes(eventType) ? 'critical' : 'warning';
+
+    let vehicleName = 'Véhicule';
+    if (dto?.vehicle_id) {
+      const v = await this.db.queryOne<any>(`SELECT name FROM public.vehicles WHERE id = $1 AND tenant_id = $2`, [
+        dto.vehicle_id,
+        tenantId,
+      ]);
+      if (v?.name) vehicleName = v.name;
+    }
+
+    const row = await this.db.queryOne<any>(
+      `INSERT INTO public.adas_dms_events
+         (tenant_id, vehicle_id, driver_name, category, event_type, severity, snapshot_url, speed, latitude, longitude)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *`,
+      [
+        tenantId,
+        dto?.vehicle_id || null,
+        dto?.driver_name || null,
+        category,
+        eventType,
+        severity,
+        dto?.snapshot_url || null,
+        Number(dto?.speed || 0),
+        dto?.latitude !== undefined && dto?.latitude !== null ? Number(dto.latitude) : null,
+        dto?.longitude !== undefined && dto?.longitude !== null ? Number(dto.longitude) : null,
+      ],
+    );
+
+    const label = this.adasDmsLabel(eventType);
+    const msg = `👁️ ALERTE ${category} IA (${vehicleName}) : ${label}${dto?.speed ? ` à ${Math.round(Number(dto.speed))} km/h` : ''}${dto?.snapshot_url ? ` • Photo: ${dto.snapshot_url}` : ''}`;
+
+    await this.db.query(
+      `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+       VALUES ($1, $2, $3, $4, $5, now())`,
+      [tenantId, dto?.vehicle_id || null, `adas_dms_${eventType}`, severity, msg],
+    );
+    this.sendWhatsAppAlert(tenantId, msg, undefined, 'adas_dms').catch(() => {});
+    this.dispatchWebhook(tenantId, 'adas_dms_alert', { ...row, label, vehicle_name: vehicleName }).catch(() => {});
+    return { ...row, label, vehicle_name: vehicleName };
+  }
+
+  async acknowledgeAdasDmsEvent(tenantId: string, id: string) {
+    await this.ensureAdasDmsTable();
+    return this.db.queryOne(
+      `UPDATE public.adas_dms_events SET acknowledged = true WHERE id = $1 AND tenant_id = $2 RETURNING *`,
+      [id, tenantId],
+    );
+  }
+
+  async checkAdasDmsFromTelemetry(tenantId: string) {
+    const { rows } = await this.db
+      .query<any>(
+        `SELECT t.vehicle_id, t.speed::float AS speed, t.latitude::float AS latitude, t.longitude::float AS longitude, t.attributes, v.name AS vehicle_name
+         FROM public.gps_telemetry t
+         JOIN public.vehicles v ON v.id = t.vehicle_id
+         WHERE t.tenant_id = $1
+           AND t.timestamp >= now() - interval '90 seconds'
+           AND (t.attributes ? 'dms_event' OR t.attributes ? 'adas_event')
+         ORDER BY t.timestamp DESC
+         LIMIT 20`,
+        [tenantId],
+      )
+      .catch(() => ({ rows: [] }));
+
+    for (const r of rows) {
+      const attrs = r.attributes || {};
+      const evType = attrs.dms_event || attrs.adas_event;
+      if (!evType) continue;
+      await this.ensureAdasDmsTable();
+      const recent = await this.db.queryOne(
+        `SELECT id FROM public.adas_dms_events
+         WHERE tenant_id = $1 AND vehicle_id = $2 AND event_type = $3
+           AND created_at >= now() - interval '2 minutes'
+         LIMIT 1`,
+        [tenantId, r.vehicle_id, String(evType)],
+      );
+      if (recent) continue;
+      await this.ingestAdasDmsEvent(tenantId, {
+        vehicle_id: r.vehicle_id,
+        category: attrs.adas_event ? 'ADAS' : 'DMS',
+        event_type: String(evType),
+        snapshot_url: attrs.snapshot_url || null,
+        speed: r.speed,
+        latitude: r.latitude,
+        longitude: r.longitude,
+      });
+    }
   }
 }

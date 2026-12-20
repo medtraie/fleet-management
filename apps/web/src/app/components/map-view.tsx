@@ -65,6 +65,8 @@ import {
   ClipboardCheck,
   Wrench,
   SlidersHorizontal,
+  CreditCard,
+  Thermometer,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
@@ -117,6 +119,8 @@ type TabId =
   | 'dvir'
   | 'service'
   | 'activation'
+  | 'trip_pnl'
+  | 'cold_chain'
   | 'media'
   | 'chat'
   | 'vehicles'
@@ -1774,6 +1778,8 @@ export default function MapView() {
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
     { id: 'activation', label: 'Activation', icon: SlidersHorizontal },
+    { id: 'trip_pnl', label: 'P&L Jawaz', icon: CreditCard },
+    { id: 'cold_chain', label: 'Chaîne Froid', icon: Thermometer },
     { id: 'media', label: 'Caméras', icon: Camera },
     { id: 'chat', label: 'Chat', icon: MessageSquare },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
@@ -1806,6 +1812,8 @@ export default function MapView() {
     dvir: 'Inspections Véhicules (DVIR)',
     service: 'Entretien, Intervalles & Interventions',
     activation: 'Activation Boîtiers GPS & Commandes',
+    trip_pnl: 'Rentabilité P&L & Péages Jawaz',
+    cold_chain: 'Chaîne du Froid & Température',
     media: 'Caméra Live & Media HD',
     chat: 'Chat Chauffeurs Temps Réel',
     vehicles: 'Véhicules & Groupes',
@@ -2659,7 +2667,9 @@ export default function MapView() {
                   activeTab === 'users' ||
                   activeTab === 'dvir' ||
                   activeTab === 'service' ||
-                  activeTab === 'activation') && (
+                  activeTab === 'activation' ||
+                  activeTab === 'trip_pnl' ||
+                  activeTab === 'cold_chain') && (
                   <SftmIntelPanel
                     apiUrl={getApiUrl()}
                     vehiclesList={vehicleList}
@@ -2688,6 +2698,8 @@ export default function MapView() {
                   activeTab !== 'dvir' &&
                   activeTab !== 'service' &&
                   activeTab !== 'activation' &&
+                  activeTab !== 'trip_pnl' &&
+                  activeTab !== 'cold_chain' &&
                   activeTab !== 'radar' &&
                   activeTab !== 'diagnostic' && (
                   <SftmModulePanel

@@ -147,6 +147,7 @@ export function SftmIntelPanel({
   const [coldChainCfg, setColdChainCfg] = useState({ enabled: true, minTempC: -20, maxTempC: 8, alertDelayMin: 5 });
   const [coldVehicleId, setColdVehicleId] = useState('');
   const [coldHours, setColdHours] = useState(24);
+  const [pnlSearch, setPnlSearch] = useState('');
   const socket = useSocket();
   const sigCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const sigDrawingRef = React.useRef(false);
@@ -523,8 +524,6 @@ export function SftmIntelPanel({
     { id: 'scheduled', label: 'Planifiés', icon: CalendarClock },
     { id: 'logbook', label: 'Carnet', icon: BookOpen },
     { id: 'ai_fuel', label: 'AI Fuel', icon: Droplets },
-    { id: 'trip_pnl', label: 'P&L Jawaz', icon: CreditCard },
-    { id: 'cold_chain', label: 'Chaîne Froid', icon: Thermometer },
   ];
 
   const needsVehicle = sub === 'trips' || sub === 'fuel' || sub === 'report';
@@ -2785,32 +2784,137 @@ export function SftmIntelPanel({
           </div>
         )}
 
-        {/* ── TRIP P&L & AUTOROUTE JAWAZ CALCULATOR ── */}
-        {sub === 'trip_pnl' && (
+        {/* ── TRIP P&L & AUTOROUTE JAWAZ CALCULATOR (2027 FUTURISTIC + PDF) ── */}
+        {sub === 'trip_pnl' && (() => {
+          const allTrips = tripPnlData.trips || [];
+          const q = pnlSearch.trim().toLowerCase();
+          const filteredTrips = q
+            ? allTrips.filter(
+                (t: any) =>
+                  String(t.title || '').toLowerCase().includes(q) ||
+                  String(t.vehicle_name || '').toLowerCase().includes(q),
+              )
+            : allTrips;
+
+          const exportPnlPdf = (items: any[], reportTitle: string) => {
+            const w = window.open('', '_blank', 'width=860,height=900');
+            if (!w) return;
+            const totRev = items.reduce((s, x) => s + Number(x.revenue_mad || 0), 0);
+            const totFuel = items.reduce((s, x) => s + Number(x.fuel_cost_mad || 0), 0);
+            const totJawaz = items.reduce((s, x) => s + Number(x.jawaz_toll_mad || 0), 0);
+            const totNet = items.reduce((s, x) => s + Number(x.net_profit_mad || 0), 0);
+            const totMargin = totRev > 0 ? Math.round((totNet / totRev) * 1000) / 10 : 0;
+            const rowsHtml = items
+              .map(
+                (t) => `
+                  <tr>
+                    <td><strong>${t.title || '-'}</strong><br/><small style="color:#64748b">${t.vehicle_name || 'Flotte'} • ${t.distance_km || 0} km</small></td>
+                    <td style="text-align:right">${Number(t.revenue_mad || 0).toLocaleString()} MAD</td>
+                    <td style="text-align:right">${Number(t.fuel_cost_mad || 0).toLocaleString()} MAD</td>
+                    <td style="text-align:right;color:#b45309">${Number(t.jawaz_toll_mad || 0).toLocaleString()} MAD</td>
+                    <td style="text-align:right">${Math.round(Number(t.driver_allowance_mad || 0) + Number(t.maintenance_cost_mad || 0)).toLocaleString()} MAD</td>
+                    <td style="text-align:right;font-weight:800;color:${Number(t.net_profit_mad) >= 0 ? '#047857' : '#be123c'}">${Number(t.net_profit_mad || 0).toLocaleString()} MAD (${t.margin_pct || 0}%)</td>
+                  </tr>`,
+              )
+              .join('');
+            w.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>${reportTitle}</title>
+              <style>
+                body{font-family:Inter,system-ui,Arial,sans-serif;padding:28px;color:#0f172a;background:#fff}
+                .hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #10b981;padding-bottom:14px;margin-bottom:18px}
+                .brand{font-size:20px;font-weight:900;color:#0f172a}
+                .sub{font-size:11px;color:#64748b}
+                .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+                .kpi{padding:12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0}
+                .kpi label{display:block;font-size:10px;text-transform:uppercase;color:#64748b;margin-bottom:4px}
+                .kpi strong{font-size:15px}
+                table{width:100%;border-collapse:collapse;font-size:12px}
+                th{background:#0f172a;color:#fff;text-align:left;padding:9px 10px;font-size:11px}
+                td{padding:9px 10px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+                .ftr{margin-top:24px;font-size:10px;color:#94a3b8;text-align:center}
+              </style></head><body>
+              <div class="hdr">
+                <div><div class="brand">SFTMGPS • ${reportTitle}</div><div class="sub">Généré le ${new Date().toLocaleString('fr-FR')}</div></div>
+                <div class="sub">Rentabilité &amp; Péages Autoroute Jawaz</div>
+              </div>
+              <div class="kpis">
+                <div class="kpi"><label>CA Transport</label><strong>${totRev.toLocaleString()} MAD</strong></div>
+                <div class="kpi"><label>Carburant</label><strong>${totFuel.toLocaleString()} MAD</strong></div>
+                <div class="kpi"><label>Péage Jawaz</label><strong style="color:#b45309">${totJawaz.toLocaleString()} MAD</strong></div>
+                <div class="kpi"><label>Bénéfice Net</label><strong style="color:${totNet >= 0 ? '#047857' : '#be123c'}">${totNet.toLocaleString()} MAD (${totMargin}%)</strong></div>
+              </div>
+              <table><thead><tr><th>Trajet / Véhicule</th><th style="text-align:right">Facturé</th><th style="text-align:right">Fuel</th><th style="text-align:right">Jawaz</th><th style="text-align:right">Frais</th><th style="text-align:right">Net &amp; Marge</th></tr></thead>
+              <tbody>${rowsHtml || '<tr><td colspan="6" style="text-align:center;color:#94a3b8">Aucun trajet</td></tr>'}</tbody></table>
+              <div class="ftr">SFTMGPS Hyperion Spatial OS • Document comptable généré automatiquement</div>
+              <script>setTimeout(()=>window.print(),300);</script></body></html>`);
+            w.document.close();
+          };
+
+          const marginPct = Math.max(0, Math.min(100, Number(tripPnlData.avgMarginPct || 0)));
+
+          return (
           <div className="space-y-3">
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/85 to-cyan-500/15 border border-emerald-400/35 grid grid-cols-3 gap-1.5 text-center text-[10px]">
-              <div className="p-2 rounded-xl bg-slate-950/80">
-                <span className="text-slate-400 block text-[9px]">CA Transport</span>
-                <strong className="text-white">{Number(tripPnlData.totalRevenue).toLocaleString()} MAD</strong>
+            <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-slate-950/90 to-cyan-500/20 border border-emerald-400/35 shadow-lg shadow-emerald-950/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
+                    FinTech Engine 2027
+                  </span>
+                  <h4 className="text-xs font-extrabold text-white">Rentabilité P&amp;L &amp; Péages Jawaz</h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => exportPnlPdf(filteredTrips, 'Rapport P&L Jawaz')}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 text-emerald-200 text-[10px] font-extrabold flex items-center gap-1 transition cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" /> PDF
+                </button>
               </div>
-              <div className="p-2 rounded-xl bg-slate-950/80">
-                <span className="text-slate-400 block text-[9px]">Péage Jawaz</span>
-                <strong className="text-amber-300">{Number(tripPnlData.totalJawaz).toLocaleString()} MAD</strong>
+
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                <div className="p-2 rounded-xl bg-slate-950/85 border border-white/[0.06]">
+                  <span className="text-slate-400 block text-[9px]">CA Transport</span>
+                  <strong className="text-white">{Number(tripPnlData.totalRevenue).toLocaleString()} MAD</strong>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-950/85 border border-white/[0.06]">
+                  <span className="text-slate-400 block text-[9px]">Péage Jawaz</span>
+                  <strong className="text-amber-300">{Number(tripPnlData.totalJawaz).toLocaleString()} MAD</strong>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-950/85 border border-emerald-400/20">
+                  <span className="text-slate-400 block text-[9px]">Bénéfice Net</span>
+                  <strong className="text-emerald-300">
+                    {Number(tripPnlData.totalNetProfit).toLocaleString()} MAD
+                  </strong>
+                </div>
               </div>
-              <div className="p-2 rounded-xl bg-slate-950/80">
-                <span className="text-slate-400 block text-[9px]">Bénéfice Net</span>
-                <strong className="text-emerald-300">
-                  {Number(tripPnlData.totalNetProfit).toLocaleString()} MAD ({tripPnlData.avgMarginPct}%)
-                </strong>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[9px] text-slate-300">
+                  <span>Marge Nette Moyenne</span>
+                  <span className="font-black text-emerald-300">{tripPnlData.avgMarginPct}%</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden border border-white/[0.06]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-400 transition-all duration-500"
+                    style={{ width: `${marginPct}%` }}
+                  />
+                </div>
               </div>
             </div>
 
-            <button
-              onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Calculer Rentabilité d&apos;un Trajet
-            </button>
+            <div className="flex gap-1.5">
+              <input
+                value={pnlSearch}
+                onChange={(e) => setPnlSearch(e.target.value)}
+                placeholder="Rechercher trajet ou véhicule..."
+                className="flex-1 bg-slate-900/90 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[11px] text-slate-100 outline-none focus:border-emerald-400/50"
+              />
+              <button
+                onClick={() => setShowForm(!showForm)}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-[11px] font-black flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" /> Nouveau
+              </button>
+            </div>
 
             {showForm && (
               <form
@@ -2828,7 +2932,7 @@ export function SftmIntelPanel({
                     load();
                   }
                 }}
-                className="p-3 rounded-2xl bg-slate-950 border border-white/[0.1] space-y-2 text-xs"
+                className="p-3 rounded-2xl bg-slate-950/95 border border-emerald-400/25 space-y-2 text-xs shadow-xl"
               >
                 <input
                   required
@@ -2897,44 +3001,62 @@ export function SftmIntelPanel({
               </form>
             )}
 
-            {tripPnlData.trips?.map((t: any) => (
-              <div key={t.id} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-1.5">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="font-bold text-white">{t.title}</p>
-                    <p className="text-[10px] text-cyan-300">
-                      {t.vehicle_name || 'Flotte'} • {t.distance_km} km
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
-                        t.net_profit_mad >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
-                      }`}
-                    >
-                      {t.net_profit_mad >= 0 ? '+' : ''}
-                      {t.net_profit_mad} MAD ({t.margin_pct}%)
-                    </span>
-                    <button
-                      onClick={() => act(`/trip-pnl/${t.id}`, 'DELETE', 'Trajet P&L supprimé.')}
-                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-                <div className="grid grid-cols-4 gap-1 text-[9px] text-slate-400 pt-1">
-                  <span>Facturé: <strong className="text-slate-200">{t.revenue_mad}</strong></span>
-                  <span>Fuel: <strong className="text-slate-200">{t.fuel_cost_mad}</strong></span>
-                  <span>Jawaz: <strong className="text-amber-300">{t.jawaz_toll_mad}</strong></span>
-                  <span>Chauf/Ent: <strong className="text-slate-200">{Math.round(t.driver_allowance_mad + t.maintenance_cost_mad)}</strong></span>
-                </div>
+            {filteredTrips.length === 0 ? (
+              <div className="p-5 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] text-[11px] text-slate-400">
+                Aucun trajet P&amp;L enregistré. Cliquez sur <strong>+ Nouveau</strong> pour simuler un trajet.
               </div>
-            ))}
+            ) : (
+              filteredTrips.map((t: any) => (
+                <div
+                  key={t.id}
+                  className="p-3 rounded-2xl bg-gradient-to-br from-white/[0.05] to-white/[0.02] border border-white/[0.09] hover:border-emerald-400/35 transition space-y-1.5"
+                >
+                  <div className="flex justify-between items-start gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">{t.title}</p>
+                      <p className="text-[10px] text-cyan-300">
+                        {t.vehicle_name || 'Flotte'} • {t.distance_km} km
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
+                          t.net_profit_mad >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+                        }`}
+                      >
+                        {t.net_profit_mad >= 0 ? '+' : ''}
+                        {t.net_profit_mad} MAD ({t.margin_pct}%)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => exportPnlPdf([t], `Trajet ${t.title || ''}`)}
+                        title="Télécharger PDF"
+                        className="p-1 rounded-lg bg-white/[0.06] text-cyan-300 hover:bg-cyan-500 hover:text-slate-950 transition cursor-pointer"
+                      >
+                        <Printer className="w-3 h-3" />
+                      </button>
+                      <button
+                        onClick={() => act(`/trip-pnl/${t.id}`, 'DELETE', 'Trajet P&L supprimé.')}
+                        className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 text-[9px] text-slate-400 pt-1 border-t border-white/[0.05]">
+                    <span>Facturé: <strong className="text-slate-200">{t.revenue_mad}</strong></span>
+                    <span>Fuel: <strong className="text-slate-200">{t.fuel_cost_mad}</strong></span>
+                    <span>Jawaz: <strong className="text-amber-300">{t.jawaz_toll_mad}</strong></span>
+                    <span>Frais: <strong className="text-slate-200">{Math.round(t.driver_allowance_mad + t.maintenance_cost_mad)}</strong></span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
-        )}
+          );
+        })()}
 
-        {/* ── COLD-CHAIN MONITORING & GRAPH ── */}
+        {/* ── COLD-CHAIN MONITORING & GRAPH (2027 CRYO-GUARD) ── */}
         {sub === 'cold_chain' && (() => {
           const pts: Array<{ time: string; tempC: number; breach: boolean }> = coldChainData?.points || [];
           const stats = coldChainData?.stats || {};
@@ -2945,32 +3067,39 @@ export function SftmIntelPanel({
           const chartMax = Math.max(maxCfg + 5, ...(pts.length ? pts.map((p) => p.tempC) : [maxCfg]));
           const span = Math.max(1, chartMax - chartMin);
           const W = 320;
-          const H = 120;
-          const yFor = (t: number) => H - ((t - chartMin) / span) * (H - 16) - 8;
+          const H = 130;
+          const yFor = (t: number) => H - ((t - chartMin) / span) * (H - 18) - 9;
           const polyPts =
             pts.length > 1
               ? pts.map((p, i) => `${((i / (pts.length - 1)) * (W - 16) + 8).toFixed(1)},${yFor(p.tempC).toFixed(1)}`).join(' ')
+              : '';
+          const areaPts =
+            pts.length > 1
+              ? `8,${H - 9} ${polyPts} ${W - 8},${H - 9}`
               : '';
           const yMinLine = yFor(minCfg);
           const yMaxLine = yFor(maxCfg);
 
           return (
             <div className="space-y-3">
-              <div className="p-2.5 rounded-xl bg-gradient-to-br from-cyan-500/15 to-sky-500/10 border border-cyan-400/25 flex items-center justify-between gap-2">
+              <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-cyan-500/20 via-slate-950/90 to-sky-500/20 border border-cyan-400/35 shadow-lg shadow-cyan-950/30 flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[11px] font-extrabold text-cyan-200 flex items-center gap-1.5">
+                  <span className="text-[9px] font-black uppercase tracking-widest text-cyan-300">
+                    Cryo-Guard AI 2027
+                  </span>
+                  <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
                     <Thermometer className="w-3.5 h-3.5 text-cyan-300" />
-                    Chaîne du Froid (Pharma / Alimentaire)
+                    Chaîne du Froid (Pharma / Agro)
                   </div>
                   <div className="text-[10px] text-slate-300">
-                    Courbe capteur + alerte WhatsApp/Gmail si hors-seuil &gt; {coldChainCfg.alertDelayMin} min
+                    Alerte auto WhatsApp &amp; Gmail si hors-seuil &gt; {coldChainCfg.alertDelayMin} min
                   </div>
                 </div>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[9px] font-bold ${
+                  className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase shrink-0 ${
                     stats.inBreachNow
-                      ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40 animate-pulse'
-                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                      ? 'bg-rose-500/25 text-rose-200 border border-rose-400/50 animate-pulse'
+                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
                   }`}
                 >
                   {stats.inBreachNow ? 'HORS SEUIL !' : 'Conforme'}
@@ -3015,7 +3144,7 @@ export function SftmIntelPanel({
               </div>
 
               <div className="grid grid-cols-4 gap-1.5 text-center">
-                <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                <div className="p-2 rounded-xl bg-white/[0.04] border border-cyan-400/20">
                   <div className="text-[9px] text-slate-400">Actuelle</div>
                   <div className={`text-xs font-extrabold ${stats.inBreachNow ? 'text-rose-400' : 'text-cyan-300'}`}>
                     {stats.currentTempC !== null && stats.currentTempC !== undefined ? `${stats.currentTempC}°C` : '--'}
@@ -3034,28 +3163,44 @@ export function SftmIntelPanel({
                   </div>
                 </div>
                 <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                  <div className="text-[9px] text-slate-400">Alertes</div>
-                  <div className="text-xs font-extrabold text-rose-300">{stats.breachCount ?? 0}</div>
+                  <div className="text-[9px] text-slate-400">Moyenne</div>
+                  <div className="text-xs font-extrabold text-emerald-300">
+                    {stats.avgObserved !== null && stats.avgObserved !== undefined ? `${stats.avgObserved}°C` : '--'}
+                  </div>
                 </div>
               </div>
 
-              <div className="p-2.5 rounded-xl bg-slate-950/90 border border-white/[0.08]">
-                <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
-                  <span>Courbe Température (°C)</span>
-                  <span>
-                    Seuils: {minCfg}°C .. {maxCfg}°C
+              <div className="p-3 rounded-2xl bg-slate-950/95 border border-cyan-400/20">
+                <div className="flex items-center justify-between text-[10px] text-slate-300 mb-2">
+                  <span className="font-bold text-cyan-200">Télémétrie Thermique (°C)</span>
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-[9px]">
+                    Zone Sûre : {minCfg}°C .. {maxCfg}°C
                   </span>
                 </div>
                 {pts.length > 1 ? (
-                  <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-32 overflow-visible">
+                  <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-36 overflow-visible">
+                    <defs>
+                      <linearGradient id="cryoAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.35" />
+                        <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.02" />
+                      </linearGradient>
+                    </defs>
+                    <rect
+                      x="8"
+                      y={Math.min(yMaxLine, yMinLine)}
+                      width={W - 16}
+                      height={Math.max(2, Math.abs(yMinLine - yMaxLine))}
+                      fill="rgba(16,185,129,0.08)"
+                    />
                     <line x1="8" y1={yMaxLine} x2={W - 8} y2={yMaxLine} stroke="#f43f5e" strokeWidth="1" strokeDasharray="4 3" />
                     <line x1="8" y1={yMinLine} x2={W - 8} y2={yMinLine} stroke="#38bdf8" strokeWidth="1" strokeDasharray="4 3" />
-                    <polyline fill="none" stroke="#22d3ee" strokeWidth="2" points={polyPts} />
+                    <polygon fill="url(#cryoAreaGrad)" points={areaPts} />
+                    <polyline fill="none" stroke="#22d3ee" strokeWidth="2.2" points={polyPts} />
                     {pts.map((p, i) => {
                       if (!p.breach) return null;
                       const cx = (i / (pts.length - 1)) * (W - 16) + 8;
                       const cy = yFor(p.tempC);
-                      return <circle key={i} cx={cx} cy={cy} r="2.6" fill="#f43f5e" />;
+                      return <circle key={i} cx={cx} cy={cy} r="3" fill="#f43f5e" stroke="#fff" strokeWidth="0.7" />;
                     })}
                   </svg>
                 ) : (
@@ -3065,7 +3210,23 @@ export function SftmIntelPanel({
                 )}
               </div>
 
-              <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-[11px]">
+              {coldChainData?.recentAlerts?.length > 0 && (
+                <div className="p-2.5 rounded-2xl bg-rose-500/10 border border-rose-400/25 space-y-1.5">
+                  <div className="text-[10px] font-black text-rose-200 uppercase">
+                    Dernières Alertes Hors-Seuil ({coldChainData.recentAlerts.length})
+                  </div>
+                  {coldChainData.recentAlerts.slice(0, 3).map((al: any) => (
+                    <div key={al.id} className="text-[10px] text-rose-100/90 flex justify-between gap-2 border-t border-rose-400/15 pt-1">
+                      <span className="truncate">{al.message}</span>
+                      <span className="text-[9px] text-rose-300 shrink-0">
+                        {al.created_at ? new Date(al.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-[11px]">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-200">Configuration Seuils &amp; Alertes</span>
                   <label className="flex items-center gap-1.5 text-[10px] text-cyan-300 cursor-pointer">
@@ -3121,7 +3282,7 @@ export function SftmIntelPanel({
                       load();
                     }
                   }}
-                  className="w-full py-1.5 rounded-xl bg-cyan-500/85 hover:bg-cyan-500 text-slate-950 font-bold cursor-pointer"
+                  className="w-full py-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:opacity-95 text-slate-950 font-black cursor-pointer"
                 >
                   Enregistrer Seuils &amp; Alerte WhatsApp/Gmail
                 </button>

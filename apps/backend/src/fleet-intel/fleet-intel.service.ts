@@ -1872,7 +1872,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ─── Legal Documents Vault (Assurance / Visite Technique / Vignette) ──────
-  async listDocuments(tenantId: string) {
+  private async ensureDocumentsTable() {
     await this.db.query(`
       CREATE TABLE IF NOT EXISTS public.vehicle_documents (
         id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -1885,11 +1885,21 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         alert_days INT NOT NULL DEFAULT 30,
         notes TEXT,
         last_alert_level INT,
+        cost NUMERIC(10,2) DEFAULT 0,
+        issuer VARCHAR(120),
+        file_data TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     `);
+    await this.db.query(`ALTER TABLE public.vehicle_documents ADD COLUMN IF NOT EXISTS cost NUMERIC(10,2) DEFAULT 0`).catch(() => {});
+    await this.db.query(`ALTER TABLE public.vehicle_documents ADD COLUMN IF NOT EXISTS issuer VARCHAR(120)`).catch(() => {});
+    await this.db.query(`ALTER TABLE public.vehicle_documents ADD COLUMN IF NOT EXISTS file_data TEXT`).catch(() => {});
+  }
+
+  async listDocuments(tenantId: string) {
+    await this.ensureDocumentsTable();
     const { rows } = await this.db.query(
-      `SELECT d.*, v.name AS vehicle_name
+      `SELECT d.*, COALESCE(d.cost, 0)::float AS cost, v.name AS vehicle_name
        FROM public.vehicle_documents d
        LEFT JOIN public.vehicles v ON v.id = d.vehicle_id
        WHERE d.tenant_id = $1
@@ -1916,11 +1926,12 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     if (!dto.doc_type || !dto.expiry_date) {
       throw new BadRequestException('Type de document et date d’expiration requis.');
     }
+    await this.ensureDocumentsTable();
     return this.db.queryOne(
       `INSERT INTO public.vehicle_documents
-         (tenant_id, vehicle_id, driver_name, doc_type, doc_number, expiry_date, alert_days, notes)
-       VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8)
-       RETURNING *`,
+         (tenant_id, vehicle_id, driver_name, doc_type, doc_number, expiry_date, alert_days, notes, cost, issuer, file_data)
+       VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9, $10, $11)
+       RETURNING *, COALESCE(cost, 0)::float AS cost`,
       [
         tenantId,
         dto.vehicle_id || null,
@@ -1930,8 +1941,53 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         dto.expiry_date,
         Number(dto.alert_days || 30),
         dto.notes || null,
+        dto.cost ? Number(dto.cost) : 0,
+        dto.issuer || null,
+        dto.file_data || null,
       ],
     );
+  }
+
+  async renewDocument(tenantId: string, id: string, dto: any) {
+    await this.ensureDocumentsTable();
+    const cur = await this.db.queryOne<any>(
+      `SELECT * FROM public.vehicle_documents WHERE id = $1 AND tenant_id = $2`,
+      [id, tenantId],
+    );
+    if (!cur) throw new NotFoundException('Document introuvable.');
+    let nextDate = dto?.expiry_date;
+    if (!nextDate) {
+      const base = new Date(cur.expiry_date) > new Date() ? new Date(cur.expiry_date) : new Date();
+      base.setFullYear(base.getFullYear() + 1);
+      nextDate = base.toISOString().slice(0, 10);
+    }
+    return this.db.queryOne(
+      `UPDATE public.vehicle_documents
+       SET expiry_date = $1::date,
+           doc_number = COALESCE($2, doc_number),
+           cost = COALESCE($3, cost),
+           last_alert_level = NULL
+       WHERE id = $4 AND tenant_id = $5
+       RETURNING *, COALESCE(cost, 0)::float AS cost`,
+      [
+        nextDate,
+        dto?.doc_number || null,
+        dto?.cost !== undefined && dto?.cost !== '' ? Number(dto.cost) : null,
+        id,
+        tenantId,
+      ],
+    );
+  }
+
+  async remindDocumentNow(tenantId: string, id: string) {
+    const docs = await this.listDocuments(tenantId);
+    const d = docs.find((x: any) => x.id === id);
+    if (!d) throw new NotFoundException('Document introuvable.');
+    const msg = `📄 RAPPEL DOCUMENT ${String(d.doc_type).toUpperCase()} (${d.vehicle_name || d.driver_name || 'Flotte'}) : ${
+      d.daysRemaining <= 0 ? 'EXPIRÉ !' : `expire dans ${d.daysRemaining} jour(s)`
+    } (${String(d.expiry_date).slice(0, 10)})${d.doc_number ? ` • N° ${d.doc_number}` : ''}.`;
+    const wa = await this.sendWhatsAppAlert(tenantId, msg, undefined, 'documents');
+    return { sent: wa.sent, message: msg, detail: wa };
   }
 
   async deleteDocument(tenantId: string, id: string) {

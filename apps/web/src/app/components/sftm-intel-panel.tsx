@@ -112,6 +112,8 @@ export function SftmIntelPanel({
   const [smsTestPhone, setSmsTestPhone] = useState('+212600000000');
   const [waTestPhone, setWaTestPhone] = useState('+212600000000');
   const [docsData, setDocsData] = useState<any[]>([]);
+  const [docSearch, setDocSearch] = useState('');
+  const [docFilter, setDocFilter] = useState<'all' | 'urgent' | 'soon' | 'valid'>('all');
   const [docForm, setDocForm] = useState({
     vehicle_id: '',
     driver_name: '',
@@ -119,6 +121,10 @@ export function SftmIntelPanel({
     doc_number: '',
     expiry_date: '',
     alert_days: '30',
+    cost: '',
+    issuer: '',
+    notes: '',
+    file_data: '',
   });
   const [antiTheft, setAntiTheft] = useState<any>({
     towAlertEnabled: true,
@@ -463,8 +469,6 @@ export function SftmIntelPanel({
     { id: 'rules', label: 'Règles', icon: Zap },
     { id: 'scheduled', label: 'Planifiés', icon: CalendarClock },
     { id: 'logbook', label: 'Carnet', icon: BookOpen },
-    { id: 'users', label: 'Accès', icon: Users },
-    { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
   ];
 
@@ -2077,130 +2081,383 @@ export function SftmIntelPanel({
           </>
         )}
 
-        {/* ── LEGAL DOCUMENTS VAULT (ASSURANCE / VISITE TECHNIQUE / VIGNETTE) ── */}
-        {sub === 'docs' && (
-          <>
-            <button
-              onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> Ajouter un Document Légal
-            </button>
-            {showForm && (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const r = await fetch(`${base}/documents`, {
-                    method: 'POST',
-                    headers: headers(),
-                    body: JSON.stringify(docForm),
-                  });
-                  if (r.ok) {
-                    setShowForm(false);
-                    setDocForm({ vehicle_id: '', driver_name: '', doc_type: 'assurance', doc_number: '', expiry_date: '', alert_days: '30' });
-                    say('Document enregistré.');
-                    load();
-                  }
-                }}
-                className="p-3 rounded-2xl bg-slate-950/85 border border-white/[0.1] space-y-2"
-              >
-                <div className="grid grid-cols-2 gap-1.5">
-                  <select
-                    value={docForm.doc_type}
-                    onChange={(e) => setDocForm({ ...docForm, doc_type: e.target.value })}
-                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
-                  >
-                    <option value="assurance">Assurance</option>
-                    <option value="visite_technique">Visite Technique</option>
-                    <option value="vignette">Vignette</option>
-                    <option value="autorisation">Mأذونية / Agrément</option>
-                    <option value="permis">Permis de conduire</option>
-                  </select>
-                  <select
-                    value={docForm.vehicle_id}
-                    onChange={(e) => setDocForm({ ...docForm, vehicle_id: e.target.value })}
-                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
-                  >
-                    <option value="">-- Véhicule (opt.) --</option>
-                    {vehiclesList.map((v) => (
-                      <option key={v.vehicleId} value={v.vehicleId}>
-                        {v.name}
-                      </option>
-                    ))}
-                  </select>
+        {/* ── SMART LEGAL DOCUMENTS VAULT & FLEET COMPLIANCE ── */}
+        {sub === 'docs' && (() => {
+          const expiredCnt = docsData.filter((d) => d.daysRemaining <= 0).length;
+          const crit7Cnt = docsData.filter((d) => d.daysRemaining > 0 && d.daysRemaining <= 7).length;
+          const soon30Cnt = docsData.filter((d) => d.daysRemaining > 7 && d.daysRemaining <= 30).length;
+          const validCnt = docsData.filter((d) => d.daysRemaining > 30).length;
+          const totalCost = docsData.reduce((s, d) => s + Number(d.cost || 0), 0);
+          const compliancePct = docsData.length
+            ? Math.round(((docsData.length - expiredCnt) / docsData.length) * 100)
+            : 100;
+
+          const filteredDocs = docsData.filter((d) => {
+            const matchFilter =
+              docFilter === 'all'
+                ? true
+                : docFilter === 'urgent'
+                  ? d.daysRemaining <= 7
+                  : docFilter === 'soon'
+                    ? d.daysRemaining > 7 && d.daysRemaining <= 30
+                    : d.daysRemaining > 30;
+            const q = docSearch.trim().toLowerCase();
+            const matchSearch =
+              !q ||
+              String(d.doc_type || '').toLowerCase().includes(q) ||
+              String(d.vehicle_name || '').toLowerCase().includes(q) ||
+              String(d.driver_name || '').toLowerCase().includes(q) ||
+              String(d.doc_number || '').toLowerCase().includes(q) ||
+              String(d.issuer || '').toLowerCase().includes(q);
+            return matchFilter && matchSearch;
+          });
+
+          const docTypeLabels: Record<string, string> = {
+            assurance: '🛡️ Assurance',
+            visite_technique: '🔧 Visite Technique',
+            vignette: '🏷️ Vignette',
+            carte_grise: '🪪 Carte Grise',
+            autorisation: '📜 Agrément / Mأذونية',
+            permis: '🚗 Permis Conduire',
+            extincteur: '🧯 Extincteur',
+            tachygraphe: '⏱️ Tachygraphe',
+          };
+
+          return (
+            <>
+              {/* Smart Compliance Score & KPI Bar */}
+              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/12 via-slate-950/80 to-cyan-500/12 border border-white/[0.1] space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-black uppercase text-cyan-300">Conformité Flotte</span>
+                    <p className="text-lg font-black text-white">{compliancePct}% Conforme</p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[10px] text-slate-400 block">Budget Annuel Docs</span>
+                    <strong className="text-xs font-black text-emerald-300">{totalCost.toLocaleString()} MAD</strong>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={docForm.doc_number}
-                    onChange={(e) => setDocForm({ ...docForm, doc_number: e.target.value })}
-                    placeholder="N° Police / Document"
-                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
-                  />
-                  <input
-                    type="date"
-                    required
-                    value={docForm.expiry_date}
-                    onChange={(e) => setDocForm({ ...docForm, expiry_date: e.target.value })}
-                    className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
+                  <div
+                    className={`h-full transition-all ${
+                      compliancePct >= 85 ? 'bg-emerald-400' : compliancePct >= 60 ? 'bg-amber-400' : 'bg-rose-500'
+                    }`}
+                    style={{ width: `${compliancePct}%` }}
                   />
                 </div>
-                <input
-                  value={docForm.driver_name}
-                  onChange={(e) => setDocForm({ ...docForm, driver_name: e.target.value })}
-                  placeholder="Chauffeur (si Permis)"
-                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
-                />
-                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
-                  Enregistrer Document
+                <div className="grid grid-cols-4 gap-1 text-center text-[9px] font-black pt-0.5">
+                  <div className="p-1.5 rounded-xl bg-rose-500/15 text-rose-300">{expiredCnt} Expirés</div>
+                  <div className="p-1.5 rounded-xl bg-orange-500/15 text-orange-300">{crit7Cnt} ≤7j</div>
+                  <div className="p-1.5 rounded-xl bg-amber-500/15 text-amber-300">{soon30Cnt} ≤30j</div>
+                  <div className="p-1.5 rounded-xl bg-emerald-500/15 text-emerald-300">{validCnt} Valides</div>
+                </div>
+              </div>
+
+              {/* Actions Row: Add + Export CSV */}
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => setShowForm(!showForm)}
+                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Ajouter Document
                 </button>
-              </form>
-            )}
-            {docsData.map((d) => (
-              <div
-                key={d.id}
-                className={`p-3 rounded-2xl border space-y-1 ${
-                  d.status === 'expired' || d.status === 'critical_7d'
-                    ? 'bg-rose-500/12 border-rose-400/45'
-                    : d.status === 'warning_15d' || d.status === 'soon_30d'
-                      ? 'bg-amber-500/12 border-amber-400/40'
-                      : 'bg-white/[0.03] border-white/[0.08]'
-                }`}
-              >
-                <div className="flex justify-between items-center">
-                  <span className="font-black text-white uppercase">{d.doc_type.replace('_', ' ')}</span>
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
-                        d.daysRemaining <= 0
-                          ? 'bg-rose-500 text-white'
-                          : d.daysRemaining <= 7
-                            ? 'bg-rose-500/25 text-rose-300'
-                            : d.daysRemaining <= 30
-                              ? 'bg-amber-500/25 text-amber-300'
-                              : 'bg-emerald-500/20 text-emerald-300'
+                <button
+                  type="button"
+                  onClick={() => {
+                    const csv = [
+                      'Type,Vehicule,Chauffeur,Numero,Organisme,Cout_MAD,Expiration,Jours_Restants',
+                      ...docsData.map((d) =>
+                        [
+                          d.doc_type,
+                          d.vehicle_name || '',
+                          d.driver_name || '',
+                          d.doc_number || '',
+                          d.issuer || '',
+                          d.cost || 0,
+                          String(d.expiry_date).slice(0, 10),
+                          d.daysRemaining,
+                        ]
+                          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+                          .join(','),
+                      ),
+                    ].join('\n');
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = `sftmgps-documents-${new Date().toISOString().slice(0, 10)}.csv`;
+                    a.click();
+                  }}
+                  className="px-3 py-2 rounded-xl bg-white/[0.06] border border-white/[0.1] text-slate-200 font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> CSV
+                </button>
+              </div>
+
+              {showForm && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const r = await fetch(`${base}/documents`, {
+                      method: 'POST',
+                      headers: headers(),
+                      body: JSON.stringify(docForm),
+                    });
+                    if (r.ok) {
+                      setShowForm(false);
+                      setDocForm({
+                        vehicle_id: '',
+                        driver_name: '',
+                        doc_type: 'assurance',
+                        doc_number: '',
+                        expiry_date: '',
+                        alert_days: '30',
+                        cost: '',
+                        issuer: '',
+                        notes: '',
+                        file_data: '',
+                      });
+                      say('Document enregistré dans le coffre.');
+                      load();
+                    }
+                  }}
+                  className="p-3 rounded-2xl bg-slate-950/85 border border-white/[0.1] space-y-2"
+                >
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select
+                      value={docForm.doc_type}
+                      onChange={(e) => setDocForm({ ...docForm, doc_type: e.target.value })}
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                    >
+                      <option value="assurance">🛡️ Assurance</option>
+                      <option value="visite_technique">🔧 Visite Technique</option>
+                      <option value="vignette">🏷️ Vignette</option>
+                      <option value="carte_grise">🪪 Carte Grise</option>
+                      <option value="autorisation">📜 Agrément / Mأذونية</option>
+                      <option value="permis">🚗 Permis de conduire</option>
+                      <option value="extincteur">🧯 Extincteur</option>
+                      <option value="tachygraphe">⏱️ Tachygraphe</option>
+                    </select>
+                    <select
+                      value={docForm.vehicle_id}
+                      onChange={(e) => setDocForm({ ...docForm, vehicle_id: e.target.value })}
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                    >
+                      <option value="">-- Véhicule (opt.) --</option>
+                      {vehiclesList.map((v) => (
+                        <option key={v.vehicleId} value={v.vehicleId}>
+                          {v.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      value={docForm.doc_number}
+                      onChange={(e) => setDocForm({ ...docForm, doc_number: e.target.value })}
+                      placeholder="N° Police / Document"
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                    />
+                    <input
+                      type="date"
+                      required
+                      value={docForm.expiry_date}
+                      onChange={(e) => setDocForm({ ...docForm, expiry_date: e.target.value })}
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      value={docForm.issuer}
+                      onChange={(e) => setDocForm({ ...docForm, issuer: e.target.value })}
+                      placeholder="Organisme (AXA, Dekra...)"
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={docForm.cost}
+                      onChange={(e) => setDocForm({ ...docForm, cost: e.target.value })}
+                      placeholder="Coût (MAD)"
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      value={docForm.driver_name}
+                      onChange={(e) => setDocForm({ ...docForm, driver_name: e.target.value })}
+                      placeholder="Chauffeur (si Permis)"
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                    />
+                    <select
+                      value={docForm.alert_days}
+                      onChange={(e) => setDocForm({ ...docForm, alert_days: e.target.value })}
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                    >
+                      <option value="7">Alerte 7j avant</option>
+                      <option value="15">Alerte 15j avant</option>
+                      <option value="30">Alerte 30j avant</option>
+                      <option value="60">Alerte 60j avant</option>
+                    </select>
+                  </div>
+                  <input
+                    value={docForm.notes}
+                    onChange={(e) => setDocForm({ ...docForm, notes: e.target.value })}
+                    placeholder="Notes (optionnel)"
+                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                  />
+                  <label className="block text-[10px] text-cyan-300 font-bold cursor-pointer">
+                    📎 Joindre Scan / Photo du document (optionnel) :
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (!f) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const raw = String(reader.result || '');
+                          const img = new Image();
+                          img.onload = () => {
+                            const maxW = 1024;
+                            const scale = img.width > maxW ? maxW / img.width : 1;
+                            const c = document.createElement('canvas');
+                            c.width = Math.round(img.width * scale);
+                            c.height = Math.round(img.height * scale);
+                            const ctx = c.getContext('2d');
+                            if (ctx) {
+                              ctx.drawImage(img, 0, 0, c.width, c.height);
+                              setDocForm((prev) => ({ ...prev, file_data: c.toDataURL('image/jpeg', 0.72) }));
+                            } else {
+                              setDocForm((prev) => ({ ...prev, file_data: raw }));
+                            }
+                          };
+                          img.src = raw;
+                        };
+                        reader.readAsDataURL(f);
+                      }}
+                      className="mt-1 block w-full text-[10px] text-slate-400"
+                    />
+                  </label>
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                    Enregistrer Document
+                  </button>
+                </form>
+              )}
+
+              {/* Search & Filter Bar */}
+              <div className="space-y-1.5">
+                <input
+                  value={docSearch}
+                  onChange={(e) => setDocSearch(e.target.value)}
+                  placeholder="🔍 Rechercher (Véhicule, N° police, AXA, Dekra...)"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
+                />
+                <div className="grid grid-cols-4 gap-1 text-[10px] font-bold">
+                  {[
+                    { id: 'all' as const, lbl: 'Tous' },
+                    { id: 'urgent' as const, lbl: '🔴 Urgents' },
+                    { id: 'soon' as const, lbl: '🟡 ≤30j' },
+                    { id: 'valid' as const, lbl: '🟢 Valides' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setDocFilter(f.id)}
+                      className={`py-1 rounded-lg cursor-pointer ${
+                        docFilter === f.id ? 'bg-cyan-600 text-white' : 'bg-slate-900 text-slate-400'
                       }`}
                     >
-                      {d.daysRemaining <= 0 ? `Expiré (${d.daysRemaining}j)` : `${d.daysRemaining}j restants`}
+                      {f.lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredDocs.map((d) => (
+                <div
+                  key={d.id}
+                  className={`p-3 rounded-2xl border space-y-2 ${
+                    d.status === 'expired' || d.status === 'critical_7d'
+                      ? 'bg-rose-500/12 border-rose-400/45'
+                      : d.status === 'warning_15d' || d.status === 'soon_30d'
+                        ? 'bg-amber-500/12 border-amber-400/40'
+                        : 'bg-white/[0.03] border-white/[0.08]'
+                  }`}
+                >
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="font-black text-white text-xs">
+                      {docTypeLabels[d.doc_type] || d.doc_type.replace('_', ' ')}
                     </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
+                          d.daysRemaining <= 0
+                            ? 'bg-rose-500 text-white'
+                            : d.daysRemaining <= 7
+                              ? 'bg-rose-500/25 text-rose-300'
+                              : d.daysRemaining <= 30
+                                ? 'bg-amber-500/25 text-amber-300'
+                                : 'bg-emerald-500/20 text-emerald-300'
+                        }`}
+                      >
+                        {d.daysRemaining <= 0 ? `Expiré (${d.daysRemaining}j)` : `${d.daysRemaining}j restants`}
+                      </span>
+                      <button
+                        onClick={() => act(`/documents/${d.id}`, 'DELETE', 'Document supprimé.')}
+                        className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-slate-300">
+                    {d.vehicle_name || d.driver_name || 'Flotte'}
+                    {d.issuer ? ` • ${d.issuer}` : ''}
+                    {d.doc_number ? ` • N° ${d.doc_number}` : ''}
+                    {Number(d.cost) > 0 ? ` • ${Number(d.cost).toLocaleString()} MAD` : ''}
+                  </p>
+                  <p className="text-[10px] text-slate-400">
+                    Expiration : <strong className="text-slate-200">{String(d.expiry_date).slice(0, 10)}</strong>
+                    {d.notes ? ` • ${d.notes}` : ''}
+                  </p>
+                  {d.file_data && (
+                    <img
+                      src={d.file_data}
+                      alt="Scan document"
+                      className="w-full h-24 object-cover rounded-xl border border-white/[0.1]"
+                    />
+                  )}
+                  <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                     <button
-                      onClick={() => act(`/documents/${d.id}`, 'DELETE', 'Document supprimé.')}
-                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                      type="button"
+                      onClick={() => act(`/documents/${d.id}/renew`, 'PUT', 'Document renouvelé (+1 an) !')}
+                      className="py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      🔄 Renouveler (+1 an)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const r = await fetch(`${base}/documents/${d.id}/remind`, {
+                          method: 'POST',
+                          headers: headers(),
+                        });
+                        const res = await r.json().catch(() => ({}));
+                        say(res.sent ? 'Rappel WhatsApp/Email envoyé !' : res.detail?.reason || 'Rappel enregistré');
+                      }}
+                      className="py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10px] font-bold cursor-pointer"
+                    >
+                      📲 Rappel Maintenant
                     </button>
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-300">
-                  {d.vehicle_name || d.driver_name || 'Flotte'} {d.doc_number ? `• N° ${d.doc_number}` : ''} • Expire le{' '}
-                  <strong>{String(d.expiry_date).slice(0, 10)}</strong>
-                </p>
-              </div>
-            ))}
-            {docsData.length === 0 && !loading && (
-              <p className="text-center text-slate-500 py-6">Aucun document enregistré.</p>
-            )}
-          </>
-        )}
+              ))}
+              {filteredDocs.length === 0 && !loading && (
+                <p className="text-center text-slate-500 py-6">Aucun document trouvé.</p>
+              )}
+            </>
+          );
+        })()}
 
         {/* ── ADVANCED ANTI-THEFT (TOW ALERT & NIGHT AUTO-IMMOBILIZER) ── */}
         {sub === 'security' && (

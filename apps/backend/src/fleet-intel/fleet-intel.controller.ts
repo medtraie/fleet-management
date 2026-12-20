@@ -261,6 +261,16 @@ export class FleetIntelController {
     return this.service.createDocument(req.user.tenant_id, body);
   }
 
+  @Put('documents/:id/renew')
+  renewDocument(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    return this.service.renewDocument(req.user.tenant_id, id, body);
+  }
+
+  @Post('documents/:id/remind')
+  remindDocument(@Req() req: any, @Param('id') id: string) {
+    return this.service.remindDocumentNow(req.user.tenant_id, id);
+  }
+
   @Delete('documents/:id')
   deleteDocument(@Req() req: any, @Param('id') id: string) {
     return this.service.deleteDocument(req.user.tenant_id, id);

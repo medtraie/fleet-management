@@ -61,6 +61,8 @@ import {
   MessageCircle,
   FileSignature,
   Smartphone,
+  KeyRound,
+  ClipboardCheck,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
@@ -109,6 +111,8 @@ type TabId =
   | 'whatsapp'
   | 'epod'
   | 'archive'
+  | 'users'
+  | 'dvir'
   | 'chat'
   | 'vehicles'
   | 'devices'
@@ -1761,6 +1765,8 @@ export default function MapView() {
     { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
     { id: 'epod', label: 'e-POD/ETA', icon: FileSignature },
     { id: 'archive', label: 'PWA/Cloud', icon: Smartphone },
+    { id: 'users', label: 'Accès', icon: KeyRound },
+    { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'chat', label: 'Cam/Chat', icon: MessageSquare },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
     { id: 'devices', label: 'Boîtiers', icon: Cpu },
@@ -1788,6 +1794,8 @@ export default function MapView() {
     whatsapp: 'Alertes WhatsApp & SaaS / SMS',
     epod: 'Livraison e-POD & Calculateur ETA',
     archive: 'App Chauffeur PWA & Archive Cloud',
+    users: 'Accès & Comptes Chauffeurs',
+    dvir: 'Inspections Véhicules (DVIR)',
     chat: 'Caméra IA & Chat Chauffeurs',
     vehicles: 'Véhicules & Groupes',
     devices: 'Boîtiers & Simulateur GPS',
@@ -2636,7 +2644,9 @@ export default function MapView() {
                   activeTab === 'security' ||
                   activeTab === 'whatsapp' ||
                   activeTab === 'epod' ||
-                  activeTab === 'archive') && (
+                  activeTab === 'archive' ||
+                  activeTab === 'users' ||
+                  activeTab === 'dvir') && (
                   <SftmIntelPanel
                     apiUrl={getApiUrl()}
                     vehiclesList={vehicleList}
@@ -2661,6 +2671,8 @@ export default function MapView() {
                   activeTab !== 'whatsapp' &&
                   activeTab !== 'epod' &&
                   activeTab !== 'archive' &&
+                  activeTab !== 'users' &&
+                  activeTab !== 'dvir' &&
                   activeTab !== 'radar' &&
                   activeTab !== 'diagnostic' && (
                   <SftmModulePanel

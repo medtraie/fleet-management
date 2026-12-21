@@ -320,6 +320,7 @@ export default function MapView() {
   const [groupByFolder, setGroupByFolder] = useState(false);
   const [showBentoCockpit, setShowBentoCockpit] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [rightToolbarOpen, setRightToolbarOpen] = useState(true);
   const [dashcamVehicleId, setDashcamVehicleId] = useState<string | null>(null);
   const [telemetrySamples, setTelemetrySamples] = useState<{ [key: string]: { speed: number; fuel_level?: number }[] }>({});
   const [showWidgetConfig, setShowWidgetConfig] = useState(false);
@@ -1761,38 +1762,43 @@ export default function MapView() {
     }
   };
 
-  const railItems: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
+  const railItems: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number; dividerBefore?: boolean }[] = [
+    // ── 1. Supervision & Carte ──
     { id: 'objects', label: 'Objets', icon: Car, badge: vehicleList.length },
     { id: 'events', label: 'Alertes', icon: Bell, badge: alerts.filter((a) => !a.resolved).length },
     { id: 'radar', label: 'Radars', icon: Radar, badge: radarAlerts.filter((a) => !a.is_acknowledged).length },
     { id: 'history', label: 'Trajets', icon: History },
     { id: 'geofences', label: 'Zones/POI', icon: ShieldAlert },
-    { id: 'eco', label: 'Eco-Drive', icon: Award },
-    { id: 'intel', label: 'Analyse', icon: BarChart3 },
-    { id: 'diagnostic', label: 'Diagnostic', icon: Stethoscope },
-    { id: 'commands', label: 'Commandes', icon: Terminal },
-    { id: 'docs', label: 'Documents', icon: FolderLock },
-    { id: 'security', label: 'Anti-Vol', icon: ShieldCheck },
-    { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
-    { id: 'epod', label: 'e-POD/ETA', icon: FileSignature },
-    { id: 'archive', label: 'PWA/Cloud', icon: Smartphone },
-    { id: 'users', label: 'Accès', icon: KeyRound },
-    { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
-    { id: 'service', label: 'Entretien', icon: Wrench },
-    { id: 'revision', label: 'Révision', icon: CalendarCheck2 },
-    { id: 'activation', label: 'Activation', icon: SlidersHorizontal },
+    // ── 2. Intelligence & Rapports ──
+    { id: 'intel', label: 'Analyse', icon: BarChart3, dividerBefore: true },
+    { id: 'reports', label: 'Rapports', icon: FileBarChart2 },
     { id: 'trip_pnl', label: 'P&L Jawaz', icon: CreditCard },
     { id: 'cold_chain', label: 'Chaîne Froid', icon: Thermometer },
-    { id: 'media', label: 'Caméras', icon: Camera },
+    // ── 3. Maintenance & Conformité ──
+    { id: 'revision', label: 'Révision', icon: CalendarCheck2, dividerBefore: true },
+    { id: 'service', label: 'Entretien', icon: Wrench },
+    { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
+    { id: 'docs', label: 'Documents', icon: FolderLock },
+    { id: 'diagnostic', label: 'Diagnostic', icon: Stethoscope },
+    // ── 4. Logistique & Chauffeurs ──
+    { id: 'assignments', label: 'Missions', icon: Link2, dividerBefore: true },
+    { id: 'epod', label: 'e-POD/ETA', icon: FileSignature },
+    { id: 'drivers', label: 'Chauffeurs', icon: Users },
+    { id: 'users', label: 'Accès', icon: KeyRound },
+    { id: 'archive', label: 'PWA/Cloud', icon: Smartphone },
     { id: 'chat', label: 'Chat', icon: MessageSquare },
+    { id: 'media', label: 'Caméras', icon: Camera },
+    // ── 5. Sécurité & Matériel ──
+    { id: 'security', label: 'Anti-Vol', icon: ShieldCheck, dividerBefore: true },
+    { id: 'commands', label: 'Commandes', icon: Terminal },
+    { id: 'activation', label: 'Activation', icon: SlidersHorizontal },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
     { id: 'devices', label: 'Boîtiers', icon: Cpu },
     { id: 'sensors', label: 'Capteurs', icon: Activity },
-    { id: 'drivers', label: 'Chauffeurs', icon: Users },
-    { id: 'assignments', label: 'Missions', icon: Link2 },
     { id: 'fuel', label: 'Coûts/TCO', icon: Fuel },
+    // ── 6. Communication & Admin ──
+    { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle, dividerBefore: true },
     { id: 'sharing', label: 'Partage', icon: Share2 },
-    { id: 'reports', label: 'Rapports', icon: FileBarChart2 },
     { id: 'settings', label: 'Réglages', icon: Settings },
   ];
 
@@ -1827,7 +1833,7 @@ export default function MapView() {
     assignments: 'Missions & Affectations',
     fuel: 'Carburant, Entretien & TCO',
     sharing: 'Partage Live Client',
-    reports: 'Centre de Rapports',
+    reports: 'Rapports GPSWOX (74 types, PDF & Gmail)',
     settings: 'Paramètres SFTMGPS',
   };
 
@@ -2023,47 +2029,6 @@ export default function MapView() {
               Hyperion Spatial OS
             </p>
           </div>
-
-          <div className="hidden xl:flex items-center gap-1 ml-2 bg-slate-950/50 border border-white/[0.08] rounded-2xl p-1 text-[11px] font-bold">
-            <button
-              onClick={() => {
-                setStatusFilter('moving');
-                setActiveTab('objects');
-              }}
-              className="px-2.5 py-1 rounded-xl hover:bg-emerald-500/15 text-emerald-300 flex items-center gap-1.5 transition-all cursor-pointer"
-              title="Filtrer les véhicules actifs"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
-              {movingCount} {t.active}
-            </button>
-            <button
-              onClick={() => {
-                setStatusFilter('stopped');
-                setActiveTab('objects');
-              }}
-              className="px-2.5 py-1 rounded-xl hover:bg-amber-500/15 text-amber-300 flex items-center gap-1.5 transition-all cursor-pointer"
-              title="Filtrer les véhicules au ralenti"
-            >
-              <span className="w-2 h-2 rounded-full bg-amber-400" />
-              {stoppedCount} {t.idle}
-            </button>
-            <button
-              onClick={() => {
-                setStatusFilter('offline');
-                setActiveTab('objects');
-              }}
-              className="px-2.5 py-1 rounded-xl hover:bg-rose-500/15 text-rose-300 flex items-center gap-1.5 transition-all cursor-pointer"
-              title="Filtrer les véhicules hors ligne"
-            >
-              <span className="w-2 h-2 rounded-full bg-rose-400" />
-              {offlineCount} {t.offline}
-            </button>
-            <span className="w-px h-4 bg-white/[0.08] mx-0.5" />
-            <span className="px-2.5 py-1 rounded-xl text-cyan-200 flex items-center gap-1.5 font-mono">
-              <Gauge className="w-3.5 h-3.5 text-cyan-400" />
-              {avgFleetSpeed} km/h
-            </span>
-          </div>
         </div>
 
         {/* Center Global Search Omnibar (Ctrl+K) + Executive Bento Trigger */}
@@ -2162,7 +2127,7 @@ export default function MapView() {
             const active = activeTab === item.id;
             return (
               <React.Fragment key={item.id}>
-                {idx === 6 && <div className="w-8 h-px bg-white/[0.1] my-1 shrink-0" />}
+                {item.dividerBefore && <div className="w-8 h-px bg-white/[0.12] my-1 shrink-0" />}
                 <motion.button
                   whileHover={{ scale: 1.07 }}
                   whileTap={{ scale: 0.94 }}
@@ -2662,6 +2627,7 @@ export default function MapView() {
                   />
                 )}
                 {(activeTab === 'intel' ||
+                  activeTab === 'reports' ||
                   activeTab === 'commands' ||
                   activeTab === 'docs' ||
                   activeTab === 'security' ||
@@ -2681,9 +2647,11 @@ export default function MapView() {
                     forcedSub={
                       activeTab === 'whatsapp'
                         ? 'saas'
-                        : activeTab === 'intel'
-                          ? undefined
-                          : activeTab
+                        : activeTab === 'reports'
+                          ? 'report'
+                          : activeTab === 'intel'
+                            ? undefined
+                            : activeTab
                     }
                     onFocusCoords={(lat, lng) => {
                       if (mapRef.current) mapRef.current.setView([lat, lng], 16);
@@ -2693,6 +2661,7 @@ export default function MapView() {
                 {activeTab !== 'objects' &&
                   activeTab !== 'history' &&
                   activeTab !== 'intel' &&
+                  activeTab !== 'reports' &&
                   activeTab !== 'commands' &&
                   activeTab !== 'docs' &&
                   activeTab !== 'security' &&
@@ -3021,8 +2990,36 @@ export default function MapView() {
             )}
           </AnimatePresence>
 
-          {/* ─── RIGHT-SIDE FLOATING 2027 SPATIAL MAP TOOLBAR ──────────────────── */}
-          <div className="absolute top-[76px] right-3 z-[1000] flex flex-col gap-1.5 sftm-glass p-1.5 rounded-[22px]">
+          {/* ─── RIGHT-SIDE FLOATING 2027 SPATIAL MAP TOOLBAR (COLLAPSIBLE) ── */}
+          <div className="absolute top-[76px] right-3 z-[1000] flex flex-col items-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setRightToolbarOpen((v) => !v)}
+              className="sftm-glass h-8 px-2.5 rounded-2xl flex items-center gap-1.5 text-[10px] font-extrabold text-cyan-200 hover:text-white border border-white/[0.12] shadow-lg cursor-pointer transition-all"
+              title={rightToolbarOpen ? 'Masquer les outils carte' : 'Afficher les outils carte'}
+            >
+              {rightToolbarOpen ? (
+                <>
+                  <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="hidden sm:inline">Outils</span>
+                </>
+              ) : (
+                <>
+                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Outils</span>
+                </>
+              )}
+            </button>
+
+            <AnimatePresence>
+              {rightToolbarOpen && (
+                <motion.div
+                  initial={{ opacity: 0, x: 24, scale: 0.96 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, x: 24, scale: 0.96 }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                  className="flex flex-col gap-1.5 sftm-glass p-1.5 rounded-[22px]"
+                >
             {/* Layer Switcher */}
             <div className="relative">
               <button
@@ -3172,6 +3169,9 @@ export default function MapView() {
             >
               <Compass className="w-4 h-4" />
             </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* AI DualCam Live Video Telematics PiP Widget */}

@@ -2258,6 +2258,9 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       // ADAS / DMS camera fatigue & distraction check
       await this.checkAdasDmsFromTelemetry(t.id).catch(() => {});
 
+      // GPSWOX+ Révision reminders & auto-renewals
+      await this.checkRevisionsForTenant(t.id).catch(() => {});
+
       // Maintenance overdue check (once per day per interval)
       const intervals = await this.listServiceIntervals(t.id).catch(() => []);
       const todayKey = new Date().toISOString().slice(0, 10);
@@ -3452,6 +3455,249 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         latitude: r.latitude,
         longitude: r.longitude,
       });
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 19. GPSWOX+ RÉVISION SYSTEM (Odomètre / Heures moteur / Journées + Auto-Renew)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  private async ensureRevisionsTable() {
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.vehicle_revisions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+        vehicle_id UUID NOT NULL REFERENCES public.vehicles(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        expiration_by TEXT NOT NULL DEFAULT 'odometer',
+        interval_value DOUBLE PRECISION NOT NULL DEFAULT 10000,
+        reminder_left DOUBLE PRECISION NOT NULL DEFAULT 500,
+        auto_renew BOOLEAN DEFAULT false,
+        base_odometer DOUBLE PRECISION DEFAULT 0,
+        base_engine_hours DOUBLE PRECISION DEFAULT 0,
+        base_date TIMESTAMPTZ DEFAULT now(),
+        description TEXT,
+        notify_email TEXT,
+        notify_whatsapp BOOLEAN DEFAULT true,
+        cost_mad DOUBLE PRECISION DEFAULT 0,
+        last_alert_state TEXT,
+        renew_count INT DEFAULT 0,
+        created_at TIMESTAMPTZ DEFAULT now()
+      );
+    `);
+  }
+
+  async getVehicleLiveCounters(tenantId: string, vehicleId: string) {
+    const v = await this.db.queryOne(`SELECT id FROM public.vehicles WHERE id = $1 AND tenant_id = $2`, [
+      vehicleId,
+      tenantId,
+    ]);
+    if (!v) throw new NotFoundException('Véhicule introuvable.');
+    const [odo, hrs] = await Promise.all([
+      this.currentOdometer(vehicleId),
+      this.currentEngineHours(vehicleId),
+    ]);
+    return { odometer: Math.round(odo), engineHours: Math.round(hrs * 10) / 10 };
+  }
+
+  async listRevisions(tenantId: string, vehicleId?: string) {
+    await this.ensureRevisionsTable();
+    const params: any[] = [tenantId];
+    const whereVeh = vehicleId ? `AND r.vehicle_id = $2` : '';
+    if (vehicleId) params.push(vehicleId);
+
+    const { rows } = await this.db.query<any>(
+      `SELECT r.*, v.name AS vehicle_name, v.license_plate
+       FROM public.vehicle_revisions r
+       JOIN public.vehicles v ON v.id = r.vehicle_id
+       WHERE r.tenant_id = $1 AND v.deleted_at IS NULL ${whereVeh}
+       ORDER BY r.created_at DESC`,
+      params,
+    );
+
+    const out: any[] = [];
+    for (const r of rows) {
+      const liveOdo = Math.round(await this.currentOdometer(r.vehicle_id));
+      const liveHrs = Math.round((await this.currentEngineHours(r.vehicle_id)) * 10) / 10;
+
+      const interval = Math.max(1, Number(r.interval_value || 1));
+      const reminderLeft = Math.max(0, Number(r.reminder_left || 0));
+
+      let currentVal = liveOdo;
+      let baseVal = Number(r.base_odometer || 0);
+      let unit = 'km';
+
+      if (r.expiration_by === 'engine_hours') {
+        currentVal = liveHrs;
+        baseVal = Number(r.base_engine_hours || 0);
+        unit = 'h';
+      } else if (r.expiration_by === 'days') {
+        const baseTs = new Date(r.base_date || r.created_at).getTime();
+        currentVal = Math.floor((Date.now() - baseTs) / 86400000);
+        baseVal = 0;
+        unit = 'j';
+      }
+
+      let elapsed = Math.max(0, currentVal - baseVal);
+      let remaining = Math.round((interval - elapsed) * 10) / 10;
+
+      // Auto-renew if expired & auto_renew enabled
+      if (r.auto_renew && remaining <= 0) {
+        const cycles = Math.max(1, Math.floor(elapsed / interval));
+        if (r.expiration_by === 'odometer') {
+          baseVal += cycles * interval;
+          await this.db.query(
+            `UPDATE public.vehicle_revisions SET base_odometer = $1, renew_count = renew_count + $2, last_alert_state = NULL WHERE id = $3`,
+            [baseVal, cycles, r.id],
+          );
+        } else if (r.expiration_by === 'engine_hours') {
+          baseVal += cycles * interval;
+          await this.db.query(
+            `UPDATE public.vehicle_revisions SET base_engine_hours = $1, renew_count = renew_count + $2, last_alert_state = NULL WHERE id = $3`,
+            [baseVal, cycles, r.id],
+          );
+        } else {
+          const nextBaseDate = new Date(new Date(r.base_date || r.created_at).getTime() + cycles * interval * 86400000);
+          await this.db.query(
+            `UPDATE public.vehicle_revisions SET base_date = $1, renew_count = renew_count + $2, last_alert_state = NULL WHERE id = $3`,
+            [nextBaseDate.toISOString(), cycles, r.id],
+          );
+          elapsed = Math.max(0, Math.floor((Date.now() - nextBaseDate.getTime()) / 86400000));
+        }
+        if (r.expiration_by !== 'days') {
+          elapsed = Math.max(0, currentVal - baseVal);
+        }
+        remaining = Math.round((interval - elapsed) * 10) / 10;
+      }
+
+      const progressPct = Math.min(100, Math.max(0, Math.round((elapsed / interval) * 100)));
+      const status = remaining <= 0 ? 'expired' : remaining <= reminderLeft ? 'reminder' : 'ok';
+
+      out.push({
+        ...r,
+        unit,
+        liveOdometer: liveOdo,
+        liveEngineHours: liveHrs,
+        elapsed: Math.round(elapsed * 10) / 10,
+        remaining,
+        targetValue: r.expiration_by === 'days' ? interval : Math.round((baseVal + interval) * 10) / 10,
+        progressPct,
+        status,
+      });
+    }
+    return out;
+  }
+
+  async createRevision(tenantId: string, dto: any) {
+    if (!dto?.vehicle_id || !dto?.name?.trim()) {
+      throw new BadRequestException('Véhicule et nom de révision requis.');
+    }
+    await this.ensureRevisionsTable();
+    const expBy = ['odometer', 'engine_hours', 'days'].includes(dto.expiration_by) ? dto.expiration_by : 'odometer';
+    const interval = Math.max(1, Number(dto.interval_value || (expBy === 'odometer' ? 10000 : expBy === 'engine_hours' ? 250 : 90)));
+    const reminder = Math.max(0, Number(dto.reminder_left ?? (expBy === 'odometer' ? 500 : expBy === 'engine_hours' ? 20 : 15)));
+
+    const [liveOdo, liveHrs] = await Promise.all([
+      this.currentOdometer(dto.vehicle_id),
+      this.currentEngineHours(dto.vehicle_id),
+    ]);
+    const baseOdo =
+      dto.current_odometer !== undefined && dto.current_odometer !== ''
+        ? Number(dto.current_odometer)
+        : Math.round(liveOdo);
+    const baseHrs =
+      dto.current_engine_hours !== undefined && dto.current_engine_hours !== ''
+        ? Number(dto.current_engine_hours)
+        : Math.round(liveHrs * 10) / 10;
+
+    return this.db.queryOne(
+      `INSERT INTO public.vehicle_revisions
+         (tenant_id, vehicle_id, name, expiration_by, interval_value, reminder_left, auto_renew,
+          base_odometer, base_engine_hours, base_date, description, notify_email, notify_whatsapp, cost_mad)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), $10, $11, $12, $13)
+       RETURNING *`,
+      [
+        tenantId,
+        dto.vehicle_id,
+        dto.name.trim(),
+        expBy,
+        interval,
+        reminder,
+        !!dto.auto_renew,
+        baseOdo,
+        baseHrs,
+        dto.description?.trim() || null,
+        dto.notify_email?.trim() || null,
+        dto.notify_whatsapp !== false,
+        Number(dto.cost_mad || 0),
+      ],
+    );
+  }
+
+  async renewRevision(tenantId: string, id: string) {
+    await this.ensureRevisionsTable();
+    const cur = await this.db.queryOne<any>(
+      `SELECT * FROM public.vehicle_revisions WHERE id = $1 AND tenant_id = $2`,
+      [id, tenantId],
+    );
+    if (!cur) throw new NotFoundException('Révision introuvable.');
+    const [liveOdo, liveHrs] = await Promise.all([
+      this.currentOdometer(cur.vehicle_id),
+      this.currentEngineHours(cur.vehicle_id),
+    ]);
+    return this.db.queryOne(
+      `UPDATE public.vehicle_revisions
+       SET base_odometer = $1,
+           base_engine_hours = $2,
+           base_date = now(),
+           renew_count = renew_count + 1,
+           last_alert_state = NULL
+       WHERE id = $3 AND tenant_id = $4
+       RETURNING *`,
+      [Math.round(liveOdo), Math.round(liveHrs * 10) / 10, id, tenantId],
+    );
+  }
+
+  async deleteRevision(tenantId: string, id: string) {
+    await this.ensureRevisionsTable();
+    await this.db.query(`DELETE FROM public.vehicle_revisions WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  async checkRevisionsForTenant(tenantId: string) {
+    const list = await this.listRevisions(tenantId).catch(() => []);
+    for (const r of list) {
+      if ((r.status === 'reminder' || r.status === 'expired') && r.last_alert_state !== r.status) {
+        await this.db.query(`UPDATE public.vehicle_revisions SET last_alert_state = $1 WHERE id = $2`, [
+          r.status,
+          r.id,
+        ]);
+        const msg =
+          r.status === 'expired'
+            ? `🚨 RÉVISION EXPIRÉE (${r.vehicle_name}) : ${r.name} — dépassée (${r.remaining} ${r.unit}).`
+            : `🔧 RAPPEL RÉVISION (${r.vehicle_name}) : ${r.name} — il reste ${r.remaining} ${r.unit} !`;
+
+        await this.db.query(
+          `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+           VALUES ($1, $2, 'revision_due', $3, $4, now())`,
+          [tenantId, r.vehicle_id, r.status === 'expired' ? 'critical' : 'warning', msg],
+        );
+
+        if (r.notify_whatsapp !== false) {
+          this.sendWhatsAppAlert(tenantId, msg, undefined, 'maintenance').catch(() => {});
+        }
+        if (r.notify_email) {
+          const smtp = await this.getTenantSmtpConfig(tenantId).catch(() => null);
+          if (smtp) {
+            sendSmtpMail(
+              smtp,
+              r.notify_email,
+              `SFTMGPS Révision — ${r.vehicle_name} (${r.name})`,
+              `${msg}${r.description ? `\n\nDescription : ${r.description}` : ''}`,
+            ).catch(() => {});
+          }
+        }
+      }
     }
   }
 }

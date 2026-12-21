@@ -67,6 +67,7 @@ import {
   SlidersHorizontal,
   CreditCard,
   Thermometer,
+  CalendarCheck2,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
@@ -118,6 +119,7 @@ type TabId =
   | 'users'
   | 'dvir'
   | 'service'
+  | 'revision'
   | 'activation'
   | 'trip_pnl'
   | 'cold_chain'
@@ -1777,6 +1779,7 @@ export default function MapView() {
     { id: 'users', label: 'Accès', icon: KeyRound },
     { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
     { id: 'service', label: 'Entretien', icon: Wrench },
+    { id: 'revision', label: 'Révision', icon: CalendarCheck2 },
     { id: 'activation', label: 'Activation', icon: SlidersHorizontal },
     { id: 'trip_pnl', label: 'P&L Jawaz', icon: CreditCard },
     { id: 'cold_chain', label: 'Chaîne Froid', icon: Thermometer },
@@ -1811,6 +1814,7 @@ export default function MapView() {
     users: 'Accès & Comptes Chauffeurs',
     dvir: 'Inspections Véhicules (DVIR)',
     service: 'Entretien, Intervalles & Interventions',
+    revision: 'Révision & Rappels (Odomètre / Heures / Jours)',
     activation: 'Activation Boîtiers GPS & Commandes',
     trip_pnl: 'Rentabilité P&L & Péages Jawaz',
     cold_chain: 'Chaîne du Froid & Température',
@@ -2667,6 +2671,7 @@ export default function MapView() {
                   activeTab === 'users' ||
                   activeTab === 'dvir' ||
                   activeTab === 'service' ||
+                  activeTab === 'revision' ||
                   activeTab === 'activation' ||
                   activeTab === 'trip_pnl' ||
                   activeTab === 'cold_chain') && (
@@ -2697,6 +2702,7 @@ export default function MapView() {
                   activeTab !== 'users' &&
                   activeTab !== 'dvir' &&
                   activeTab !== 'service' &&
+                  activeTab !== 'revision' &&
                   activeTab !== 'activation' &&
                   activeTab !== 'trip_pnl' &&
                   activeTab !== 'cold_chain' &&

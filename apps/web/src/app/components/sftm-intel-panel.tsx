@@ -60,6 +60,7 @@ type Sub =
   | 'archive'
   | 'dvir'
   | 'service'
+  | 'revision'
   | 'activation'
   | 'ai_fuel'
   | 'trip_pnl'
@@ -155,6 +156,21 @@ export function SftmIntelPanel({
     url: '',
     secret: '',
     events: ['epod_signed', 'mission_updated', 'power_cut', 'jamming_alert'],
+  });
+  const [revisionsData, setRevisionsData] = useState<any[]>([]);
+  const [revFilter, setRevFilter] = useState<'all' | 'urgent'>('all');
+  const [revForm, setRevForm] = useState({
+    vehicle_id: '',
+    name: '',
+    expiration_by: 'odometer' as 'odometer' | 'engine_hours' | 'days',
+    interval_value: '10000',
+    reminder_left: '500',
+    auto_renew: true,
+    current_odometer: '',
+    current_engine_hours: '',
+    description: '',
+    notify_email: '',
+    notify_whatsapp: true,
   });
   const socket = useSocket();
   const sigCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
@@ -319,6 +335,9 @@ export function SftmIntelPanel({
         ]);
         if (r1.ok) setIntervals(await r1.json());
         if (r2.ok) setMaintLogs(await r2.json());
+      } else if (sub === 'revision') {
+        const r = await fetch(`${base}/revisions`, { headers: headers() });
+        if (r.ok) setRevisionsData(await r.json());
       } else if (sub === 'ai_fuel') {
         const r = await fetch(`${base}/ai-fuel-audit?days=${days}`, { headers: headers() });
         if (r.ok) setAiFuelData(await r.json());
@@ -1306,6 +1325,370 @@ export function SftmIntelPanel({
                 </>
               )}
             </>
+          );
+        })()}
+
+        {/* ── GPSWOX+ RÉVISION SYSTEM (ODOMÈTRE / HEURES MOTEUR / JOURNÉES) ── */}
+        {sub === 'revision' && (() => {
+          const totalRev = revisionsData.length;
+          const expCnt = revisionsData.filter((r) => r.status === 'expired').length;
+          const remCnt = revisionsData.filter((r) => r.status === 'reminder').length;
+          const okCnt = revisionsData.filter((r) => r.status === 'ok').length;
+          const visibleRevs =
+            revFilter === 'urgent'
+              ? revisionsData.filter((r) => r.status === 'expired' || r.status === 'reminder')
+              : revisionsData;
+
+          const exportRevisionsPdf = () => {
+            const w = window.open('', '_blank', 'width=860,height=900');
+            if (!w) return;
+            const rowsHtml = visibleRevs
+              .map(
+                (r) => `<tr>
+                  <td><strong>${r.name}</strong><br/><small style="color:#64748b">${r.vehicle_name || '-'}</small></td>
+                  <td>${r.expiration_by === 'odometer' ? 'Odomètre' : r.expiration_by === 'engine_hours' ? 'Heures moteur' : 'Journées'}</td>
+                  <td>${r.interval_value} ${r.unit}</td>
+                  <td style="font-weight:800;color:${r.status === 'expired' ? '#be123c' : r.status === 'reminder' ? '#b45309' : '#047857'}">${r.remaining} ${r.unit}</td>
+                  <td>${r.auto_renew ? 'Oui' : 'Non'}</td>
+                  <td>${r.description || '-'}</td>
+                </tr>`,
+              )
+              .join('');
+            w.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Carnet Révisions SFTMGPS</title>
+              <style>body{font-family:Inter,Arial,sans-serif;padding:28px;color:#0f172a}.hdr{border-bottom:3px solid #10b981;padding-bottom:12px;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:12px}th{background:#0f172a;color:#fff;padding:8px;text-align:left}td{padding:8px;border-bottom:1px solid #e2e8f0}</style></head><body>
+              <div class="hdr"><h2>SFTMGPS • Carnet de Révisions Flotte</h2><p>Généré le ${new Date().toLocaleString('fr-FR')}</p></div>
+              <table><thead><tr><th>Révision / Véhicule</th><th>Mode</th><th>Intervalle</th><th>Restant</th><th>Auto-Renouv.</th><th>Description</th></tr></thead>
+              <tbody>${rowsHtml || '<tr><td colspan="6">Aucune révision</td></tr>'}</tbody></table>
+              <script>setTimeout(()=>window.print(),300);</script></body></html>`);
+            w.document.close();
+          };
+
+          return (
+            <div className="space-y-3">
+              {/* KPI Summary */}
+              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/90 to-cyan-500/15 border border-emerald-400/30 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
+                      GPSWOX+ Maintenance Engine
+                    </span>
+                    <h4 className="text-xs font-extrabold text-white">Révisions &amp; Rappels Automatiques</h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={exportRevisionsPdf}
+                    className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 text-emerald-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Printer className="w-3 h-3" /> PDF
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 text-center text-[10px]">
+                  <div className="p-1.5 rounded-xl bg-slate-950/80">
+                    <span className="text-slate-400 block text-[9px]">Total</span>
+                    <strong className="text-white">{totalRev}</strong>
+                  </div>
+                  <div className="p-1.5 rounded-xl bg-slate-950/80">
+                    <span className="text-slate-400 block text-[9px]">À jour</span>
+                    <strong className="text-emerald-300">{okCnt}</strong>
+                  </div>
+                  <div className="p-1.5 rounded-xl bg-slate-950/80">
+                    <span className="text-slate-400 block text-[9px]">Rappel</span>
+                    <strong className="text-amber-300">{remCnt}</strong>
+                  </div>
+                  <div className="p-1.5 rounded-xl bg-slate-950/80">
+                    <span className="text-slate-400 block text-[9px]">Expirées</span>
+                    <strong className="text-rose-400">{expCnt}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setRevFilter(revFilter === 'all' ? 'urgent' : 'all')}
+                  className="px-3 py-2 rounded-xl bg-white/[0.06] border border-white/[0.1] text-[10px] font-bold text-slate-200 cursor-pointer"
+                >
+                  {revFilter === 'all' ? 'Voir Urgentes' : 'Voir Toutes'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowForm(!showForm)}
+                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> Ajouter une révision
+                </button>
+              </div>
+
+              {showForm && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const r = await fetch(`${base}/revisions`, {
+                      method: 'POST',
+                      headers: headers(),
+                      body: JSON.stringify(revForm),
+                    });
+                    if (r.ok) {
+                      setShowForm(false);
+                      setRevForm({ ...revForm, name: '', description: '' });
+                      say('Révision enregistrée !');
+                      load();
+                    }
+                  }}
+                  className="p-3 rounded-2xl bg-slate-950/95 border border-rose-400/30 space-y-2 text-[11px]"
+                >
+                  <div className="flex flex-wrap gap-1">
+                    {['Vidange Moteur', 'Filtres', 'Plaquettes Freins', 'Courroie', 'Pneus'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setRevForm({ ...revForm, name: preset })}
+                        className="px-2 py-0.5 rounded-lg bg-white/[0.07] hover:bg-emerald-500/25 text-[9px] text-slate-200 cursor-pointer"
+                      >
+                        + {preset}
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    required
+                    value={revForm.vehicle_id}
+                    onChange={async (e) => {
+                      const vid = e.target.value;
+                      setRevForm((prev) => ({ ...prev, vehicle_id: vid }));
+                      if (vid) {
+                        const rc = await fetch(`${base}/revisions/counters/${vid}`, { headers: headers() }).catch(() => null);
+                        if (rc && rc.ok) {
+                          const c = await rc.json();
+                          setRevForm((prev) => ({
+                            ...prev,
+                            vehicle_id: vid,
+                            current_odometer: String(c.odometer ?? 0),
+                            current_engine_hours: String(c.engineHours ?? 0),
+                          }));
+                        }
+                      }
+                    }}
+                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                  >
+                    <option value="">-- Sélectionner Véhicule --</option>
+                    {vehiclesList.map((v) => (
+                      <option key={v.vehicleId} value={v.vehicleId}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">Nom :</label>
+                    <input
+                      required
+                      value={revForm.name}
+                      onChange={(e) => setRevForm({ ...revForm, name: e.target.value })}
+                      placeholder="Ex: Vidange 10 000 km"
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label className="text-[9px] text-slate-400 block mb-0.5">Expiration par :</label>
+                      <select
+                        value={revForm.expiration_by}
+                        onChange={(e) => {
+                          const mode = e.target.value as 'odometer' | 'engine_hours' | 'days';
+                          setRevForm({
+                            ...revForm,
+                            expiration_by: mode,
+                            interval_value: mode === 'odometer' ? '10000' : mode === 'engine_hours' ? '250' : '90',
+                            reminder_left: mode === 'odometer' ? '500' : mode === 'engine_hours' ? '20' : '15',
+                          });
+                        }}
+                        className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                      >
+                        <option value="odometer">Odomètre (km)</option>
+                        <option value="engine_hours">Heures moteur (h)</option>
+                        <option value="days">Journées (j)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[9px] text-slate-400 block mb-0.5">
+                        Intervalle ({revForm.expiration_by === 'odometer' ? 'km' : revForm.expiration_by === 'engine_hours' ? 'h' : 'j'}) :
+                      </label>
+                      <input
+                        type="number"
+                        required
+                        min={1}
+                        value={revForm.interval_value}
+                        onChange={(e) => setRevForm({ ...revForm, interval_value: e.target.value })}
+                        className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">
+                      Créer un rappel lorsqu&apos;il reste ({revForm.expiration_by === 'odometer' ? 'km' : revForm.expiration_by === 'engine_hours' ? 'h' : 'jours'}) :
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={revForm.reminder_left}
+                      onChange={(e) => setRevForm({ ...revForm, reminder_left: e.target.value })}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-2 text-slate-200 cursor-pointer py-0.5">
+                    <input
+                      type="checkbox"
+                      checked={revForm.auto_renew}
+                      onChange={(e) => setRevForm({ ...revForm, auto_renew: e.target.checked })}
+                    />
+                    <span>Renouveler après l&apos;expiration</span>
+                  </label>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label className="text-[9px] text-slate-400 block mb-0.5">Odomètre :</label>
+                      <input
+                        type="number"
+                        value={revForm.current_odometer}
+                        onChange={(e) => setRevForm({ ...revForm, current_odometer: e.target.value })}
+                        placeholder="0"
+                        className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[9px] text-slate-400 block mb-0.5">Heures moteur actuels :</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={revForm.current_engine_hours}
+                        onChange={(e) => setRevForm({ ...revForm, current_engine_hours: e.target.value })}
+                        placeholder="0"
+                        className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">Description :</label>
+                    <input
+                      value={revForm.description}
+                      onChange={(e) => setRevForm({ ...revForm, description: e.target.value })}
+                      placeholder="Ex: Huile 5W30 + Filtre à huile"
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 items-end">
+                    <div>
+                      <label className="text-[9px] text-slate-400 block mb-0.5">E-mail :</label>
+                      <input
+                        type="email"
+                        value={revForm.notify_email}
+                        onChange={(e) => setRevForm({ ...revForm, notify_email: e.target.value })}
+                        placeholder="atelier@flotte.ma"
+                        className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                      />
+                    </div>
+                    <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-[10px] text-emerald-200 cursor-pointer">
+                      <span>WhatsApp Auto</span>
+                      <input
+                        type="checkbox"
+                        checked={revForm.notify_whatsapp}
+                        onChange={(e) => setRevForm({ ...revForm, notify_whatsapp: e.target.checked })}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex gap-1.5 pt-1">
+                    <button type="submit" className="flex-1 py-2 rounded-xl bg-rose-500 text-white font-black cursor-pointer">
+                      Enregistrer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowForm(false)}
+                      className="px-3 py-2 rounded-xl bg-white/10 text-slate-300 font-bold cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {visibleRevs.length === 0 ? (
+                <div className="p-5 text-center rounded-2xl bg-white/[0.02] border border-white/[0.06] text-[11px] text-slate-400">
+                  Aucune révision configurée. Cliquez sur <strong>Ajouter une révision</strong>.
+                </div>
+              ) : (
+                visibleRevs.map((r: any) => (
+                  <div
+                    key={r.id}
+                    className={`p-3 rounded-2xl border space-y-2 ${
+                      r.status === 'expired'
+                        ? 'bg-rose-500/10 border-rose-400/35'
+                        : r.status === 'reminder'
+                          ? 'bg-amber-500/10 border-amber-400/35'
+                          : 'bg-white/[0.03] border-white/[0.09]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-white truncate">{r.name}</p>
+                        <p className="text-[10px] text-cyan-300">
+                          {r.vehicle_name} • {r.expiration_by === 'odometer' ? 'Odomètre' : r.expiration_by === 'engine_hours' ? 'Heures moteur' : 'Journées'} ({r.interval_value} {r.unit})
+                        </p>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-black shrink-0 ${
+                          r.status === 'expired'
+                            ? 'bg-rose-500/25 text-rose-200'
+                            : r.status === 'reminder'
+                              ? 'bg-amber-500/25 text-amber-200'
+                              : 'bg-emerald-500/20 text-emerald-300'
+                        }`}
+                      >
+                        {r.remaining <= 0 ? `Expirée (${r.remaining} ${r.unit})` : `Reste ${r.remaining} ${r.unit}`}
+                      </span>
+                    </div>
+
+                    <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden border border-white/[0.06]">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          r.status === 'expired' ? 'bg-rose-500' : r.status === 'reminder' ? 'bg-amber-400' : 'bg-emerald-400'
+                        }`}
+                        style={{ width: `${r.progressPct}%` }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between text-[9px] text-slate-400">
+                      <span>
+                        Actuel: {r.expiration_by === 'engine_hours' ? `${r.liveEngineHours} h` : `${r.liveOdometer} km`}
+                        {r.auto_renew ? ' • Auto-Renouv.' : ''}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => act(`/revisions/${r.id}/renew`, 'PUT', 'Révision renouvelée !')}
+                          className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-200 font-bold cursor-pointer"
+                        >
+                          Renouveler
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => act(`/revisions/${r.id}`, 'DELETE', 'Révision supprimée.')}
+                          className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           );
         })()}
 

@@ -452,6 +452,32 @@ export class FleetIntelController {
   ackAdasDms(@Req() req: any, @Param('id') id: string) {
     return this.service.acknowledgeAdasDmsEvent(req.user.tenant_id, id);
   }
+
+  // ── 19. GPSWOX+ Révision System ──
+  @Get('revisions')
+  listRevisions(@Req() req: any, @Query('vehicle_id') vehicleId?: string) {
+    return this.service.listRevisions(req.user.tenant_id, vehicleId);
+  }
+
+  @Get('revisions/counters/:vehicleId')
+  getRevisionCounters(@Req() req: any, @Param('vehicleId') vehicleId: string) {
+    return this.service.getVehicleLiveCounters(req.user.tenant_id, vehicleId);
+  }
+
+  @Post('revisions')
+  createRevision(@Req() req: any, @Body() dto: any) {
+    return this.service.createRevision(req.user.tenant_id, dto);
+  }
+
+  @Put('revisions/:id/renew')
+  renewRevision(@Req() req: any, @Param('id') id: string) {
+    return this.service.renewRevision(req.user.tenant_id, id);
+  }
+
+  @Delete('revisions/:id')
+  deleteRevision(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteRevision(req.user.tenant_id, id);
+  }
 }
 
 @ApiTags('PublicPortal')

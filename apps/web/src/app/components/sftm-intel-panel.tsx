@@ -3669,23 +3669,39 @@ export function SftmIntelPanel({
               .join('');
             const avgCostKm =
               totals.distanceKm > 0 ? (totals.estimatedCostMad / totals.distanceKm).toFixed(2) : '0.00';
+            const totalDrivingLiters = Math.round(
+              fleet.reduce((s, f) => s + Number(f.driving_liters ?? f.estimated_liters ?? 0), 0) * 100,
+            ) / 100;
+            const totalDrivingCost = Math.round(
+              fleet.reduce(
+                (s, f) => s + Number(f.driving_liters ?? f.estimated_liters ?? 0) * Number(f.cost_per_liter ?? 15),
+                0,
+              ) * 100,
+            ) / 100;
 
             const rowsHtml = fleet
               .map(
-                (f, i) => `<tr style="background:${i % 2 === 0 ? '#ffffff' : '#f8fafc'}">
+                (f, i) => {
+                  const drvL = Number(f.driving_liters ?? f.estimated_liters ?? 0);
+                  const drvCost = Math.round(drvL * Number(f.cost_per_liter ?? 15) * 100) / 100;
+                  return `<tr style="background:${i % 2 === 0 ? '#ffffff' : '#f8fafc'}">
                   <td><strong>${f.vehicle_name}</strong><br/><small style="color:#64748b">${f.license_plate || 'Sans plaque'}</small></td>
                   <td>${f.measure_unit}</td>
                   <td>${Number(f.liters_per_100).toFixed(2)}</td>
                   <td>${Number(f.cost_per_liter).toFixed(2)} MAD</td>
                   <td style="text-align:right">${f.distance_km} km</td>
-                  <td style="text-align:right">${f.driving_liters ?? f.estimated_liters} L</td>
+                  <td style="text-align:right;font-weight:800;color:#0284c7">${drvL.toFixed(2)} L<br/><small style="color:#0369a1">${drvCost.toLocaleString()} MAD</small></td>
                   <td style="text-align:right;color:#b45309">${f.idle_waste_liters} L</td>
                   <td style="text-align:right;font-weight:800">${f.estimated_liters} L</td>
                   <td style="text-align:right;font-weight:900;color:#047857">${Number(f.estimated_cost_mad).toLocaleString()} MAD</td>
                   <td style="text-align:right">${Number(f.cost_per_km_mad || 0).toFixed(2)}</td>
-                </tr>`,
+                </tr>`;
+                },
               )
               .join('');
+
+            const selDrvL = sel ? Number(sel.driving_liters ?? sel.estimated_liters ?? 0) : 0;
+            const selDrvCost = sel ? Math.round(selDrvL * Number(sel.cost_per_liter ?? 15) * 100) / 100 : 0;
 
             w.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Rapport Carburant SFTMGPS</title>
               <style>
@@ -3695,10 +3711,11 @@ export function SftmIntelPanel({
                 .banner h1{margin:0;font-size:20px;letter-spacing:.3px}
                 .banner p{margin:4px 0 0;font-size:11px;color:#a7f3d0}
                 .meta{text-align:right;font-size:11px;color:#cbd5e1}
-                .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+                .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:18px}
                 .kpi{padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #10b981}
                 .kpi label{display:block;font-size:9px;text-transform:uppercase;color:#64748b;font-weight:700;margin-bottom:4px}
-                .kpi strong{font-size:16px;color:#0f172a}
+                .kpi strong{font-size:15px;color:#0f172a}
+                .selbox{background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:14px 18px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center}
                 .box{border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:18px;background:#fff}
                 .box h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;color:#0f172a;letter-spacing:.5px}
                 table{width:100%;border-collapse:collapse;font-size:11px}
@@ -3710,24 +3727,35 @@ export function SftmIntelPanel({
               <div class="banner">
                 <div>
                   <h1>SFTMGPS • Rapport Estimation Carburant &amp; Coûts</h1>
-                  <p>Analyse télémétrique GPS réelle (${fuelEstDays} derniers jours) • Formules L/100km, km/L &amp; Ralenti</p>
+                  <p>Analyse télémétrique GPS réelle (${fuelEstDays} derniers jours) • Consommation Estimée &amp; Ralenti</p>
                 </div>
                 <div class="meta">
                   <div><strong>Réf :</strong> FUEL-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}</div>
                   <div><strong>Date :</strong> ${new Date().toLocaleString('fr-FR')}</div>
                 </div>
               </div>
+              ${sel ? `<div class="selbox">
+                <div>
+                  <div style="font-size:10px;text-transform:uppercase;color:#0369a1;font-weight:800">Véhicule Analysé : ${sel.vehicle_name} (${sel.license_plate || '-'})</div>
+                  <div style="font-size:12px;margin-top:4px">Distance : <strong>${sel.distance_km} km</strong> • Paramètre : <strong>${Number(sel.liters_per_100).toFixed(2)} ${sel.measure_unit}</strong> @ <strong>${Number(sel.cost_per_liter).toFixed(2)} MAD/L</strong></div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font-size:10px;text-transform:uppercase;color:#0369a1;font-weight:800">Consommation Estimée</div>
+                  <div style="font-size:18px;font-weight:900;color:#0284c7">${selDrvL.toFixed(2)} L <span style="font-size:13px;color:#047857">(${selDrvCost.toLocaleString()} MAD)</span></div>
+                </div>
+              </div>` : ''}
               <div class="kpis">
                 <div class="kpi"><label>Distance Flotte</label><strong>${Number(totals.distanceKm).toLocaleString()} km</strong></div>
-                <div class="kpi" style="border-left-color:#f59e0b"><label>Carburant Estimé</label><strong>${Number(totals.estimatedLiters).toLocaleString()} L</strong></div>
-                <div class="kpi" style="border-left-color:#059669"><label>Budget Carburant</label><strong style="color:#047857">${Number(totals.estimatedCostMad).toLocaleString()} MAD</strong></div>
-                <div class="kpi" style="border-left-color:#0284c7"><label>Coût Moyen / km</label><strong>${avgCostKm} MAD/km</strong></div>
+                <div class="kpi" style="border-left-color:#0284c7"><label>Consommation Estimée</label><strong style="color:#0284c7">${totalDrivingLiters} L</strong></div>
+                <div class="kpi" style="border-left-color:#f59e0b"><label>Carburant Total</label><strong>${Number(totals.estimatedLiters).toLocaleString()} L</strong></div>
+                <div class="kpi" style="border-left-color:#059669"><label>Coût Estimé Total</label><strong style="color:#047857">${Number(totals.estimatedCostMad).toLocaleString()} MAD</strong></div>
+                <div class="kpi" style="border-left-color:#6366f1"><label>Coût / km</label><strong>${avgCostKm} DH/km</strong></div>
               </div>
               ${fleet.length > 0 ? `<div class="box"><h3>Comparatif Coût Carburant par Véhicule (MAD)</h3><svg width="100%" height="${Math.min(8, fleet.length) * 24 + 14}" viewBox="0 0 480 ${Math.min(8, fleet.length) * 24 + 14}">${barsSvg}</svg></div>` : ''}
               <table>
-                <thead><tr><th>Véhicule</th><th>Mesure</th><th>Taux</th><th>Prix/L</th><th style="text-align:right">Distance</th><th style="text-align:right">Conduite</th><th style="text-align:right">Ralenti</th><th style="text-align:right">Total (L)</th><th style="text-align:right">Coût (MAD)</th><th style="text-align:right">MAD/km</th></tr></thead>
+                <thead><tr><th>Véhicule</th><th>Mesure</th><th>Taux</th><th>Prix/L</th><th style="text-align:right">Distance</th><th style="text-align:right">Consommation Estimée</th><th style="text-align:right">Ralenti</th><th style="text-align:right">Carburant Total</th><th style="text-align:right">Coût Estimé</th><th style="text-align:right">Coût/km</th></tr></thead>
                 <tbody>${rowsHtml || '<tr><td colspan="10" style="text-align:center">Aucune donnée</td></tr>'}</tbody>
-                <tfoot><tr><td colspan="4">TOTAL FLOTTE (${fleet.length} véhicules)</td><td style="text-align:right">${totals.distanceKm} km</td><td style="text-align:right">-</td><td style="text-align:right">${totals.idleWasteLiters} L</td><td style="text-align:right">${totals.estimatedLiters} L</td><td style="text-align:right">${Number(totals.estimatedCostMad).toLocaleString()} MAD</td><td style="text-align:right">${avgCostKm}</td></tr></tfoot>
+                <tfoot><tr><td colspan="4">TOTAL FLOTTE (${fleet.length} véhicules)</td><td style="text-align:right">${totals.distanceKm} km</td><td style="text-align:right;color:#0284c7">${totalDrivingLiters} L (${totalDrivingCost.toLocaleString()} MAD)</td><td style="text-align:right">${totals.idleWasteLiters} L</td><td style="text-align:right">${totals.estimatedLiters} L</td><td style="text-align:right">${Number(totals.estimatedCostMad).toLocaleString()} MAD</td><td style="text-align:right">${avgCostKm} DH</td></tr></tfoot>
               </table>
               <div class="ftr">
                 <div>SFTMGPS Hyperion Spatial OS • Document officiel d&apos;audit carburant</div>
@@ -3822,26 +3850,45 @@ export function SftmIntelPanel({
                 </select>
               </div>
 
-              {sel && (
-                <div className="grid grid-cols-4 gap-1.5 text-center">
-                  <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                    <div className="text-[9px] text-slate-400">Distance</div>
-                    <div className="text-xs font-extrabold text-cyan-300">{sel.distance_km} km</div>
+              {sel && (() => {
+                const drvL = Number(sel.driving_liters ?? sel.estimated_liters ?? 0);
+                const drvCost = Math.round(drvL * Number(sel.cost_per_liter ?? 15) * 100) / 100;
+                return (
+                <div className="space-y-1.5">
+                  <div className="p-2.5 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/15 border border-cyan-400/35 flex items-center justify-between">
+                    <div>
+                      <span className="text-[9px] uppercase font-black text-cyan-300 block">
+                        Consommation Estimée ({sel.distance_km} km)
+                      </span>
+                      <span className="text-sm font-black text-white">
+                        {drvL.toFixed(2)} L <span className="text-emerald-300">• {drvCost.toLocaleString()} MAD</span>
+                      </span>
+                    </div>
+                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-slate-950/80 text-cyan-200 font-mono border border-white/[0.08]">
+                      {Number(sel.liters_per_100).toFixed(2)} {sel.measure_unit}
+                    </span>
                   </div>
-                  <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                    <div className="text-[9px] text-slate-400">Carburant</div>
-                    <div className="text-xs font-extrabold text-amber-300">{sel.estimated_liters} L</div>
-                  </div>
-                  <div className="p-2 rounded-xl bg-white/[0.04] border border-emerald-400/25">
-                    <div className="text-[9px] text-slate-400">Coût Estimé</div>
-                    <div className="text-xs font-extrabold text-emerald-300">{sel.estimated_cost_mad} MAD</div>
-                  </div>
-                  <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                    <div className="text-[9px] text-slate-400">Coût / km</div>
-                    <div className="text-xs font-extrabold text-white">{sel.cost_per_km_mad} DH</div>
+                  <div className="grid grid-cols-4 gap-1.5 text-center">
+                    <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                      <div className="text-[9px] text-slate-400">Distance</div>
+                      <div className="text-xs font-extrabold text-cyan-300">{sel.distance_km} km</div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                      <div className="text-[9px] text-slate-400">Carburant</div>
+                      <div className="text-xs font-extrabold text-amber-300">{sel.estimated_liters} L</div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-white/[0.04] border border-emerald-400/25">
+                      <div className="text-[9px] text-slate-400">Coût Estimé</div>
+                      <div className="text-xs font-extrabold text-emerald-300">{sel.estimated_cost_mad} MAD</div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                      <div className="text-[9px] text-slate-400">Coût / km</div>
+                      <div className="text-xs font-extrabold text-white">{sel.cost_per_km_mad} DH</div>
+                    </div>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {sel && sel.idle_waste_liters > 0 && (
                 <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/25 text-[10px] text-rose-200 flex items-center justify-between">

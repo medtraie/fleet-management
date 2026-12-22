@@ -176,6 +176,8 @@ export function SftmIntelPanel({
   const [fuelEstData, setFuelEstData] = useState<any>(null);
   const [fuelEstDays, setFuelEstDays] = useState(7);
   const [simDistanceKm, setSimDistanceKm] = useState('100');
+  const [reportFrom, setReportFrom] = useState(() => new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10));
+  const [reportTo, setReportTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [fuelEstForm, setFuelEstForm] = useState({
     vehicle_id: '',
     measure_unit: 'L/100km' as 'L/100km' | 'km/L' | 'L/h',
@@ -298,8 +300,12 @@ export function SftmIntelPanel({
         const r = await fetch(`${base}/rules`, { headers: headers() });
         if (r.ok) setRulesData(await r.json());
       } else if (sub === 'report' && vehicleId) {
+        const rangeDays =
+          reportFrom && reportTo
+            ? Math.max(1, Math.min(90, Math.ceil((new Date(reportTo).getTime() - new Date(reportFrom).getTime()) / 86400000) + 1))
+            : Number(days) || 7;
         const r = await fetch(
-          `${base}/report/${vehicleId}?type=${reportType}&days=${days}&speed_limit=${reportLimit}`,
+          `${base}/report/${vehicleId}?type=${reportType}&days=${rangeDays}&speed_limit=${reportLimit}`,
           { headers: headers() },
         );
         setReportData(r.ok ? await r.json() : null);
@@ -2464,10 +2470,101 @@ export function SftmIntelPanel({
           );
         })()}
 
-        {/* ── GPSWOX REPORT BUILDER ── */}
-        {sub === 'report' && (
+        {/* ── GPSWOX REPORT BUILDER (PRO PDF + CHARTS + VEHICLE/DATE PICKER) ── */}
+        {sub === 'report' && (() => {
+          const rows: any[] = reportData?.rows || [];
+          const cols = rows.length ? Object.keys(rows[0]) : [];
+          const numericCols = cols.filter((c) => rows.some((r) => typeof r[c] === 'number' || (!Number.isNaN(Number(r[c])) && r[c] !== '' && r[c] !== null && !String(c).includes('id') && !String(c).includes('lat') && !String(c).includes('lng'))));
+          const chartCol = numericCols[0] || null;
+          const labelCol = cols.find((c) => !numericCols.includes(c)) || cols[0] || null;
+          const vehName = vehiclesList.find((v) => v.vehicleId === vehicleId)?.name || 'Flotte';
+
+          const exportReportPdf = () => {
+            const w = window.open('', '_blank', 'width=940,height=960');
+            if (!w) return;
+            const maxVal = chartCol ? Math.max(1, ...rows.map((r) => Math.abs(Number(r[chartCol] || 0)))) : 1;
+            const chartRows = rows.slice(0, 10);
+            const barsSvg = chartCol
+              ? chartRows
+                  .map((r, idx) => {
+                    const y = idx * 24 + 8;
+                    const val = Number(r[chartCol] || 0);
+                    const bw = Math.max(4, Math.round((Math.abs(val) / maxVal) * 260));
+                    const lbl = String((labelCol ? r[labelCol] : `Ligne ${idx + 1}`) || `#${idx + 1}`).slice(0, 20);
+                    return `<text x="4" y="${y + 12}" font-size="10" fill="#334155" font-weight="700">${lbl}</text>
+                            <rect x="145" y="${y + 2}" width="${bw}" height="13" rx="4" fill="#0ea5e9"/>
+                            <text x="${151 + bw}" y="${y + 12}" font-size="10" fill="#0f172a" font-weight="800">${val}</text>`;
+                  })
+                  .join('')
+              : '';
+
+            const kpiCards = [
+              `<div class="kpi"><label>Enregistrements</label><strong>${rows.length}</strong></div>`,
+              ...numericCols.slice(0, 3).map((nc) => {
+                const sum = Math.round(rows.reduce((s, r) => s + (Number(r[nc]) || 0), 0) * 100) / 100;
+                return `<div class="kpi" style="border-left-color:#0284c7"><label>Total ${nc.replace(/_/g, ' ')}</label><strong>${sum.toLocaleString()}</strong></div>`;
+              }),
+            ].join('');
+
+            const theadHtml = cols.map((k) => `<th>${k.replace(/_/g, ' ')}</th>`).join('');
+            const tbodyHtml = rows
+              .map(
+                (row, i) =>
+                  `<tr style="background:${i % 2 === 0 ? '#ffffff' : '#f8fafc'}">${cols
+                    .map((k) => `<td>${row[k] ?? '-'}</td>`)
+                    .join('')}</tr>`,
+              )
+              .join('');
+
+            w.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Rapport ${reportType} • SFTMGPS</title>
+              <style>
+                *{box-sizing:border-box}
+                body{font-family:Inter,system-ui,Arial,sans-serif;padding:28px;color:#0f172a;background:#fff;margin:0}
+                .banner{background:linear-gradient(135deg,#0f172a,#0e7490);color:#fff;padding:20px 24px;border-radius:14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:12px}
+                .banner h1{margin:0;font-size:19px}
+                .banner p{margin:4px 0 0;font-size:11px;color:#cffafe}
+                .meta{text-align:right;font-size:11px;color:#e2e8f0}
+                .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:18px}
+                .kpi{padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #10b981}
+                .kpi label{display:block;font-size:9px;text-transform:uppercase;color:#64748b;font-weight:700;margin-bottom:4px}
+                .kpi strong{font-size:16px;color:#0f172a}
+                .box{border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:18px;background:#fff}
+                .box h3{margin:0 0 10px;font-size:11px;text-transform:uppercase;color:#0f172a;letter-spacing:.5px}
+                .tbl-wrap{width:100%;overflow-x:auto}
+                table{width:100%;border-collapse:collapse;font-size:11px}
+                th{background:#0f172a;color:#fff;padding:9px 8px;text-align:left;font-size:9px;text-transform:uppercase;white-space:nowrap}
+                td{padding:8px;border-bottom:1px solid #e2e8f0}
+                .ftr{margin-top:24px;display:flex;justify-content:space-between;font-size:10px;color:#64748b;border-top:1px dashed #cbd5e1;padding-top:12px}
+              </style></head><body>
+              <div class="banner">
+                <div>
+                  <h1>SFTMGPS • Rapport ${reportType.replace(/_/g, ' ').toUpperCase()}</h1>
+                  <p>Véhicule : <strong>${vehName}</strong> • Période : ${reportFrom} → ${reportTo}</p>
+                </div>
+                <div class="meta">
+                  <div><strong>Réf :</strong> RPT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}</div>
+                  <div><strong>Généré le :</strong> ${new Date().toLocaleString('fr-FR')}</div>
+                </div>
+              </div>
+              <div class="kpis">${kpiCards}</div>
+              ${chartCol && rows.length > 0 ? `<div class="box"><h3>Graphique : ${chartCol.replace(/_/g, ' ')}</h3><svg width="100%" height="${chartRows.length * 24 + 14}" viewBox="0 0 500 ${chartRows.length * 24 + 14}">${barsSvg}</svg></div>` : ''}
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr>${theadHtml}</tr></thead>
+                  <tbody>${tbodyHtml || '<tr><td colspan="10" style="text-align:center">Aucune donnée pour cette période</td></tr>'}</tbody>
+                </table>
+              </div>
+              <div class="ftr">
+                <div>SFTMGPS Hyperion Spatial OS • Rapport télémétrique officiel</div>
+                <div>Visa Direction : _______________________</div>
+              </div>
+              <script>setTimeout(()=>window.print(),300);</script></body></html>`);
+            w.document.close();
+          };
+
+          return (
           <>
-            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-cyan-500/10 via-slate-950/90 to-emerald-500/10 border border-cyan-400/25 space-y-2.5">
               <div className="flex items-center justify-between">
                 <p className="font-black text-cyan-300 flex items-center gap-1.5">
                   <FileText className="w-4 h-4" /> Générateur de Rapports
@@ -2498,13 +2595,51 @@ export function SftmIntelPanel({
                     📧 Gmail
                   </button>
                   <button
-                    onClick={() => window.print()}
-                    className="px-2 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                    type="button"
+                    onClick={exportReportPdf}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[10px] font-black flex items-center gap-1 cursor-pointer"
                   >
-                    <Printer className="w-3 h-3" /> PDF
+                    <Printer className="w-3 h-3" /> PDF Pro
                   </button>
                 </div>
               </div>
+
+              {/* Vehicle + Date Range Selectors */}
+              <div className="grid grid-cols-1 gap-1.5 text-[11px]">
+                <select
+                  value={vehicleId}
+                  onChange={(e) => setVehicleId(e.target.value)}
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                >
+                  {vehiclesList.length === 0 && <option value="">-- Aucun véhicule --</option>}
+                  {vehiclesList.map((v) => (
+                    <option key={v.vehicleId} value={v.vehicleId}>
+                      🚗 {v.name}
+                    </option>
+                  ))}
+                </select>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">Du :</label>
+                    <input
+                      type="date"
+                      value={reportFrom}
+                      onChange={(e) => setReportFrom(e.target.value)}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[10px] text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">Au :</label>
+                    <input
+                      type="date"
+                      value={reportTo}
+                      onChange={(e) => setReportTo(e.target.value)}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[10px] text-slate-100"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-1.5">
                 <select
                   value={reportType}
@@ -2552,7 +2687,7 @@ export function SftmIntelPanel({
                     <option value="expenses_report">Dépenses véhicule</option>
                   </optgroup>
                 </select>
-                {(reportType === 'overspeeds' || reportType === 'underspeeds') && (
+                {(reportType === 'overspeeds' || reportType === 'underspeeds') ? (
                   <input
                     type="number"
                     value={reportLimit}
@@ -2560,15 +2695,49 @@ export function SftmIntelPanel({
                     placeholder="Limite km/h"
                     className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                   />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={load}
+                    className="rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] cursor-pointer"
+                  >
+                    Générer Rapport
+                  </button>
                 )}
               </div>
             </div>
-            {reportData?.rows?.length ? (
+
+            {/* Inline Chart Preview */}
+            {chartCol && rows.length > 0 && (
+              <div className="p-2.5 rounded-2xl bg-slate-950/90 border border-white/[0.08] space-y-1.5">
+                <div className="flex justify-between text-[10px] text-slate-400">
+                  <span className="font-bold text-cyan-300 uppercase">Aperçu Graphique • {chartCol.replace(/_/g, ' ')}</span>
+                  <span>{rows.length} lignes</span>
+                </div>
+                <div className="space-y-1">
+                  {rows.slice(0, 5).map((r, idx) => {
+                    const maxV = Math.max(1, ...rows.map((x) => Math.abs(Number(x[chartCol] || 0))));
+                    const pct = Math.min(100, Math.max(4, Math.round((Math.abs(Number(r[chartCol] || 0)) / maxV) * 100)));
+                    return (
+                      <div key={idx} className="flex items-center gap-2 text-[9px]">
+                        <span className="w-20 truncate text-slate-300">{String((labelCol ? r[labelCol] : `#${idx + 1}`) || `#${idx + 1}`)}</span>
+                        <div className="flex-1 h-2 bg-slate-900 rounded-full overflow-hidden">
+                          <div className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="w-12 text-right font-mono text-white font-bold">{r[chartCol]}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {rows.length ? (
               <div className="overflow-x-auto rounded-2xl border border-white/[0.08]">
                 <table className="w-full text-[10px]">
                   <thead className="bg-white/[0.05] text-slate-300">
                     <tr>
-                      {Object.keys(reportData.rows[0]).map((k) => (
+                      {cols.map((k) => (
                         <th key={k} className="px-2 py-1.5 text-left font-bold uppercase whitespace-nowrap">
                           {k.replace(/_/g, ' ')}
                         </th>
@@ -2576,7 +2745,7 @@ export function SftmIntelPanel({
                     </tr>
                   </thead>
                   <tbody>
-                    {reportData.rows.map((row: any, i: number) => (
+                    {rows.map((row: any, i: number) => (
                       <tr key={i} className="border-t border-white/[0.05] text-slate-200">
                         {Object.values(row).map((val: any, j: number) => (
                           <td key={j} className="px-2 py-1.5 whitespace-nowrap">
@@ -2592,7 +2761,8 @@ export function SftmIntelPanel({
               !loading && <p className="text-center text-slate-500 py-6">Aucune donnée pour cette période.</p>
             )}
           </>
-        )}
+          );
+        })()}
 
         {/* ── GPSWOX SCHEDULED REPORTS ── */}
         {sub === 'scheduled' && (

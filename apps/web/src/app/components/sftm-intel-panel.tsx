@@ -175,6 +175,7 @@ export function SftmIntelPanel({
   });
   const [fuelEstData, setFuelEstData] = useState<any>(null);
   const [fuelEstDays, setFuelEstDays] = useState(7);
+  const [simDistanceKm, setSimDistanceKm] = useState('100');
   const [fuelEstForm, setFuelEstForm] = useState({
     vehicle_id: '',
     measure_unit: 'L/100km' as 'L/100km' | 'km/L' | 'L/h',
@@ -3653,29 +3654,101 @@ export function SftmIntelPanel({
           const totals = fuelEstData?.totals || { distanceKm: 0, estimatedLiters: 0, estimatedCostMad: 0, idleWasteLiters: 0 };
 
           const exportFuelEstPdf = () => {
-            const w = window.open('', '_blank', 'width=860,height=900');
+            const w = window.open('', '_blank', 'width=920,height=960');
             if (!w) return;
+            const maxCost = Math.max(1, ...fleet.map((x) => Number(x.estimated_cost_mad || 0)));
+            const barsSvg = fleet
+              .slice(0, 8)
+              .map((f, idx) => {
+                const y = idx * 24 + 8;
+                const bw = Math.max(4, Math.round((Number(f.estimated_cost_mad || 0) / maxCost) * 260));
+                return `<text x="4" y="${y + 12}" font-size="10" fill="#334155" font-weight="700">${String(f.vehicle_name || '').slice(0, 18)}</text>
+                        <rect x="130" y="${y + 2}" width="${bw}" height="13" rx="4" fill="#10b981"/>
+                        <text x="${136 + bw}" y="${y + 12}" font-size="10" fill="#0f172a" font-weight="800">${Number(f.estimated_cost_mad || 0).toLocaleString()} MAD</text>`;
+              })
+              .join('');
+            const avgCostKm =
+              totals.distanceKm > 0 ? (totals.estimatedCostMad / totals.distanceKm).toFixed(2) : '0.00';
+
             const rowsHtml = fleet
               .map(
-                (f) => `<tr>
-                  <td><strong>${f.vehicle_name}</strong><br/><small style="color:#64748b">${f.license_plate || ''}</small></td>
+                (f, i) => `<tr style="background:${i % 2 === 0 ? '#ffffff' : '#f8fafc'}">
+                  <td><strong>${f.vehicle_name}</strong><br/><small style="color:#64748b">${f.license_plate || 'Sans plaque'}</small></td>
                   <td>${f.measure_unit}</td>
                   <td>${Number(f.liters_per_100).toFixed(2)}</td>
                   <td>${Number(f.cost_per_liter).toFixed(2)} MAD</td>
                   <td style="text-align:right">${f.distance_km} km</td>
-                  <td style="text-align:right;font-weight:700">${f.estimated_liters} L</td>
-                  <td style="text-align:right;font-weight:800;color:#047857">${Number(f.estimated_cost_mad).toLocaleString()} MAD</td>
+                  <td style="text-align:right">${f.driving_liters ?? f.estimated_liters} L</td>
+                  <td style="text-align:right;color:#b45309">${f.idle_waste_liters} L</td>
+                  <td style="text-align:right;font-weight:800">${f.estimated_liters} L</td>
+                  <td style="text-align:right;font-weight:900;color:#047857">${Number(f.estimated_cost_mad).toLocaleString()} MAD</td>
+                  <td style="text-align:right">${Number(f.cost_per_km_mad || 0).toFixed(2)}</td>
                 </tr>`,
               )
               .join('');
-            w.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Estimation Carburant SFTMGPS</title>
-              <style>body{font-family:Inter,Arial,sans-serif;padding:28px;color:#0f172a}.hdr{border-bottom:3px solid #10b981;padding-bottom:12px;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:12px}th{background:#0f172a;color:#fff;padding:8px;text-align:left}td{padding:8px;border-bottom:1px solid #e2e8f0}</style></head><body>
-              <div class="hdr"><h2>SFTMGPS • Estimation Carburant &amp; Coûts (${fuelEstDays}j)</h2><p>Généré le ${new Date().toLocaleString('fr-FR')} • Total Flotte: ${totals.estimatedLiters} L (${Number(totals.estimatedCostMad).toLocaleString()} MAD)</p></div>
-              <table><thead><tr><th>Véhicule</th><th>Mesure</th><th>Conso</th><th>Prix/L</th><th style="text-align:right">Distance</th><th style="text-align:right">Carburant</th><th style="text-align:right">Coût Estimé</th></tr></thead>
-              <tbody>${rowsHtml || '<tr><td colspan="7">Aucune donnée</td></tr>'}</tbody></table>
+
+            w.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Rapport Carburant SFTMGPS</title>
+              <style>
+                *{box-sizing:border-box}
+                body{font-family:Inter,system-ui,Arial,sans-serif;padding:28px;color:#0f172a;background:#fff;margin:0}
+                .banner{background:linear-gradient(135deg,#0f172a,#064e3b);color:#fff;padding:20px 24px;border-radius:14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+                .banner h1{margin:0;font-size:20px;letter-spacing:.3px}
+                .banner p{margin:4px 0 0;font-size:11px;color:#a7f3d0}
+                .meta{text-align:right;font-size:11px;color:#cbd5e1}
+                .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+                .kpi{padding:12px 14px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #10b981}
+                .kpi label{display:block;font-size:9px;text-transform:uppercase;color:#64748b;font-weight:700;margin-bottom:4px}
+                .kpi strong{font-size:16px;color:#0f172a}
+                .box{border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:18px;background:#fff}
+                .box h3{margin:0 0 10px;font-size:12px;text-transform:uppercase;color:#0f172a;letter-spacing:.5px}
+                table{width:100%;border-collapse:collapse;font-size:11px}
+                th{background:#0f172a;color:#fff;padding:9px 8px;text-align:left;font-size:10px;text-transform:uppercase}
+                td{padding:8px;border-bottom:1px solid #e2e8f0}
+                tfoot td{background:#ecfdf5;font-weight:900;border-top:2px solid #10b981;color:#065f46}
+                .ftr{margin-top:26px;display:flex;justify-content:space-between;font-size:10px;color:#64748b;border-top:1px dashed #cbd5e1;padding-top:12px}
+              </style></head><body>
+              <div class="banner">
+                <div>
+                  <h1>SFTMGPS • Rapport Estimation Carburant &amp; Coûts</h1>
+                  <p>Analyse télémétrique GPS réelle (${fuelEstDays} derniers jours) • Formules L/100km, km/L &amp; Ralenti</p>
+                </div>
+                <div class="meta">
+                  <div><strong>Réf :</strong> FUEL-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}</div>
+                  <div><strong>Date :</strong> ${new Date().toLocaleString('fr-FR')}</div>
+                </div>
+              </div>
+              <div class="kpis">
+                <div class="kpi"><label>Distance Flotte</label><strong>${Number(totals.distanceKm).toLocaleString()} km</strong></div>
+                <div class="kpi" style="border-left-color:#f59e0b"><label>Carburant Estimé</label><strong>${Number(totals.estimatedLiters).toLocaleString()} L</strong></div>
+                <div class="kpi" style="border-left-color:#059669"><label>Budget Carburant</label><strong style="color:#047857">${Number(totals.estimatedCostMad).toLocaleString()} MAD</strong></div>
+                <div class="kpi" style="border-left-color:#0284c7"><label>Coût Moyen / km</label><strong>${avgCostKm} MAD/km</strong></div>
+              </div>
+              ${fleet.length > 0 ? `<div class="box"><h3>Comparatif Coût Carburant par Véhicule (MAD)</h3><svg width="100%" height="${Math.min(8, fleet.length) * 24 + 14}" viewBox="0 0 480 ${Math.min(8, fleet.length) * 24 + 14}">${barsSvg}</svg></div>` : ''}
+              <table>
+                <thead><tr><th>Véhicule</th><th>Mesure</th><th>Taux</th><th>Prix/L</th><th style="text-align:right">Distance</th><th style="text-align:right">Conduite</th><th style="text-align:right">Ralenti</th><th style="text-align:right">Total (L)</th><th style="text-align:right">Coût (MAD)</th><th style="text-align:right">MAD/km</th></tr></thead>
+                <tbody>${rowsHtml || '<tr><td colspan="10" style="text-align:center">Aucune donnée</td></tr>'}</tbody>
+                <tfoot><tr><td colspan="4">TOTAL FLOTTE (${fleet.length} véhicules)</td><td style="text-align:right">${totals.distanceKm} km</td><td style="text-align:right">-</td><td style="text-align:right">${totals.idleWasteLiters} L</td><td style="text-align:right">${totals.estimatedLiters} L</td><td style="text-align:right">${Number(totals.estimatedCostMad).toLocaleString()} MAD</td><td style="text-align:right">${avgCostKm}</td></tr></tfoot>
+              </table>
+              <div class="ftr">
+                <div>SFTMGPS Hyperion Spatial OS • Document officiel d&apos;audit carburant</div>
+                <div>Visa Responsable Flotte : _______________________</div>
+              </div>
               <script>setTimeout(()=>window.print(),300);</script></body></html>`);
             w.document.close();
           };
+
+          const simDist = Math.max(0, Number(simDistanceKm) || 0);
+          const simRate = Math.max(0, Number(fuelEstForm.liters_per_100) || 0);
+          const simPrice = Math.max(0, Number(fuelEstForm.cost_per_liter) || 0);
+          const simLiters =
+            fuelEstForm.measure_unit === 'km/L'
+              ? simRate > 0
+                ? simDist / simRate
+                : 0
+              : fuelEstForm.measure_unit === 'L/h'
+                ? simRate
+                : (simDist * simRate) / 100;
+          const simCostMad = simLiters * simPrice;
 
           return (
             <div className="space-y-3">
@@ -3863,6 +3936,35 @@ export function SftmIntelPanel({
                 </button>
               </form>
 
+              {/* Live Quick Simulator */}
+              <div className="p-3 rounded-2xl bg-gradient-to-br from-cyan-500/10 to-emerald-500/10 border border-cyan-400/25 space-y-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-cyan-200">Simulateur Rapide</span>
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="number"
+                      min={0}
+                      value={simDistanceKm}
+                      onChange={(e) => setSimDistanceKm(e.target.value)}
+                      className="w-20 bg-slate-900 border border-white/[0.12] rounded-lg px-2 py-0.5 text-right text-white font-mono"
+                    />
+                    <span className="text-[10px] text-slate-400">
+                      {fuelEstForm.measure_unit === 'L/h' ? 'h' : 'km'}
+                    </span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-center">
+                  <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
+                    <span className="text-[9px] text-slate-400 block">Consommation Estimée</span>
+                    <strong className="text-amber-300 font-black">{simLiters.toFixed(2)} L</strong>
+                  </div>
+                  <div className="p-2 rounded-xl bg-slate-950/75 border border-emerald-400/25">
+                    <span className="text-[9px] text-slate-400 block">Coût Estimé</span>
+                    <strong className="text-emerald-300 font-black">{simCostMad.toFixed(2)} MAD</strong>
+                  </div>
+                </div>
+              </div>
+
               {/* Fleet Summary */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[10px] text-slate-400 px-1">
@@ -3874,15 +3976,19 @@ export function SftmIntelPanel({
                 {fleet.map((f) => (
                   <div
                     key={f.vehicle_id}
-                    onClick={() =>
+                    onClick={async () => {
                       setFuelEstForm({
                         vehicle_id: f.vehicle_id,
                         measure_unit: f.measure_unit || 'L/100km',
                         liters_per_100: Number(f.liters_per_100).toFixed(2),
                         cost_per_liter: Number(f.cost_per_liter).toFixed(2),
                         tank_capacity: String(f.tank_capacity ?? 60),
-                      })
-                    }
+                      });
+                      const r = await fetch(`${base}/fuel-estimation?days=${fuelEstDays}&vehicle_id=${f.vehicle_id}`, {
+                        headers: headers(),
+                      });
+                      if (r.ok) setFuelEstData(await r.json());
+                    }}
                     className={`p-2.5 rounded-2xl border cursor-pointer flex items-center justify-between text-[10px] ${
                       f.vehicle_id === fuelEstForm.vehicle_id
                         ? 'bg-amber-500/10 border-amber-400/40'

@@ -208,8 +208,10 @@ export function SftmIntelPanel({
     name: '',
     rule_type: 'overspeed',
     threshold_value: '120',
+    vehicle_id: '',
     notify_email: true,
     notify_webhook: true,
+    notify_whatsapp: true,
     schedule_preset: 'always',
   });
   const [dvirForm, setDvirForm] = useState<any>({
@@ -447,26 +449,36 @@ export function SftmIntelPanel({
 
   const submitRule = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch(`${base}/rules`, {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({
-        ...ruleForm,
-        schedule_grid: { preset: ruleForm.schedule_preset },
-      }),
-    });
-    if (res.ok) {
-      say('Règle automatique créée.');
-      setShowForm(false);
-      setRuleForm({
-        name: '',
-        rule_type: 'overspeed',
-        threshold_value: '120',
-        notify_email: true,
-        notify_webhook: true,
-        schedule_preset: 'always',
+    try {
+      const res = await fetch(`${base}/rules`, {
+        method: 'POST',
+        headers: headers(),
+        body: JSON.stringify({
+          ...ruleForm,
+          schedule_grid: { preset: ruleForm.schedule_preset },
+        }),
       });
-      load();
+      if (res.ok) {
+        say('Règle automatique activée et enregistrée !');
+        setShowForm(false);
+        setRuleForm({
+          name: '',
+          rule_type: 'overspeed',
+          threshold_value: '120',
+          vehicle_id: '',
+          notify_email: true,
+          notify_webhook: true,
+          notify_whatsapp: true,
+          schedule_preset: 'always',
+        });
+        load();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        const msg = Array.isArray(err?.message) ? err.message.join(', ') : err?.message || `Erreur HTTP ${res.status}`;
+        say(`⚠️ ${msg}`);
+      }
+    } catch {
+      say('⚠️ Impossible de joindre le serveur pour enregistrer la règle.');
     }
   };
 
@@ -2102,15 +2114,25 @@ export function SftmIntelPanel({
         )}
 
         {/* ── SAMSARA AI SAFETY SCORE & WIALON ECO-DRIVING ── */}
-        {sub === 'safety' && (
+        {sub === 'safety' && (() => {
+          const avgScore = safetyData.length
+            ? Math.round(safetyData.reduce((acc, s) => acc + Number(s.safetyScore || 0), 0) / safetyData.length)
+            : 100;
+          return (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/30 space-y-1">
-              <p className="font-black text-emerald-300 flex items-center gap-1.5">
-                <Award className="w-4 h-4" /> AI Safety Score & Eco-Coaching
-              </p>
-              <p className="text-[10px] text-slate-400">
-                Score de sécurité IA (freinages brusques, accélérations, survitesse, ralenti).
-              </p>
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/30 flex items-center justify-between gap-2">
+              <div>
+                <p className="font-black text-emerald-300 flex items-center gap-1.5">
+                  <Award className="w-4 h-4" /> AI Safety Score &amp; Eco-Coaching
+                </p>
+                <p className="text-[10px] text-slate-400">
+                  Freinages brusques, accélérations, survitesse &amp; ralenti.
+                </p>
+              </div>
+              <div className="px-2.5 py-1 rounded-xl bg-slate-950/80 border border-emerald-400/30 text-center shrink-0">
+                <span className="text-[8px] text-slate-400 block uppercase">Moy. Flotte</span>
+                <strong className="text-xs font-black text-emerald-300">{avgScore}/100</strong>
+              </div>
             </div>
             {safetyData.length === 0 && !loading ? (
               <p className="text-center text-slate-500 py-6">Aucune donnée télémétrique.</p>
@@ -2168,7 +2190,8 @@ export function SftmIntelPanel({
               ))
             )}
           </>
-        )}
+          );
+        })()}
 
         {/* ── SAMSARA OBD-II / EV + NAVIXY COLD-CHAIN DIAGNOSTICS ── */}
         {sub === 'diagnostics' && (
@@ -2227,9 +2250,36 @@ export function SftmIntelPanel({
           </>
         )}
 
-        {/* ── GPSWOX / NAVIXY AUTOMATED NOTIFICATION RULES ENGINE ── */}
-        {sub === 'rules' && (
+        {/* ── GPSWOX / NAVIXY AUTOMATED NOTIFICATION RULES ENGINE (2027) ── */}
+        {sub === 'rules' && (() => {
+          const activeCnt = rulesData.filter((r) => r.is_active).length;
+          const pausedCnt = rulesData.length - activeCnt;
+          const ruleLabels: Record<string, string> = {
+            overspeed: 'Survitesse (km/h)',
+            geofence_exit: 'Sortie Geofence',
+            fuel_drop: 'Vol / Chute Carburant (L)',
+            cold_chain: 'Température Froid (°C)',
+            harsh_braking: 'Freinage Brusque',
+            idle_time: 'Ralenti Excessif (min)',
+            offline_minutes: 'Hors-Ligne (min)',
+          };
+          return (
           <>
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/90 to-cyan-500/15 border border-emerald-400/30 grid grid-cols-3 gap-1.5 text-center text-[10px]">
+              <div className="p-1.5 rounded-xl bg-slate-950/80">
+                <span className="text-slate-400 block text-[9px]">Total Règles</span>
+                <strong className="text-white">{rulesData.length}</strong>
+              </div>
+              <div className="p-1.5 rounded-xl bg-slate-950/80">
+                <span className="text-slate-400 block text-[9px]">Actives</span>
+                <strong className="text-emerald-300">{activeCnt}</strong>
+              </div>
+              <div className="p-1.5 rounded-xl bg-slate-950/80">
+                <span className="text-slate-400 block text-[9px]">En pause</span>
+                <strong className="text-amber-300">{pausedCnt}</strong>
+              </div>
+            </div>
+
             <button
               onClick={() => setShowForm(!showForm)}
               className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
@@ -2237,7 +2287,24 @@ export function SftmIntelPanel({
               <Plus className="w-3.5 h-3.5" /> Nouvelle Règle Automatique
             </button>
             {showForm && (
-              <form onSubmit={submitRule} className="p-3 rounded-2xl bg-slate-950/80 border border-white/[0.1] space-y-2">
+              <form onSubmit={submitRule} className="p-3 rounded-2xl bg-slate-950/90 border border-emerald-400/25 space-y-2">
+                <div className="flex flex-wrap gap-1">
+                  {[
+                    { name: 'Survitesse Autoroute', rule_type: 'overspeed', threshold_value: '120' },
+                    { name: 'Ralenti Excessif', rule_type: 'idle_time', threshold_value: '15' },
+                    { name: 'Chute Carburant', rule_type: 'fuel_drop', threshold_value: '10' },
+                    { name: 'Véhicule Hors-Ligne', rule_type: 'offline_minutes', threshold_value: '30' },
+                  ].map((p) => (
+                    <button
+                      key={p.name}
+                      type="button"
+                      onClick={() => setRuleForm({ ...ruleForm, ...p })}
+                      className="px-2 py-0.5 rounded-lg bg-white/[0.06] hover:bg-emerald-500/20 text-[9px] text-slate-200 cursor-pointer"
+                    >
+                      + {p.name}
+                    </button>
+                  ))}
+                </div>
                 <input
                   value={ruleForm.name}
                   onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })}
@@ -2245,6 +2312,18 @@ export function SftmIntelPanel({
                   required
                   className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
                 />
+                <select
+                  value={ruleForm.vehicle_id}
+                  onChange={(e) => setRuleForm({ ...ruleForm, vehicle_id: e.target.value })}
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">Toute la flotte</option>
+                  {vehiclesList.map((v) => (
+                    <option key={v.vehicleId} value={v.vehicleId}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
                 <div className="grid grid-cols-2 gap-1.5">
                   <select
                     value={ruleForm.rule_type}
@@ -2252,6 +2331,8 @@ export function SftmIntelPanel({
                     className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                   >
                     <option value="overspeed">Survitesse (km/h)</option>
+                    <option value="idle_time">Ralenti Excessif (min)</option>
+                    <option value="offline_minutes">Hors-Ligne (min)</option>
                     <option value="geofence_exit">Sortie Geofence</option>
                     <option value="fuel_drop">Vol / Chute Carburant (L)</option>
                     <option value="cold_chain">Température Froid (°C)</option>
@@ -2276,6 +2357,14 @@ export function SftmIntelPanel({
                   <option value="weekend">Horaire : Week-end</option>
                 </select>
                 <div className="flex items-center justify-between text-[10px] text-slate-300 px-1">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={ruleForm.notify_whatsapp}
+                      onChange={(e) => setRuleForm({ ...ruleForm, notify_whatsapp: e.target.checked })}
+                    />
+                    WhatsApp
+                  </label>
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -2320,16 +2409,32 @@ export function SftmIntelPanel({
                   </div>
                 </div>
                 <p className="text-[10px] text-slate-400">
-                  Type: <strong className="text-cyan-300">{r.rule_type}</strong>
+                  <strong className="text-cyan-300">{ruleLabels[r.rule_type] || r.rule_type}</strong>
                   {r.threshold_value !== null && <> • Seuil: <strong className="text-white">{r.threshold_value}</strong></>}
+                  {' '}• <span className="text-slate-300">{r.vehicle_name || 'Toute la flotte'}</span>
                 </p>
+                <div className="flex gap-1 text-[9px] text-slate-400">
+                  {r.notify_whatsapp !== false && <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">WhatsApp</span>}
+                  {r.notify_email && <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">Email</span>}
+                  {r.notify_webhook && <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300">Webhook</span>}
+                  <span className="px-1.5 py-0.5 rounded bg-white/[0.05] text-slate-300">
+                    {r.schedule_grid?.preset === 'workdays'
+                      ? '08h–19h'
+                      : r.schedule_grid?.preset === 'night'
+                        ? 'Nuit'
+                        : r.schedule_grid?.preset === 'weekend'
+                          ? 'Week-end'
+                          : '24/7'}
+                  </span>
+                </div>
               </div>
             ))}
             {rulesData.length === 0 && !loading && (
               <p className="text-center text-slate-500 py-6">Aucune règle configurée.</p>
             )}
           </>
-        )}
+          );
+        })()}
 
         {/* ── GPSWOX REPORT BUILDER ── */}
         {sub === 'report' && (

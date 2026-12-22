@@ -990,44 +990,90 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ─── GPSWOX / Navixy Automation Alert Rules Engine ─────────────────────────
+  private async ensureAlertRulesTable() {
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.alert_rules (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
+        name VARCHAR(150) NOT NULL,
+        type VARCHAR(50),
+        rule_type VARCHAR(50),
+        threshold NUMERIC(10,2),
+        threshold_value NUMERIC(10,2),
+        severity VARCHAR(20) NOT NULL DEFAULT 'warning',
+        notify_sound BOOLEAN NOT NULL DEFAULT true,
+        notify_email BOOLEAN NOT NULL DEFAULT false,
+        notify_sms BOOLEAN NOT NULL DEFAULT false,
+        notify_webhook BOOLEAN NOT NULL DEFAULT false,
+        notify_whatsapp BOOLEAN NOT NULL DEFAULT true,
+        schedule_grid JSONB DEFAULT '{}'::jsonb,
+        vehicle_id UUID,
+        last_triggered_at TIMESTAMPTZ,
+        is_active BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      ALTER TABLE public.alert_rules ADD COLUMN IF NOT EXISTS rule_type VARCHAR(50);
+      ALTER TABLE public.alert_rules ADD COLUMN IF NOT EXISTS threshold_value NUMERIC(10,2);
+      ALTER TABLE public.alert_rules ADD COLUMN IF NOT EXISTS notify_webhook BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE public.alert_rules ADD COLUMN IF NOT EXISTS notify_whatsapp BOOLEAN NOT NULL DEFAULT true;
+      ALTER TABLE public.alert_rules ADD COLUMN IF NOT EXISTS schedule_grid JSONB DEFAULT '{}'::jsonb;
+      ALTER TABLE public.alert_rules ADD COLUMN IF NOT EXISTS vehicle_id UUID;
+      ALTER TABLE public.alert_rules ADD COLUMN IF NOT EXISTS last_triggered_at TIMESTAMPTZ;
+      ALTER TABLE public.alert_rules ALTER COLUMN type DROP NOT NULL;
+    `);
+  }
+
   async listAlertRules(tenantId: string) {
+    await this.ensureAlertRulesTable();
     const { rows } = await this.db.query(
-      `SELECT *, threshold_value::float AS threshold_value
-       FROM public.alert_rules
-       WHERE tenant_id = $1
-       ORDER BY created_at DESC`,
+      `SELECT r.*,
+              COALESCE(r.rule_type, r.type) AS rule_type,
+              COALESCE(r.threshold_value, r.threshold)::float AS threshold_value,
+              v.name AS vehicle_name
+       FROM public.alert_rules r
+       LEFT JOIN public.vehicles v ON v.id = r.vehicle_id
+       WHERE r.tenant_id = $1
+       ORDER BY r.created_at DESC`,
       [tenantId],
     );
     return rows;
   }
 
   async createAlertRule(tenantId: string, dto: any) {
-    if (!dto.name || !dto.rule_type) {
+    if (!dto?.name?.trim() || !dto?.rule_type) {
       throw new BadRequestException('Nom et type de règle requis.');
     }
+    await this.ensureAlertRulesTable();
+    const th =
+      dto.threshold_value !== undefined && dto.threshold_value !== '' && dto.threshold_value !== null
+        ? Number(dto.threshold_value)
+        : null;
     return this.db.queryOne(
       `INSERT INTO public.alert_rules
-         (tenant_id, name, rule_type, threshold_value, notify_email, notify_webhook, schedule_grid, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, TRUE)
-       RETURNING *, threshold_value::float AS threshold_value`,
+         (tenant_id, name, type, rule_type, threshold, threshold_value, notify_email, notify_webhook, notify_whatsapp, schedule_grid, vehicle_id, is_active)
+       VALUES ($1, $2, $3, $3, $4, $4, $5, $6, $7, $8::jsonb, $9, TRUE)
+       RETURNING *, COALESCE(rule_type, type) AS rule_type, COALESCE(threshold_value, threshold)::float AS threshold_value`,
       [
         tenantId,
-        dto.name,
+        dto.name.trim(),
         dto.rule_type,
-        dto.threshold_value !== undefined && dto.threshold_value !== '' ? Number(dto.threshold_value) : null,
+        th,
         dto.notify_email !== false,
         !!dto.notify_webhook,
+        dto.notify_whatsapp !== false,
         JSON.stringify(dto.schedule_grid || { preset: 'always', startHour: 0, endHour: 24, days: [1, 2, 3, 4, 5, 6, 7] }),
+        dto.vehicle_id || null,
       ],
     );
   }
 
   async toggleAlertRule(tenantId: string, id: string) {
+    await this.ensureAlertRulesTable();
     const updated = await this.db.queryOne(
       `UPDATE public.alert_rules
        SET is_active = NOT is_active
        WHERE id = $1 AND tenant_id = $2
-       RETURNING *, threshold_value::float AS threshold_value`,
+       RETURNING *, COALESCE(rule_type, type) AS rule_type, COALESCE(threshold_value, threshold)::float AS threshold_value`,
       [id, tenantId],
     );
     if (!updated) throw new NotFoundException('Règle introuvable.');
@@ -1035,8 +1081,77 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   }
 
   async deleteAlertRule(tenantId: string, id: string) {
+    await this.ensureAlertRulesTable();
     await this.db.query(`DELETE FROM public.alert_rules WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
     return { deleted: true, id };
+  }
+
+  async evaluateAlertRulesForTenant(tenantId: string) {
+    const rules = (await this.listAlertRules(tenantId).catch(() => [])).filter((r: any) => r.is_active);
+    if (!rules.length) return;
+
+    const now = new Date();
+    const hour = now.getHours();
+    const day = now.getDay(); // 0=Sun, 6=Sat
+
+    for (const rule of rules) {
+      const preset = rule.schedule_grid?.preset || 'always';
+      if (preset === 'workdays' && (day === 0 || day === 6 || hour < 8 || hour >= 19)) continue;
+      if (preset === 'night' && hour >= 6 && hour < 20) continue;
+      if (preset === 'weekend' && day !== 0 && day !== 6) continue;
+
+      if (rule.last_triggered_at && Date.now() - new Date(rule.last_triggered_at).getTime() < 15 * 60000) {
+        continue;
+      }
+
+      const th = Number(rule.threshold_value || 0);
+      const { rows: vehicles } = await this.db.query<any>(
+        `SELECT v.id, v.name,
+                g.speed::float AS speed, g.ignition, g.fuel_level::float AS fuel, g.attributes, g.timestamp
+         FROM public.vehicles v
+         LEFT JOIN LATERAL (
+           SELECT speed, ignition, fuel_level, attributes, timestamp
+           FROM public.gps_telemetry
+           WHERE vehicle_id = v.id
+           ORDER BY timestamp DESC LIMIT 1
+         ) g ON true
+         WHERE v.tenant_id = $1 AND v.deleted_at IS NULL ${rule.vehicle_id ? 'AND v.id = $2' : ''}`,
+        rule.vehicle_id ? [tenantId, rule.vehicle_id] : [tenantId],
+      );
+
+      for (const v of vehicles) {
+        let hitMsg = '';
+        if (rule.rule_type === 'overspeed' && th > 0 && Number(v.speed || 0) > th) {
+          hitMsg = `⚡ RÈGLE "${rule.name}" (${v.name}) : Survitesse ${Math.round(v.speed)} km/h > ${th} km/h.`;
+        } else if (rule.rule_type === 'offline_minutes' && th > 0 && v.timestamp) {
+          const mins = Math.round((Date.now() - new Date(v.timestamp).getTime()) / 60000);
+          if (mins >= th) {
+            hitMsg = `⚡ RÈGLE "${rule.name}" (${v.name}) : Hors-ligne depuis ${mins} min (seuil ${th} min).`;
+          }
+        } else if (rule.rule_type === 'cold_chain' && th !== 0 && v.attributes) {
+          const temp = this.extractTempFromAttributes(v.attributes);
+          if (temp !== null && temp > th) {
+            hitMsg = `⚡ RÈGLE "${rule.name}" (${v.name}) : Température ${temp}°C > ${th}°C.`;
+          }
+        }
+
+        if (hitMsg) {
+          await this.db.query(`UPDATE public.alert_rules SET last_triggered_at = now() WHERE id = $1`, [rule.id]);
+          await this.db.query(
+            `INSERT INTO public.alerts (tenant_id, vehicle_id, type, severity, message, timestamp)
+             VALUES ($1, $2, 'custom_rule', 'warning', $3, now())`,
+            [tenantId, v.id, hitMsg],
+          );
+          if (rule.notify_whatsapp !== false) {
+            this.sendWhatsAppAlert(tenantId, hitMsg, undefined, 'radar').catch(() => {});
+          }
+          if (rule.notify_webhook) {
+            this.dispatchWebhook(tenantId, 'custom_rule', { rule: rule.name, vehicle: v.name, message: hitMsg }).catch(() => {});
+          }
+          break;
+        }
+      }
+    }
   }
 
   // ─── GPSWOX Scheduled Reports ─────────────────────────────────────────────
@@ -2260,6 +2375,9 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
 
       // GPSWOX+ Révision reminders & auto-renewals
       await this.checkRevisionsForTenant(t.id).catch(() => {});
+
+      // Custom Alert Rules evaluation
+      await this.evaluateAlertRulesForTenant(t.id).catch(() => {});
 
       // Maintenance overdue check (once per day per interval)
       const intervals = await this.listServiceIntervals(t.id).catch(() => []);

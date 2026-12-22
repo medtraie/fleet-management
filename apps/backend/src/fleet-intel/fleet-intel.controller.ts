@@ -478,6 +478,21 @@ export class FleetIntelController {
   deleteRevision(@Req() req: any, @Param('id') id: string) {
     return this.service.deleteRevision(req.user.tenant_id, id);
   }
+
+  // ── 20. Smart Fuel Estimation & Cost Engine ──
+  @Get('fuel-estimation')
+  getFuelEstimation(
+    @Req() req: any,
+    @Query('vehicle_id') vehicleId?: string,
+    @Query('days') days?: string,
+  ) {
+    return this.service.getFuelEstimation(req.user.tenant_id, vehicleId, days ? Number(days) : 7);
+  }
+
+  @Put('fuel-estimation/profile')
+  saveVehicleFuelProfile(@Req() req: any, @Body() dto: any) {
+    return this.service.saveVehicleFuelProfile(req.user.tenant_id, dto);
+  }
 }
 
 @ApiTags('PublicPortal')

@@ -68,6 +68,7 @@ import {
   CreditCard,
   Thermometer,
   CalendarCheck2,
+  Droplets,
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { useSocket } from '../../providers/root-providers';
@@ -123,6 +124,7 @@ type TabId =
   | 'activation'
   | 'trip_pnl'
   | 'cold_chain'
+  | 'carburant'
   | 'media'
   | 'chat'
   | 'vehicles'
@@ -1772,6 +1774,7 @@ export default function MapView() {
     // ── 2. Intelligence & Rapports ──
     { id: 'intel', label: 'Analyse', icon: BarChart3, dividerBefore: true },
     { id: 'reports', label: 'Rapports', icon: FileBarChart2 },
+    { id: 'carburant', label: 'Carburant', icon: Droplets },
     { id: 'trip_pnl', label: 'P&L Jawaz', icon: CreditCard },
     { id: 'cold_chain', label: 'Chaîne Froid', icon: Thermometer },
     // ── 3. Maintenance & Conformité ──
@@ -1824,6 +1827,7 @@ export default function MapView() {
     activation: 'Activation Boîtiers GPS & Commandes',
     trip_pnl: 'Rentabilité P&L & Péages Jawaz',
     cold_chain: 'Chaîne du Froid & Température',
+    carburant: 'Estimation Carburant (L/100km & Coût)',
     media: 'Caméra Live & Media HD',
     chat: 'Chat Chauffeurs Temps Réel',
     vehicles: 'Véhicules & Groupes',
@@ -2640,7 +2644,8 @@ export default function MapView() {
                   activeTab === 'revision' ||
                   activeTab === 'activation' ||
                   activeTab === 'trip_pnl' ||
-                  activeTab === 'cold_chain') && (
+                  activeTab === 'cold_chain' ||
+                  activeTab === 'carburant') && (
                   <SftmIntelPanel
                     apiUrl={getApiUrl()}
                     vehiclesList={vehicleList}
@@ -2675,6 +2680,7 @@ export default function MapView() {
                   activeTab !== 'activation' &&
                   activeTab !== 'trip_pnl' &&
                   activeTab !== 'cold_chain' &&
+                  activeTab !== 'carburant' &&
                   activeTab !== 'radar' &&
                   activeTab !== 'diagnostic' && (
                   <SftmModulePanel

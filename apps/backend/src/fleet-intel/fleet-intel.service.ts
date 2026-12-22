@@ -3818,4 +3818,141 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       }
     }
   }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 20. SMART FUEL ESTIMATION & COST ENGINE (L/100km, km/L, L/h + MAD/L)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  async saveVehicleFuelProfile(tenantId: string, dto: any) {
+    if (!dto?.vehicle_id) throw new BadRequestException('Véhicule requis.');
+    const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const settings = (t?.settings && typeof t.settings === 'object' ? { ...t.settings } : {}) as any;
+    const profiles = (settings.fuelProfiles && typeof settings.fuelProfiles === 'object' ? { ...settings.fuelProfiles } : {}) as any;
+
+    const measureUnit = ['L/100km', 'km/L', 'L/h'].includes(dto.measure_unit) ? dto.measure_unit : 'L/100km';
+    const litersPer100 = Math.max(0.1, Number(dto.liters_per_100 ?? 14));
+    const costPerLiter = Math.max(0, Number(dto.cost_per_liter ?? 15));
+    const tankCapacity = Number(dto.tank_capacity || 0);
+
+    profiles[dto.vehicle_id] = {
+      measure_unit: measureUnit,
+      liters_per_100: Number(litersPer100.toFixed(2)),
+      cost_per_liter: Number(costPerLiter.toFixed(2)),
+      tank_capacity: tankCapacity > 0 ? tankCapacity : null,
+      updated_at: new Date().toISOString(),
+    };
+    settings.fuelProfiles = profiles;
+
+    await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [
+      JSON.stringify(settings),
+      tenantId,
+    ]);
+    if (tankCapacity > 0) {
+      await this.db.query(`UPDATE public.vehicles SET fuel_capacity = $1 WHERE id = $2 AND tenant_id = $3`, [
+        tankCapacity,
+        dto.vehicle_id,
+        tenantId,
+      ]);
+    }
+    return profiles[dto.vehicle_id];
+  }
+
+  async getFuelEstimation(tenantId: string, vehicleId?: string, days = 7) {
+    const d = Math.min(90, Math.max(1, Number(days) || 7));
+    const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const profiles = (t?.settings?.fuelProfiles && typeof t.settings.fuelProfiles === 'object' ? t.settings.fuelProfiles : {}) as Record<string, any>;
+
+    const { rows: vehicles } = await this.db.query<any>(
+      `SELECT id, name, license_plate, type, fuel_capacity::float AS fuel_capacity
+       FROM public.vehicles
+       WHERE tenant_id = $1 AND deleted_at IS NULL
+       ORDER BY name ASC`,
+      [tenantId],
+    );
+
+    const fleetRows: any[] = [];
+    for (const v of vehicles) {
+      const prof = profiles[v.id] || {
+        measure_unit: 'L/100km',
+        liters_per_100: 14.0,
+        cost_per_liter: 15.0,
+        tank_capacity: v.fuel_capacity || 60,
+      };
+      const { rows: pts } = await this.db.query<any>(
+        `SELECT latitude::float AS lat, longitude::float AS lng, speed::float AS speed, ignition, fuel_level::float AS fuel, timestamp
+         FROM public.gps_telemetry
+         WHERE vehicle_id = $1 AND timestamp >= now() - ($2::int * interval '1 day')
+         ORDER BY timestamp ASC
+         LIMIT 5000`,
+        [v.id, d],
+      );
+
+      let distKm = 0;
+      let drivingMin = 0;
+      let idleMin = 0;
+      let lastFuel: number | null = null;
+
+      for (let i = 0; i < pts.length; i++) {
+        if (pts[i].fuel !== null && pts[i].fuel !== undefined) lastFuel = Number(pts[i].fuel);
+        if (i === 0) continue;
+        const prev = pts[i - 1];
+        const cur = pts[i];
+        const dtMin = Math.max(0, Math.min(30, (new Date(cur.timestamp).getTime() - new Date(prev.timestamp).getTime()) / 60000));
+        const segKm = haversineKm(
+          { ts: 0, lat: prev.lat, lng: prev.lng, speed: 0, ignition: false, fuel: null },
+          { ts: 0, lat: cur.lat, lng: cur.lng, speed: 0, ignition: false, fuel: null },
+        );
+        if (segKm < 25) distKm += segKm;
+        if (cur.speed > 2) drivingMin += dtMin;
+        else if (cur.ignition) idleMin += dtMin;
+      }
+
+      distKm = Math.round(distKm * 10) / 10;
+      const rate = Number(prof.liters_per_100 ?? 14);
+      const unitCost = Number(prof.cost_per_liter ?? 15);
+      const unit = prof.measure_unit || 'L/100km';
+
+      let drivingLiters = 0;
+      if (unit === 'km/L') {
+        drivingLiters = rate > 0 ? distKm / rate : 0;
+      } else if (unit === 'L/h') {
+        drivingLiters = ((drivingMin + idleMin) / 60) * rate;
+      } else {
+        drivingLiters = (distKm * rate) / 100;
+      }
+
+      const idleWasteLiters = unit === 'L/h' ? 0 : (idleMin / 60) * 1.4;
+      const totalLiters = Math.round((drivingLiters + idleWasteLiters) * 10) / 10;
+      const totalCostMad = Math.round(totalLiters * unitCost * 100) / 100;
+      const costPerKm = distKm > 0 ? Math.round((totalCostMad / distKm) * 100) / 100 : 0;
+
+      fleetRows.push({
+        vehicle_id: v.id,
+        vehicle_name: v.name,
+        license_plate: v.license_plate,
+        measure_unit: unit,
+        liters_per_100: rate,
+        cost_per_liter: unitCost,
+        tank_capacity: prof.tank_capacity || v.fuel_capacity || 60,
+        distance_km: distKm,
+        driving_min: Math.round(drivingMin),
+        idle_min: Math.round(idleMin),
+        idle_waste_liters: Math.round(idleWasteLiters * 10) / 10,
+        estimated_liters: totalLiters,
+        estimated_cost_mad: totalCostMad,
+        cost_per_km_mad: costPerKm,
+        current_sensor_fuel: lastFuel,
+      });
+    }
+
+    const selected = (vehicleId && fleetRows.find((r) => r.vehicle_id === vehicleId)) || fleetRows[0] || null;
+    const totals = {
+      distanceKm: Math.round(fleetRows.reduce((s, r) => s + r.distance_km, 0) * 10) / 10,
+      estimatedLiters: Math.round(fleetRows.reduce((s, r) => s + r.estimated_liters, 0) * 10) / 10,
+      estimatedCostMad: Math.round(fleetRows.reduce((s, r) => s + r.estimated_cost_mad, 0) * 100) / 100,
+      idleWasteLiters: Math.round(fleetRows.reduce((s, r) => s + r.idle_waste_liters, 0) * 10) / 10,
+    };
+
+    return { days: d, selected, fleet: fleetRows, totals };
+  }
 }

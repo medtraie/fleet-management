@@ -64,7 +64,8 @@ type Sub =
   | 'activation'
   | 'ai_fuel'
   | 'trip_pnl'
-  | 'cold_chain';
+  | 'cold_chain'
+  | 'carburant';
 
 const CHECKLIST_ITEMS: { key: string; label: string }[] = [
   { key: 'brakes', label: 'Freins' },
@@ -171,6 +172,15 @@ export function SftmIntelPanel({
     description: '',
     notify_email: '',
     notify_whatsapp: true,
+  });
+  const [fuelEstData, setFuelEstData] = useState<any>(null);
+  const [fuelEstDays, setFuelEstDays] = useState(7);
+  const [fuelEstForm, setFuelEstForm] = useState({
+    vehicle_id: '',
+    measure_unit: 'L/100km' as 'L/100km' | 'km/L' | 'L/h',
+    liters_per_100: '14.00',
+    cost_per_liter: '15.00',
+    tank_capacity: '60',
   });
   const socket = useSocket();
   const sigCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
@@ -346,6 +356,23 @@ export function SftmIntelPanel({
       } else if (sub === 'trip_pnl') {
         const r = await fetch(`${base}/trip-pnl`, { headers: headers() });
         if (r.ok) setTripPnlData(await r.json());
+      } else if (sub === 'carburant') {
+        const q = new URLSearchParams({ days: String(fuelEstDays) });
+        if (fuelEstForm.vehicle_id) q.set('vehicle_id', fuelEstForm.vehicle_id);
+        const r = await fetch(`${base}/fuel-estimation?${q.toString()}`, { headers: headers() });
+        if (r.ok) {
+          const j = await r.json();
+          setFuelEstData(j);
+          if (j.selected) {
+            setFuelEstForm({
+              vehicle_id: j.selected.vehicle_id,
+              measure_unit: j.selected.measure_unit || 'L/100km',
+              liters_per_100: Number(j.selected.liters_per_100 ?? 14).toFixed(2),
+              cost_per_liter: Number(j.selected.cost_per_liter ?? 15).toFixed(2),
+              tank_capacity: String(j.selected.tank_capacity ?? 60),
+            });
+          }
+        }
       } else if (sub === 'cold_chain') {
         const q = new URLSearchParams({ hours: String(coldHours) });
         if (coldVehicleId) q.set('vehicle_id', coldVehicleId);
@@ -3616,6 +3643,266 @@ export function SftmIntelPanel({
               ))
             )}
           </div>
+          );
+        })()}
+
+        {/* ── SMART FUEL ESTIMATION & COST ENGINE (L/100km, km/L, L/h) ── */}
+        {sub === 'carburant' && (() => {
+          const sel = fuelEstData?.selected;
+          const fleet: any[] = fuelEstData?.fleet || [];
+          const totals = fuelEstData?.totals || { distanceKm: 0, estimatedLiters: 0, estimatedCostMad: 0, idleWasteLiters: 0 };
+
+          const exportFuelEstPdf = () => {
+            const w = window.open('', '_blank', 'width=860,height=900');
+            if (!w) return;
+            const rowsHtml = fleet
+              .map(
+                (f) => `<tr>
+                  <td><strong>${f.vehicle_name}</strong><br/><small style="color:#64748b">${f.license_plate || ''}</small></td>
+                  <td>${f.measure_unit}</td>
+                  <td>${Number(f.liters_per_100).toFixed(2)}</td>
+                  <td>${Number(f.cost_per_liter).toFixed(2)} MAD</td>
+                  <td style="text-align:right">${f.distance_km} km</td>
+                  <td style="text-align:right;font-weight:700">${f.estimated_liters} L</td>
+                  <td style="text-align:right;font-weight:800;color:#047857">${Number(f.estimated_cost_mad).toLocaleString()} MAD</td>
+                </tr>`,
+              )
+              .join('');
+            w.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Estimation Carburant SFTMGPS</title>
+              <style>body{font-family:Inter,Arial,sans-serif;padding:28px;color:#0f172a}.hdr{border-bottom:3px solid #10b981;padding-bottom:12px;margin-bottom:16px}table{width:100%;border-collapse:collapse;font-size:12px}th{background:#0f172a;color:#fff;padding:8px;text-align:left}td{padding:8px;border-bottom:1px solid #e2e8f0}</style></head><body>
+              <div class="hdr"><h2>SFTMGPS • Estimation Carburant &amp; Coûts (${fuelEstDays}j)</h2><p>Généré le ${new Date().toLocaleString('fr-FR')} • Total Flotte: ${totals.estimatedLiters} L (${Number(totals.estimatedCostMad).toLocaleString()} MAD)</p></div>
+              <table><thead><tr><th>Véhicule</th><th>Mesure</th><th>Conso</th><th>Prix/L</th><th style="text-align:right">Distance</th><th style="text-align:right">Carburant</th><th style="text-align:right">Coût Estimé</th></tr></thead>
+              <tbody>${rowsHtml || '<tr><td colspan="7">Aucune donnée</td></tr>'}</tbody></table>
+              <script>setTimeout(()=>window.print(),300);</script></body></html>`);
+            w.document.close();
+          };
+
+          return (
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/20 via-slate-950/90 to-emerald-500/15 border border-amber-400/35 flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[9px] font-black uppercase tracking-widest text-amber-300">
+                    Fuel Intelligence 2027
+                  </span>
+                  <h4 className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <Droplets className="w-3.5 h-3.5 text-amber-300" /> Estimation Carburant &amp; Coûts
+                  </h4>
+                  <p className="text-[10px] text-slate-300">
+                    Calcul GPS réel par véhicule ({fuelEstDays} derniers jours)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={exportFuelEstPdf}
+                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-amber-500 hover:text-slate-950 text-amber-200 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Printer className="w-3.5 h-3.5" /> PDF
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                <select
+                  value={fuelEstForm.vehicle_id}
+                  onChange={async (e) => {
+                    const vid = e.target.value;
+                    const found = fleet.find((x) => x.vehicle_id === vid);
+                    if (found) {
+                      setFuelEstForm({
+                        vehicle_id: vid,
+                        measure_unit: found.measure_unit || 'L/100km',
+                        liters_per_100: Number(found.liters_per_100 ?? 14).toFixed(2),
+                        cost_per_liter: Number(found.cost_per_liter ?? 15).toFixed(2),
+                        tank_capacity: String(found.tank_capacity ?? 60),
+                      });
+                    } else {
+                      setFuelEstForm((p) => ({ ...p, vehicle_id: vid }));
+                    }
+                    const r = await fetch(`${base}/fuel-estimation?days=${fuelEstDays}&vehicle_id=${vid}`, {
+                      headers: headers(),
+                    });
+                    if (r.ok) setFuelEstData(await r.json());
+                  }}
+                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  {fleet.length === 0 && <option value="">-- Sélectionner Véhicule --</option>}
+                  {fleet.map((f) => (
+                    <option key={f.vehicle_id} value={f.vehicle_id}>
+                      {f.vehicle_name} {f.license_plate ? `(${f.license_plate})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={fuelEstDays}
+                  onChange={async (e) => {
+                    const nd = Number(e.target.value);
+                    setFuelEstDays(nd);
+                    const q = new URLSearchParams({ days: String(nd) });
+                    if (fuelEstForm.vehicle_id) q.set('vehicle_id', fuelEstForm.vehicle_id);
+                    const r = await fetch(`${base}/fuel-estimation?${q.toString()}`, { headers: headers() });
+                    if (r.ok) setFuelEstData(await r.json());
+                  }}
+                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
+                >
+                  <option value={1}>Aujourd&apos;hui (24h)</option>
+                  <option value={7}>7 derniers jours</option>
+                  <option value={30}>30 derniers jours</option>
+                </select>
+              </div>
+
+              {sel && (
+                <div className="grid grid-cols-4 gap-1.5 text-center">
+                  <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                    <div className="text-[9px] text-slate-400">Distance</div>
+                    <div className="text-xs font-extrabold text-cyan-300">{sel.distance_km} km</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                    <div className="text-[9px] text-slate-400">Carburant</div>
+                    <div className="text-xs font-extrabold text-amber-300">{sel.estimated_liters} L</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-white/[0.04] border border-emerald-400/25">
+                    <div className="text-[9px] text-slate-400">Coût Estimé</div>
+                    <div className="text-xs font-extrabold text-emerald-300">{sel.estimated_cost_mad} MAD</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
+                    <div className="text-[9px] text-slate-400">Coût / km</div>
+                    <div className="text-xs font-extrabold text-white">{sel.cost_per_km_mad} DH</div>
+                  </div>
+                </div>
+              )}
+
+              {sel && sel.idle_waste_liters > 0 && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/25 text-[10px] text-rose-200 flex items-center justify-between">
+                  <span>⏳ Ralenti moteur ({sel.idle_min} min)</span>
+                  <strong>
+                    -{sel.idle_waste_liters} L ({Math.round(sel.idle_waste_liters * sel.cost_per_liter)} MAD gaspillés)
+                  </strong>
+                </div>
+              )}
+
+              {/* Fuel Profile Config Form (Mesure / L/100km / Coût par litre) */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const r = await fetch(`${base}/fuel-estimation/profile`, {
+                    method: 'PUT',
+                    headers: headers(),
+                    body: JSON.stringify({
+                      vehicle_id: fuelEstForm.vehicle_id,
+                      measure_unit: fuelEstForm.measure_unit,
+                      liters_per_100: Number(fuelEstForm.liters_per_100),
+                      cost_per_liter: Number(fuelEstForm.cost_per_liter),
+                      tank_capacity: Number(fuelEstForm.tank_capacity || 60),
+                    }),
+                  });
+                  if (r.ok) {
+                    say('Paramètres carburant enregistrés & recalculés !');
+                    load();
+                  }
+                }}
+                className="p-3 rounded-2xl bg-slate-950/90 border border-white/[0.1] space-y-2 text-[11px]"
+              >
+                <p className="font-bold text-amber-200 text-[10px] uppercase tracking-wider">
+                  Paramètres d&apos;estimation du véhicule
+                </p>
+                <div>
+                  <label className="text-[9px] text-slate-400 block mb-0.5">Mesure du carburant :</label>
+                  <select
+                    value={fuelEstForm.measure_unit}
+                    onChange={(e) => setFuelEstForm({ ...fuelEstForm, measure_unit: e.target.value as any })}
+                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
+                  >
+                    <option value="L/100km">L/100km (Litres par 100 kilomètres)</option>
+                    <option value="km/L">km/L (Kilomètres par Litre)</option>
+                    <option value="L/h">L/h (Litres par heure moteur)</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">
+                      {fuelEstForm.measure_unit === 'km/L'
+                        ? 'km par Litre :'
+                        : fuelEstForm.measure_unit === 'L/h'
+                          ? 'Litres / Heure :'
+                          : 'Litres Par 100 kilomètres :'}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={fuelEstForm.liters_per_100}
+                      onChange={(e) => setFuelEstForm({ ...fuelEstForm, liters_per_100: e.target.value })}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[9px] text-slate-400 block mb-0.5">Coût pour litre (MAD) :</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={fuelEstForm.cost_per_liter}
+                      onChange={(e) => setFuelEstForm({ ...fuelEstForm, cost_per_liter: e.target.value })}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 font-mono"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[9px] text-slate-400 block mb-0.5">Capacité réservoir (L) :</label>
+                  <input
+                    type="number"
+                    value={fuelEstForm.tank_capacity}
+                    onChange={(e) => setFuelEstForm({ ...fuelEstForm, tank_capacity: e.target.value })}
+                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 font-mono"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-black cursor-pointer"
+                >
+                  Enregistrer &amp; Calculer Estimation
+                </button>
+              </form>
+
+              {/* Fleet Summary */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] text-slate-400 px-1">
+                  <span className="font-bold uppercase">Synthèse Flotte ({fleet.length})</span>
+                  <strong className="text-emerald-300">
+                    {totals.estimatedLiters} L • {Number(totals.estimatedCostMad).toLocaleString()} MAD
+                  </strong>
+                </div>
+                {fleet.map((f) => (
+                  <div
+                    key={f.vehicle_id}
+                    onClick={() =>
+                      setFuelEstForm({
+                        vehicle_id: f.vehicle_id,
+                        measure_unit: f.measure_unit || 'L/100km',
+                        liters_per_100: Number(f.liters_per_100).toFixed(2),
+                        cost_per_liter: Number(f.cost_per_liter).toFixed(2),
+                        tank_capacity: String(f.tank_capacity ?? 60),
+                      })
+                    }
+                    className={`p-2.5 rounded-2xl border cursor-pointer flex items-center justify-between text-[10px] ${
+                      f.vehicle_id === fuelEstForm.vehicle_id
+                        ? 'bg-amber-500/10 border-amber-400/40'
+                        : 'bg-white/[0.03] border-white/[0.08]'
+                    }`}
+                  >
+                    <div>
+                      <p className="font-bold text-white">{f.vehicle_name}</p>
+                      <p className="text-[9px] text-slate-400">
+                        {f.distance_km} km • {Number(f.liters_per_100).toFixed(2)} {f.measure_unit} @ {Number(f.cost_per_liter).toFixed(2)} MAD/L
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-black text-amber-300">{f.estimated_liters} L</p>
+                      <p className="text-[9px] text-emerald-300 font-bold">{f.estimated_cost_mad} MAD</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           );
         })()}
 

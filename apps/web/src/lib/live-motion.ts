@@ -29,16 +29,54 @@ export function lerpAngleDeg(fromDeg: number, toDeg: number, t: number): number 
   return (((a + diff * Math.max(0, Math.min(1, t))) % 360) + 360) % 360;
 }
 
+export function haversineDistanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export function computeBearingDeg(lat1: number, lng1: number, lat2: number, lng2: number, fallback = 0): number {
-  const dLat = Math.abs(lat2 - lat1);
-  const dLng = Math.abs(lng2 - lng1);
-  if (dLat < 0.000012 && dLng < 0.000012) return fallback;
+  const distM = haversineDistanceMeters(lat1, lng1, lat2, lng2);
+  if (distM < 4) return fallback;
   const toRad = (d: number) => (d * Math.PI) / 180;
   const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
   const x =
     Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
     Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+/**
+ * Spatial look-ahead bearing along a polyline path:
+ * Accumulates forward path vertices until >= minLookAheadM (default 16m),
+ * guaranteeing smooth turning around roundabouts & corners while ignoring < minTurnDistM micro-noise.
+ */
+export function computeLookAheadBearing(
+  path: [number, number][],
+  startSegIdx: number,
+  fromLat: number,
+  fromLng: number,
+  minLookAheadM = 16,
+  minTurnDistM = 8,
+  fallback = 0,
+): number {
+  if (!path || path.length === 0) return fallback;
+  const maxIdx = path.length - 1;
+  let targetIdx = Math.min(maxIdx, Math.max(0, startSegIdx + 1));
+  let distM = haversineDistanceMeters(fromLat, fromLng, path[targetIdx][0], path[targetIdx][1]);
+
+  while (targetIdx < maxIdx && distM < minLookAheadM) {
+    targetIdx += 1;
+    distM = haversineDistanceMeters(fromLat, fromLng, path[targetIdx][0], path[targetIdx][1]);
+  }
+
+  if (distM < minTurnDistM) return fallback;
+  return computeBearingDeg(fromLat, fromLng, path[targetIdx][0], path[targetIdx][1], fallback);
 }
 
 /**

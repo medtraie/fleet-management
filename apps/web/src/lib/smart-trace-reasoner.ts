@@ -19,10 +19,12 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
 
 /**
  * 1. GPS Jitter Filter:
- * - Removes invalid (0,0) coordinates
- * - Removes stationary GPS drift (< 6m when speed <= 2 km/h) so parked vehicles don't create spiderwebs
+ * - Removes invalid (0,0) and non-finite coordinates
+ * - Removes duplicate points (< 1.5m apart)
+ * - Removes stationary / slow-creep GPS drift (< 12m when speed <= 3 km/h) so parked/idle vehicles stay clean
+ * - Removes isolated 1-point GPS multipath out-and-back spikes (> 30m out and immediately back within < 20m)
  * - Removes impossible teleport spikes (> 10 km in < 15s)
- * Preserves 100% of real tracker points.
+ * Preserves 100% of real tracker movement.
  */
 export function filterGpsJitter<T extends TracePoint>(points: T[]): T[] {
   const clean: T[] = [];
@@ -36,8 +38,23 @@ export function filterGpsJitter<T extends TracePoint>(points: T[]): T[] {
       const distM = haversineMeters(prev.latitude, prev.longitude, p.latitude, p.longitude);
       const spd = Number(p.speed || 0);
 
-      if (spd <= 2 && distM < 6 && i < points.length - 1) {
+      if (distM < 1.5 && i < points.length - 1) {
         continue;
+      }
+
+      if (spd <= 3 && distM < 12 && i < points.length - 1) {
+        continue;
+      }
+
+      // Isolated 1-point GPS glitch bounce (jumps out > 30m and next point snaps right back near prev)
+      if (i < points.length - 1 && distM > 30 && distM < 800) {
+        const next = points[i + 1];
+        if (Number.isFinite(next.latitude) && Number.isFinite(next.longitude)) {
+          const backToPrevM = haversineMeters(prev.latitude, prev.longitude, next.latitude, next.longitude);
+          if (backToPrevM < 20) {
+            continue;
+          }
+        }
       }
 
       if (prev.timestamp && p.timestamp) {
@@ -74,7 +91,7 @@ export function catmullRomSpline(coords: [number, number][], samplesPerSeg = 4):
     const p3 = coords[Math.min(coords.length - 1, i + 2)];
 
     const segDist = haversineMeters(p1[0], p1[1], p2[0], p2[1]);
-    if (segDist < 10 || segDist > 5000) {
+    if (segDist < 12 || segDist > 5000) {
       out.push(p1);
       continue;
     }
@@ -84,7 +101,11 @@ export function catmullRomSpline(coords: [number, number][], samplesPerSeg = 4):
     const t2 = tj(t1, p1, p2);
     const t3 = tj(t2, p2, p3);
 
-    const steps = segDist > 80 ? samplesPerSeg : 2;
+    const steps =
+      segDist <= 45
+        ? Math.max(3, Math.min(samplesPerSeg, 4))
+        : Math.min(8, Math.max(samplesPerSeg, Math.ceil(segDist / 20)));
+
     for (let s = 0; s < steps; s++) {
       const t = t1 + ((t2 - t1) * s) / steps;
       const lerpPt = (a: [number, number], b: [number, number], ta: number, tb: number): [number, number] => {
@@ -117,6 +138,6 @@ export class SmartTraceReasoner {
       return filtered.map((p) => [p.latitude, p.longitude]);
     }
     const coords = filtered.map((p) => [p.latitude, p.longitude] as [number, number]);
-    return catmullRomSpline(coords, 3);
+    return catmullRomSpline(coords, 4);
   }
 }

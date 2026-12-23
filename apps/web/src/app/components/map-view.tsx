@@ -90,6 +90,8 @@ import {
 import {
   LiveVehicleMotionState,
   computeBearingDeg,
+  computeLookAheadBearing,
+  haversineDistanceMeters,
   lerpAngleDeg,
   nextAdaptiveDuration,
   stepLiveVehicleMotion,
@@ -403,6 +405,8 @@ export default function MapView() {
   const liveRafRef = useRef<number | null>(null);
   const routePathRef = useRef<[number, number][]>([]);
   const playbackBearingRef = useRef<number>(0);
+  const replaySegIdxRef = useRef<number>(0);
+  const replaySegProgressRef = useRef<number>(0);
   const autoFollowRef = useRef(false);
   const selectedVehicleIdRef = useRef<string | null>(null);
   const [snappedRouteCoords, setSnappedRouteCoords] = useState<[number, number][]>([]);
@@ -452,17 +456,17 @@ export default function MapView() {
         : 'rgba(239,68,68,0.25)';
     const rotation = prof.rotateHeading !== false ? course || 0 : 0;
     const uid = `m-${Math.random().toString(36).slice(2, 8)}`;
-    const px = Math.min(40, Math.max(22, Number(prof.size || 30)));
+    const px = Math.min(36, Math.max(20, Number(prof.size || 28)));
     const svgHtml = renderTopDownVehicleSvg(prof.iconType || 'sedan', bodyColor, px, ignition);
 
     const labelBadge = labelText
-      ? `<div style="position:absolute;top:-16px;white-space:nowrap;background:rgba(8,15,30,0.92);border:1px solid rgba(16,185,129,0.45);color:#f8fafc;font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.5);z-index:20;pointer-events:none;">${labelText} • <span style="color:#34d399">${speed.toFixed(0)} km/h</span></div>`
+      ? `<div class="sftm-label-badge" style="position:absolute;top:-18px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(8,15,30,0.92);border:1px solid rgba(16,185,129,0.45);color:#f8fafc;font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.5);z-index:20;pointer-events:none;">${labelText} • <span style="color:#34d399">${speed.toFixed(0)} km/h</span></div>`
       : '';
 
     return L.divIcon({
       className: `custom-3d-marker ${prof.smoothMove !== false ? 'sftm-smooth-marker' : ''}`,
       html: `
-        <div style="position:relative;width:48px;height:48px;display:flex;align-items:center;justify-content:center;overflow:visible;">
+        <div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;overflow:visible;">
           <style>
             @keyframes ${uid}-pulse {
               0%   { transform:scale(0.7); opacity:0.75; }
@@ -471,15 +475,15 @@ export default function MapView() {
             }
           </style>
           ${labelBadge}
-          ${prof.showPulse !== false ? `<div style="position:absolute;width:34px;height:34px;border-radius:50%;background:${glowColor};animation:${uid}-pulse 2.2s infinite ease-out;pointer-events:none;"></div>` : ''}
-          <div class="sftm-car-rotator" style="position:relative;z-index:10;transform:rotate(${rotation}deg);transition:transform 0.35s ease-out;display:flex;align-items:center;justify-content:center;">
+          ${prof.showPulse !== false ? `<div class="sftm-pulse-ring" style="position:absolute;width:30px;height:30px;border-radius:50%;background:${glowColor};animation:${uid}-pulse 2.2s infinite ease-out;pointer-events:none;"></div>` : ''}
+          <div class="sftm-car-rotator" style="position:relative;z-index:10;width:${px}px;height:${px}px;transform:rotate(${rotation}deg);transition:transform 0.35s ease-out;display:flex;align-items:center;justify-content:center;pointer-events:none;">
             ${svgHtml}
           </div>
         </div>
       `,
-      iconSize: [48, 48],
-      iconAnchor: [24, 24],
-      popupAnchor: [0, -26],
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+      popupAnchor: [0, -24],
     });
   };
 
@@ -526,8 +530,11 @@ export default function MapView() {
             rot.style.transform = `rotate(${res.bearing}deg)`;
           }
         }
-        if (autoFollowRef.current && selectedVehicleIdRef.current === vid && mapRef.current) {
-          mapRef.current.panTo([res.lat, res.lng], { animate: false });
+        if (autoFollowRef.current && selectedVehicleIdRef.current === vid && mapRef.current && !mapRef.current._animatingZoom) {
+          const c = mapRef.current.getCenter?.();
+          if (!c || Math.abs(c.lat - res.lat) > 0.000005 || Math.abs(c.lng - res.lng) > 0.000005) {
+            mapRef.current.panTo([res.lat, res.lng], { animate: false, noMoveStart: true });
+          }
         }
       }
       if (anyActive) {
@@ -552,16 +559,24 @@ export default function MapView() {
     const startLat = prevMotion ? prevMotion.curLat : parsedData.latitude;
     const startLng = prevMotion ? prevMotion.curLng : parsedData.longitude;
     const startBearing = prevMotion ? prevMotion.curBearing : parsedData.course || 0;
-    const targetBearing = computeBearingDeg(
-      startLat,
-      startLng,
-      parsedData.latitude,
-      parsedData.longitude,
-      parsedData.course || startBearing,
-    );
+    const distM = L.latLng(startLat, startLng).distanceTo(L.latLng(parsedData.latitude, parsedData.longitude));
+
+    // Stationary/slow GPS deadband (<8m while speed <= 3 km/h): prevent random left/right jitter & spinning
+    const isStationaryDrift = Boolean(prevMotion) && distM < 8 && parsedData.speed <= 3;
+    const targetLat = isStationaryDrift ? startLat : parsedData.latitude;
+    const targetLng = isStationaryDrift ? startLng : parsedData.longitude;
+    const targetBearing = isStationaryDrift
+      ? startBearing
+      : distM >= 10 && parsedData.speed > 3
+        ? computeBearingDeg(startLat, startLng, targetLat, targetLng, startBearing)
+        : parsedData.speed > 8 && Number.isFinite(parsedData.course) && Number(parsedData.course) > 0
+          ? Number(parsedData.course)
+          : startBearing;
 
     const measuredDelta = prevMotion ? nowMs - prevMotion.lastPacketTimeMs : 8000;
     const { avgMs, durationMs } = nextAdaptiveDuration(prevMotion?.avgIntervalMs || 8000, measuredDelta);
+    const physicalMs = parsedData.speed > 3 ? (distM / (parsedData.speed / 3.6)) * 1000 : distM * 120;
+    const safeDurationMs = Math.min(25000, Math.max(2500, durationMs, Math.min(18000, physicalMs)));
 
     const carIcon = buildCarIcon(
       L,
@@ -577,24 +592,32 @@ export default function MapView() {
         existingMarker.setLatLng([parsedData.latitude, parsedData.longitude]);
         existingMarker.setIcon(carIcon);
       } else {
-        // Update label/status badge only if speed/ignition/label changed significantly, preserving smooth position
-        const distM = L.latLng(startLat, startLng).distanceTo(L.latLng(parsedData.latitude, parsedData.longitude));
-        if (distM > 5000 || !prevMotion) {
-          existingMarker.setLatLng([parsedData.latitude, parsedData.longitude]);
+        const el = existingMarker.getElement?.();
+        const hasSvg = Boolean(el?.querySelector?.('.sftm-car-rotator svg'));
+        const hasBadge = Boolean(el?.querySelector?.('.sftm-label-badge'));
+        const statusChanged =
+          !prevMotion ||
+          prevMotion.ignition !== parsedData.ignition ||
+          (prevMotion.speedKmh > 2) !== (parsedData.speed > 2) ||
+          hasBadge !== Boolean(showLabel);
+
+        if (distM > 5000 || !hasSvg || statusChanged) {
+          existingMarker.setLatLng([targetLat, targetLng]);
           existingMarker.setIcon(carIcon);
+          const elAfter = existingMarker.getElement?.();
+          if (elAfter) elAfter.style.transition = 'none';
         } else {
-          // Update label text in-place if present without destroying marker DOM
-          const el = existingMarker.getElement?.();
-          const badge = el?.querySelector?.('div > div') as HTMLElement | null;
-          if (showLabel && badge && badge.textContent?.includes('km/h')) {
+          // Safely update ONLY the explicit .sftm-label-badge without ever touching .sftm-car-rotator or SVG
+          const badge = el?.querySelector?.('.sftm-label-badge') as HTMLElement | null;
+          if (showLabel && badge) {
             badge.innerHTML = `${parsedData.name} • <span style="color:#34d399">${parsedData.speed.toFixed(0)} km/h</span>`;
           }
         }
         const nextState: LiveVehicleMotionState = {
           startLat,
           startLng,
-          targetLat: parsedData.latitude,
-          targetLng: parsedData.longitude,
+          targetLat,
+          targetLng,
           curLat: startLat,
           curLng: startLng,
           startBearing,
@@ -603,7 +626,7 @@ export default function MapView() {
           speedKmh: parsedData.speed,
           ignition: parsedData.ignition,
           startTimeMs: nowMs,
-          durationMs,
+          durationMs: safeDurationMs,
           lastPacketTimeMs: nowMs,
           avgIntervalMs: avgMs,
         };
@@ -635,59 +658,42 @@ export default function MapView() {
       };
     }
 
-    // Update live movement tail (SmartTraceReasoner: Jitter Filter + Spline + OSRM Road Snapping)
+    // Update live movement tail (Centripetal Catmull-Rom Spline, synchronous with zero OSRM flicker)
     const prevTail = tailsDataRef.current[markerKey] || [];
     const lastPt = prevTail[prevTail.length - 1];
     const distFromLastM = lastPt
       ? L.latLng(lastPt[0], lastPt[1]).distanceTo(L.latLng(parsedData.latitude, parsedData.longitude))
       : 999;
-    // GPS Jitter Filter: ignore < 5m drift when stationary
-    const passJitter = !(parsedData.speed <= 2 && distFromLastM < 5);
+    const passJitter = !(parsedData.speed <= 3 && distFromLastM < 12);
 
-    if (passJitter && (!lastPt || distFromLastM >= 3)) {
+    if (passJitter && (!lastPt || distFromLastM >= 4)) {
       const nextTail = [...prevTail.slice(-24), [parsedData.latitude, parsedData.longitude] as [number, number]];
       tailsDataRef.current[markerKey] = nextTail;
 
-      const drawTailGroup = (coords: [number, number][]) => {
-        if (!mapRef.current) return;
-        if (tailLayersRef.current[markerKey]) {
-          mapRef.current.removeLayer(tailLayersRef.current[markerKey]);
-          delete tailLayersRef.current[markerKey];
-        }
-        if (showTail && coords.length >= 2) {
-          tailLayersRef.current[markerKey] = L.layerGroup([
-            L.polyline(coords, {
-              color: '#050811',
-              weight: 6.5,
-              opacity: 0.45,
-              lineCap: 'round',
-              lineJoin: 'round',
-              smoothFactor: 1.0,
-            }),
-            L.polyline(coords, {
-              color: '#10b981',
-              weight: 3.5,
-              opacity: 0.9,
-              lineCap: 'round',
-              lineJoin: 'round',
-              smoothFactor: 1.0,
-            }),
-          ]).addTo(mapRef.current);
-        }
-      };
-
-      // Instant local spline preview, then background OSRM road snap (with LRU Cache)
-      drawTailGroup(catmullRomSpline(nextTail, 4));
+      if (tailLayersRef.current[markerKey]) {
+        mapRef.current.removeLayer(tailLayersRef.current[markerKey]);
+        delete tailLayersRef.current[markerKey];
+      }
       if (showTail && nextTail.length >= 2) {
-        SmartTraceReasoner.snapPath(
-          nextTail.map(([latitude, longitude]) => ({ latitude, longitude, speed: parsedData.speed })),
-        )
-          .then((snapped) => {
-            if (snapped.length >= 2 && tailsDataRef.current[markerKey] === nextTail) {
-              drawTailGroup(snapped);
-            }
-          })
-          .catch(() => {});
+        const coords = catmullRomSpline(nextTail, 4);
+        tailLayersRef.current[markerKey] = L.layerGroup([
+          L.polyline(coords, {
+            color: '#050811',
+            weight: 6.5,
+            opacity: 0.45,
+            lineCap: 'round',
+            lineJoin: 'round',
+            smoothFactor: 1.0,
+          }),
+          L.polyline(coords, {
+            color: '#10b981',
+            weight: 3.5,
+            opacity: 0.9,
+            lineCap: 'round',
+            lineJoin: 'round',
+            smoothFactor: 1.0,
+          }),
+        ]).addTo(mapRef.current);
       }
     }
 
@@ -1469,6 +1475,14 @@ export default function MapView() {
       wpGroup.addTo(mapRef.current);
       historyWaypointsRef.current = wpGroup;
 
+      replaySegIdxRef.current = 0;
+      replaySegProgressRef.current = 0;
+      if (latlngs.length >= 2) {
+        const startBrg = computeLookAheadBearing(latlngs, 0, latlngs[0][0], latlngs[0][1], 16, 6, 0);
+        playbackBearingRef.current = startBrg;
+        movePlaybackMarkerSmooth(L, latlngs[0][0], latlngs[0][1], startBrg, historyData[0]?.speed || 0);
+      }
+
       mapRef.current.fitBounds(polyline.getBounds(), { padding: [60, 60], maxZoom: 16 });
     } catch (err) {
       console.error('Erreur historique:', err);
@@ -1544,12 +1558,13 @@ export default function MapView() {
     if (path.length < 2) return;
     const ratio = historyPoints.length > 1 ? idx / (historyPoints.length - 1) : 0;
     const rIdx = Math.min(path.length - 2, Math.max(0, Math.floor(ratio * (path.length - 1))));
+    replaySegIdxRef.current = rIdx;
+    replaySegProgressRef.current = 0;
     const ptA = path[rIdx];
-    const ptB = path[Math.min(rIdx + 2, path.length - 1)];
-    const brg = computeGpsBearing(ptA[0], ptA[1], ptB[0], ptB[1], playbackBearingRef.current);
+    const brg = computeLookAheadBearing(path, rIdx, ptA[0], ptA[1], 16, 8, playbackBearingRef.current);
     playbackBearingRef.current = brg;
     movePlaybackMarkerSmooth(L, ptA[0], ptA[1], brg, historyPoints[idx]?.speed || 30);
-    mapRef.current.panTo([ptA[0], ptA[1]]);
+    mapRef.current.panTo([ptA[0], ptA[1]], { animate: false, noMoveStart: true });
   };
 
   useEffect(() => {
@@ -1562,59 +1577,88 @@ export default function MapView() {
     if (!L || !mapRef.current) return;
 
     let rafId = 0;
-    const ratio = historyPoints.length > 1 ? playbackIndex / (historyPoints.length - 1) : 0;
-    let segIdx = Math.min(routePath.length - 2, Math.max(0, Math.floor(ratio * (routePath.length - 1))));
-    let segStartTs = performance.now();
-    let lastPanTs = 0;
+    if (replaySegIdxRef.current === 0 && playbackIndex > 0 && historyPoints.length > 1) {
+      const ratio = playbackIndex / (historyPoints.length - 1);
+      replaySegIdxRef.current = Math.min(routePath.length - 2, Math.max(0, Math.floor(ratio * (routePath.length - 1))));
+      replaySegProgressRef.current = 0;
+    }
 
-    const initA = routePath[segIdx];
-    const initLook = routePath[Math.min(segIdx + 2, routePath.length - 1)];
-    playbackBearingRef.current = computeGpsBearing(initA[0], initA[1], initLook[0], initLook[1], 0);
+    let prevFrameTs = performance.now();
+    const initIdx = replaySegIdxRef.current;
+    const initA = routePath[initIdx];
+    playbackBearingRef.current = computeLookAheadBearing(routePath, initIdx, initA[0], initA[1], 16, 8, playbackBearingRef.current);
     movePlaybackMarkerSmooth(L, initA[0], initA[1], playbackBearingRef.current, 35);
 
     const stepFrame = (now: number) => {
       const livePath = routePathRef.current.length >= 2 ? routePathRef.current : routePath;
+      const dtMs = Math.min(100, Math.max(1, now - prevFrameTs));
+      prevFrameTs = now;
+      const dtSec = dtMs / 1000;
+
+      // Constant smooth arc-length velocity along route (36 m/s * playbackSpeed) so short curves & long streets match smoothly
+      let segIdx = replaySegIdxRef.current;
+      let progressM = replaySegProgressRef.current + 36 * Math.max(1, playbackSpeed) * dtSec;
+
+      while (segIdx < livePath.length - 2) {
+        const a = livePath[segIdx];
+        const b = livePath[segIdx + 1];
+        const dM = haversineDistanceMeters(a[0], a[1], b[0], b[1]);
+        if (dM < 0.25) {
+          segIdx += 1;
+          continue;
+        }
+        if (progressM >= dM) {
+          progressM -= dM;
+          segIdx += 1;
+        } else {
+          break;
+        }
+      }
+
       if (segIdx >= livePath.length - 1) {
+        replaySegIdxRef.current = 0;
+        replaySegProgressRef.current = 0;
         stopPlayback();
         setPlaybackIndex(0);
         return;
       }
 
+      replaySegIdxRef.current = segIdx;
       const ptA = livePath[segIdx];
       const ptB = livePath[segIdx + 1];
-      const segDistM = L.latLng(ptA[0], ptA[1]).distanceTo(L.latLng(ptB[0], ptB[1]));
-      const baseMs = Math.max(30, Math.min(480, segDistM * 2.8));
-      const segDurationMs = Math.max(20, baseMs / Math.max(1, playbackSpeed));
-      const t = Math.min(1, (now - segStartTs) / segDurationMs);
+      const segDistM = Math.max(0.25, haversineDistanceMeters(ptA[0], ptA[1], ptB[0], ptB[1]));
+      const t = Math.min(1, progressM / segDistM);
 
+      if (t >= 1 && segIdx >= livePath.length - 2) {
+        replaySegIdxRef.current = 0;
+        replaySegProgressRef.current = 0;
+        stopPlayback();
+        setPlaybackIndex(0);
+        return;
+      }
+
+      replaySegProgressRef.current = progressM;
       const lat = ptA[0] + (ptB[0] - ptA[0]) * t;
       const lng = ptA[1] + (ptB[1] - ptA[1]) * t;
 
-      // Look ahead at least 8m so noisy micro-segments never cause fake spinning
-      if (segDistM >= 6) {
-        const targetBrg = computeGpsBearing(ptA[0], ptA[1], ptB[0], ptB[1], playbackBearingRef.current);
-        playbackBearingRef.current = lerpAngleDeg(playbackBearingRef.current, targetBrg, 0.22);
+      // Look ahead >= 16m along route so roundabout curves turn smoothly and < 8m noise never spins
+      const targetBrg = computeLookAheadBearing(livePath, segIdx, lat, lng, 16, 8, playbackBearingRef.current);
+      const rotAlpha = 1 - Math.exp(-dtSec * 8);
+      playbackBearingRef.current = lerpAngleDeg(playbackBearingRef.current, targetBrg, rotAlpha);
+
+      const mappedIdx =
+        historyPoints.length > 1
+          ? Math.min(historyPoints.length - 1, Math.round((segIdx / Math.max(1, livePath.length - 1)) * (historyPoints.length - 1)))
+          : 0;
+      const curSpd = historyPoints[mappedIdx]?.speed || 35;
+
+      movePlaybackMarkerSmooth(L, lat, lng, playbackBearingRef.current, curSpd);
+
+      if (mapRef.current && !mapRef.current._animatingZoom) {
+        mapRef.current.panTo([lat, lng], { animate: false, noMoveStart: true });
       }
 
-      movePlaybackMarkerSmooth(L, lat, lng, playbackBearingRef.current, 35);
-
-      if (now - lastPanTs > 350 && mapRef.current) {
-        lastPanTs = now;
-        mapRef.current.panTo([lat, lng], { animate: true, duration: 0.35 });
-      }
-
-      if (t >= 1) {
-        segIdx += 1;
-        segStartTs = now;
-        if (historyPoints.length > 1) {
-          const mappedIdx = Math.min(
-            historyPoints.length - 1,
-            Math.round((segIdx / Math.max(1, livePath.length - 1)) * (historyPoints.length - 1)),
-          );
-          setPlaybackIndex(mappedIdx);
-        }
-      }
-
+      setPlaybackIndex((prev) => (prev === mappedIdx ? prev : mappedIdx));
       rafId = requestAnimationFrame(stepFrame);
     };
 
@@ -2669,12 +2713,23 @@ export default function MapView() {
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
+                                    setClusterMode(false);
                                     setShowObjectsOnMap(true);
                                     setSelectedVehicleId(vehicle.vehicleId);
                                     setAutoFollow(true);
+                                    if (LRef.current && mapRef.current && !markersRef.current[vehicle.vehicleId]) {
+                                      upsertVehicleMarker(LRef.current, vehicle, showLabelsOnMap, showTailsOnMap);
+                                    }
                                     const m = markersRef.current[vehicle.vehicleId];
                                     if (m) m.setZIndexOffset?.(1000);
-                                    if (mapRef.current) mapRef.current.setView([vehicle.latitude, vehicle.longitude], 17);
+                                    const cur = liveMotionRef.current[vehicle.vehicleId];
+                                    if (mapRef.current) {
+                                      mapRef.current.setView(
+                                        [cur?.curLat ?? vehicle.latitude, cur?.curLng ?? vehicle.longitude],
+                                        17,
+                                        { animate: false },
+                                      );
+                                    }
                                   }}
                                   className={`px-2.5 py-1 border rounded-xl text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all ${
                                     autoFollow && selectedVehicleId === vehicle.vehicleId

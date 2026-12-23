@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   lerpAngleDeg,
   computeBearingDeg,
+  computeLookAheadBearing,
   nextAdaptiveDuration,
   stepLiveVehicleMotion,
 } from './live-motion';
@@ -62,4 +63,30 @@ const curved = catmullRomSpline(
 );
 assert.ok(curved.length > filtered.length, 'Spline should subdivide into smooth curve points');
 
-console.log('✅ All 4 SmartTraceReasoner & Continuous Live Motion tests passed!');
+// 5. Look-ahead bearing ignores <8m micro-noise & smoothly tracks roundabout curves
+const curvePts: [number, number][] = [
+  [33.5731, -7.5898],
+  [33.57314, -7.58979], // 4.5m micro step
+  [33.57322, -7.58970], // curving East-Northeast around roundabout
+  [33.57325, -7.58955], // >16m East
+];
+const brgCurve = computeLookAheadBearing(curvePts, 0, curvePts[0][0], curvePts[0][1], 16, 8, 0);
+assert.ok(brgCurve > 30 && brgCurve < 90, `Look-ahead bearing should anticipate curve (${brgCurve})`);
+
+const jitterPts: [number, number][] = [
+  [33.5731, -7.5898],
+  [33.57312, -7.58982], // <8m jitter
+];
+const brgJitter = computeLookAheadBearing(jitterPts, 0, jitterPts[0][0], jitterPts[0][1], 16, 8, 125);
+assert.equal(brgJitter, 125, 'Should hold fallback bearing when total look-ahead < 8m');
+
+// 6. Filter removes 1-point GPS glitch bounce (out >30m and back)
+const bounced = filterGpsJitter([
+  { latitude: 33.5731, longitude: -7.5898, speed: 30 },
+  { latitude: 33.5736, longitude: -7.5898, speed: 30 }, // 55m spike out
+  { latitude: 33.57312, longitude: -7.58981, speed: 30 }, // returns right back near start
+  { latitude: 33.5740, longitude: -7.5890, speed: 35 },
+]);
+assert.equal(bounced.length, 3, 'Should drop isolated 1-point GPS glitch bounce');
+
+console.log('✅ All 6 SmartTraceReasoner, Look-Ahead & Continuous Live Motion tests passed!');

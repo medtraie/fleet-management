@@ -21,7 +21,7 @@ export interface TraceurProfile {
 export const DEFAULT_TRACEUR_PROFILE: TraceurProfile = {
   iconType: 'sedan',
   color: '#f8fafc',
-  size: 30,
+  size: 28,
   colorByStatus: false,
   showPulse: true,
   rotateHeading: true,

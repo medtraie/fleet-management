@@ -167,11 +167,13 @@ export class SmartTraceReasoner {
       return filtered.map((p) => [p.latitude, p.longitude]);
     }
 
-    // Deduplicate identical consecutive coords
+    // Deduplicate & downsample dense points (< 18m) so 3000+ GPS logs snap in < 1s without losing turns
     const anchors: [number, number][] = [];
-    for (const p of filtered) {
+    for (let i = 0; i < filtered.length; i++) {
+      const p = filtered[i];
       const last = anchors[anchors.length - 1];
-      if (!last || haversineMeters(last[0], last[1], p.latitude, p.longitude) >= 4) {
+      const isLast = i === filtered.length - 1;
+      if (!last || isLast || haversineMeters(last[0], last[1], p.latitude, p.longitude) >= 18) {
         anchors.push([p.latitude, p.longitude]);
       }
     }

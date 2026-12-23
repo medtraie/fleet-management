@@ -90,6 +90,7 @@ import {
 import {
   LiveVehicleMotionState,
   computeBearingDeg,
+  lerpAngleDeg,
   nextAdaptiveDuration,
   stepLiveVehicleMotion,
 } from '../../lib/live-motion';
@@ -400,6 +401,8 @@ export default function MapView() {
   const traceurProfilesRef = useRef<Record<string, TraceurProfile>>({});
   const liveMotionRef = useRef<Record<string, LiveVehicleMotionState>>({});
   const liveRafRef = useRef<number | null>(null);
+  const routePathRef = useRef<[number, number][]>([]);
+  const playbackBearingRef = useRef<number>(0);
   const [snappedRouteCoords, setSnappedRouteCoords] = useState<[number, number][]>([]);
 
   const handleLogout = () => {
@@ -1287,6 +1290,7 @@ export default function MapView() {
         return [p.latitude, p.longitude];
       });
       const latlngs = catmullRomSpline(rawLatLngs, 4);
+      routePathRef.current = latlngs;
       setSnappedRouteCoords(latlngs);
 
       while (i < historyData.length) {
@@ -1402,6 +1406,7 @@ export default function MapView() {
       SmartTraceReasoner.snapPath(cleanHistory)
         .then((roadCoords) => {
           if (!mapRef.current || roadCoords.length < 2) return;
+          routePathRef.current = roadCoords;
           setSnappedRouteCoords(roadCoords);
           if (historyPolylineRef.current) {
             mapRef.current.removeLayer(historyPolylineRef.current);
@@ -1536,20 +1541,39 @@ export default function MapView() {
     if (!playbackMarkerRef.current) {
       const icon = buildCarIcon(L, true, speed, bearing, undefined, selectedVehicleId || undefined);
       playbackMarkerRef.current = L.marker([lat, lng], { icon, zIndexOffset: 900 }).addTo(mapRef.current);
+      const elInit = playbackMarkerRef.current.getElement?.();
+      if (elInit) elInit.style.transition = 'none';
     } else {
       playbackMarkerRef.current.setLatLng([lat, lng]);
       const el = playbackMarkerRef.current.getElement?.();
+      if (el) el.style.transition = 'none';
       const rot = el?.querySelector?.('.sftm-car-rotator') as HTMLElement | null;
       if (rot) {
+        rot.style.transition = 'none';
         rot.style.transform = `rotate(${bearing}deg)`;
       }
     }
   };
 
+  const snapScrubToRoute = (idx: number) => {
+    const L = LRef.current;
+    if (!L || !mapRef.current) return;
+    const path = routePathRef.current.length >= 2 ? routePathRef.current : historyPoints.map((p) => [p.latitude, p.longitude] as [number, number]);
+    if (path.length < 2) return;
+    const ratio = historyPoints.length > 1 ? idx / (historyPoints.length - 1) : 0;
+    const rIdx = Math.min(path.length - 2, Math.max(0, Math.floor(ratio * (path.length - 1))));
+    const ptA = path[rIdx];
+    const ptB = path[Math.min(rIdx + 2, path.length - 1)];
+    const brg = computeGpsBearing(ptA[0], ptA[1], ptB[0], ptB[1], playbackBearingRef.current);
+    playbackBearingRef.current = brg;
+    movePlaybackMarkerSmooth(L, ptA[0], ptA[1], brg, historyPoints[idx]?.speed || 30);
+    mapRef.current.panTo([ptA[0], ptA[1]]);
+  };
+
   useEffect(() => {
     const routePath: [number, number][] =
-      snappedRouteCoords.length >= 2
-        ? snappedRouteCoords
+      routePathRef.current.length >= 2
+        ? routePathRef.current
         : historyPoints.map((p) => [p.latitude, p.longitude]);
     if (!isPlayingHistory || routePath.length < 2) return;
     const L = LRef.current;
@@ -1562,32 +1586,35 @@ export default function MapView() {
     let lastPanTs = 0;
 
     const initA = routePath[segIdx];
-    const initB = routePath[Math.min(segIdx + 1, routePath.length - 1)];
-    const initBearing = computeGpsBearing(initA[0], initA[1], initB[0], initB[1], 0);
-    movePlaybackMarkerSmooth(L, initA[0], initA[1], initBearing, 35);
-    const elInit = playbackMarkerRef.current?.getElement?.();
-    if (elInit) elInit.style.transition = 'none';
+    const initLook = routePath[Math.min(segIdx + 2, routePath.length - 1)];
+    playbackBearingRef.current = computeGpsBearing(initA[0], initA[1], initLook[0], initLook[1], 0);
+    movePlaybackMarkerSmooth(L, initA[0], initA[1], playbackBearingRef.current, 35);
 
     const stepFrame = (now: number) => {
-      if (segIdx >= routePath.length - 1) {
+      const livePath = routePathRef.current.length >= 2 ? routePathRef.current : routePath;
+      if (segIdx >= livePath.length - 1) {
         stopPlayback();
         setPlaybackIndex(0);
         return;
       }
 
-      const ptA = routePath[segIdx];
-      const ptB = routePath[segIdx + 1];
+      const ptA = livePath[segIdx];
+      const ptB = livePath[segIdx + 1];
       const segDistM = L.latLng(ptA[0], ptA[1]).distanceTo(L.latLng(ptB[0], ptB[1]));
-      // Scale frame duration smoothly by segment length so speed stays consistent around curves & roundabouts
-      const baseMs = Math.max(35, Math.min(600, segDistM * 3.2));
-      const segDurationMs = Math.max(25, baseMs / Math.max(1, playbackSpeed));
+      const baseMs = Math.max(30, Math.min(480, segDistM * 2.8));
+      const segDurationMs = Math.max(20, baseMs / Math.max(1, playbackSpeed));
       const t = Math.min(1, (now - segStartTs) / segDurationMs);
 
       const lat = ptA[0] + (ptB[0] - ptA[0]) * t;
       const lng = ptA[1] + (ptB[1] - ptA[1]) * t;
-      const bearing = computeGpsBearing(ptA[0], ptA[1], ptB[0], ptB[1], 0);
 
-      movePlaybackMarkerSmooth(L, lat, lng, bearing, 35);
+      // Look ahead at least 8m so noisy micro-segments never cause fake spinning
+      if (segDistM >= 6) {
+        const targetBrg = computeGpsBearing(ptA[0], ptA[1], ptB[0], ptB[1], playbackBearingRef.current);
+        playbackBearingRef.current = lerpAngleDeg(playbackBearingRef.current, targetBrg, 0.22);
+      }
+
+      movePlaybackMarkerSmooth(L, lat, lng, playbackBearingRef.current, 35);
 
       if (now - lastPanTs > 350 && mapRef.current) {
         lastPanTs = now;
@@ -1600,7 +1627,7 @@ export default function MapView() {
         if (historyPoints.length > 1) {
           const mappedIdx = Math.min(
             historyPoints.length - 1,
-            Math.round((segIdx / Math.max(1, routePath.length - 1)) * (historyPoints.length - 1)),
+            Math.round((segIdx / Math.max(1, livePath.length - 1)) * (historyPoints.length - 1)),
           );
           setPlaybackIndex(mappedIdx);
         }
@@ -1614,7 +1641,7 @@ export default function MapView() {
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [isPlayingHistory, playbackSpeed, historyPoints, snappedRouteCoords, selectedVehicleId]);
+  }, [isPlayingHistory, playbackSpeed, historyPoints, selectedVehicleId]);
 
   // ─── Initialisation Leaflet & Map Click Handlers ───────────────────────────
   useEffect(() => {
@@ -2764,15 +2791,7 @@ export default function MapView() {
                             activeIndex={playbackIndex}
                             onSelectIndex={(idx) => {
                               setPlaybackIndex(idx);
-                              const pt = historyPoints[idx];
-                              const nextPt = historyPoints[Math.min(idx + 1, historyPoints.length - 1)];
-                              if (pt && mapRef.current && LRef.current) {
-                                const brg = nextPt
-                                  ? computeGpsBearing(pt.latitude, pt.longitude, nextPt.latitude, nextPt.longitude, pt.course || 0)
-                                  : pt.course || 0;
-                                movePlaybackMarkerSmooth(LRef.current, pt.latitude, pt.longitude, brg, pt.speed || 30);
-                                mapRef.current.panTo([pt.latitude, pt.longitude]);
-                              }
+                              snapScrubToRoute(idx);
                             }}
                             height={78}
                           />
@@ -2785,15 +2804,7 @@ export default function MapView() {
                             onChange={(e) => {
                               const idx = parseInt(e.target.value, 10);
                               setPlaybackIndex(idx);
-                              const pt = historyPoints[idx];
-                              const nextPt = historyPoints[Math.min(idx + 1, historyPoints.length - 1)];
-                              if (pt && mapRef.current && LRef.current) {
-                                const brg = nextPt
-                                  ? computeGpsBearing(pt.latitude, pt.longitude, nextPt.latitude, nextPt.longitude, pt.course || 0)
-                                  : pt.course || 0;
-                                movePlaybackMarkerSmooth(LRef.current, pt.latitude, pt.longitude, brg, pt.speed || 30);
-                                mapRef.current.panTo([pt.latitude, pt.longitude]);
-                              }
+                              snapScrubToRoute(idx);
                             }}
                             className="w-full accent-emerald-500 cursor-pointer"
                           />

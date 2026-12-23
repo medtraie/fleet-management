@@ -87,6 +87,12 @@ import {
   filterGpsJitter,
   catmullRomSpline,
 } from '../../lib/smart-trace-reasoner';
+import {
+  LiveVehicleMotionState,
+  computeBearingDeg,
+  nextAdaptiveDuration,
+  stepLiveVehicleMotion,
+} from '../../lib/live-motion';
 import { SFTM_LANGUAGES, SFTM_DICT, SftmLang } from '../../lib/sftm-i18n';
 import {
   SftmBentoCockpit,
@@ -392,6 +398,8 @@ export default function MapView() {
   const [commandSentStatus, setCommandSentStatus] = useState<string | null>(null);
   const addressCacheRef = useRef<{ [key: string]: string }>({});
   const traceurProfilesRef = useRef<Record<string, TraceurProfile>>({});
+  const liveMotionRef = useRef<Record<string, LiveVehicleMotionState>>({});
+  const liveRafRef = useRef<number | null>(null);
   const [snappedRouteCoords, setSnappedRouteCoords] = useState<[number, number][]>([]);
 
   const handleLogout = () => {
@@ -485,30 +493,145 @@ export default function MapView() {
     `;
   };
 
+  const ensureLiveAnimatorRunning = () => {
+    if (liveRafRef.current !== null) return;
+    const tick = (nowMs: number) => {
+      let anyActive = false;
+      const entries = Object.entries(liveMotionRef.current);
+      for (const [vid, st] of entries) {
+        const marker = markersRef.current[vid];
+        if (!marker) continue;
+        const prof = traceurProfilesRef.current[vid] || DEFAULT_TRACEUR_PROFILE;
+        if (prof.smoothMove === false) continue;
+
+        const res = stepLiveVehicleMotion(st, nowMs);
+        if (res.active) anyActive = true;
+        marker.setLatLng([res.lat, res.lng]);
+        const el = marker.getElement?.();
+        if (el) {
+          el.style.transition = 'none';
+          const rot = el.querySelector?.('.sftm-car-rotator') as HTMLElement | null;
+          if (rot && prof.rotateHeading !== false) {
+            rot.style.transition = 'none';
+            rot.style.transform = `rotate(${res.bearing}deg)`;
+          }
+        }
+      }
+      if (anyActive) {
+        liveRafRef.current = requestAnimationFrame(tick);
+      } else {
+        liveRafRef.current = null;
+      }
+    };
+    liveRafRef.current = requestAnimationFrame(tick);
+  };
+
   const upsertVehicleMarker = (L: any, parsedData: TelemetryUpdate, showLabel = showLabelsOnMap, showTail = showTailsOnMap) => {
     if (!mapRef.current) return;
     const markerKey = parsedData.vehicleId;
     const existingMarker = markersRef.current[markerKey];
     const cacheKey = `${parsedData.latitude.toFixed(4)},${parsedData.longitude.toFixed(4)}`;
     const cachedAddress = addressCacheRef.current[cacheKey];
+    const prof = traceurProfilesRef.current[markerKey] || DEFAULT_TRACEUR_PROFILE;
+
+    const nowMs = performance.now();
+    const prevMotion = liveMotionRef.current[markerKey];
+    const startLat = prevMotion ? prevMotion.curLat : parsedData.latitude;
+    const startLng = prevMotion ? prevMotion.curLng : parsedData.longitude;
+    const startBearing = prevMotion ? prevMotion.curBearing : parsedData.course || 0;
+    const targetBearing = computeBearingDeg(
+      startLat,
+      startLng,
+      parsedData.latitude,
+      parsedData.longitude,
+      parsedData.course || startBearing,
+    );
+
+    const measuredDelta = prevMotion ? nowMs - prevMotion.lastPacketTimeMs : 8000;
+    const { avgMs, durationMs } = nextAdaptiveDuration(prevMotion?.avgIntervalMs || 8000, measuredDelta);
+
     const carIcon = buildCarIcon(
       L,
       parsedData.ignition,
       parsedData.speed,
-      parsedData.course,
+      targetBearing,
       showLabel ? parsedData.name : undefined,
       parsedData.vehicleId,
     );
 
     if (existingMarker) {
-      existingMarker.setLatLng([parsedData.latitude, parsedData.longitude]);
-      existingMarker.setIcon(carIcon);
+      if (prof.smoothMove === false) {
+        existingMarker.setLatLng([parsedData.latitude, parsedData.longitude]);
+        existingMarker.setIcon(carIcon);
+      } else {
+        // Update label/status badge only if speed/ignition/label changed significantly, preserving smooth position
+        const distM = L.latLng(startLat, startLng).distanceTo(L.latLng(parsedData.latitude, parsedData.longitude));
+        if (distM > 5000 || !prevMotion) {
+          existingMarker.setLatLng([parsedData.latitude, parsedData.longitude]);
+          existingMarker.setIcon(carIcon);
+        } else {
+          // Update label text in-place if present without destroying marker DOM
+          const el = existingMarker.getElement?.();
+          const badge = el?.querySelector?.('div > div') as HTMLElement | null;
+          if (showLabel && badge && badge.textContent?.includes('km/h')) {
+            badge.innerHTML = `${parsedData.name} • <span style="color:#34d399">${parsedData.speed.toFixed(0)} km/h</span>`;
+          }
+        }
+        const nextState: LiveVehicleMotionState = {
+          startLat,
+          startLng,
+          targetLat: parsedData.latitude,
+          targetLng: parsedData.longitude,
+          curLat: startLat,
+          curLng: startLng,
+          startBearing,
+          targetBearing,
+          curBearing: startBearing,
+          speedKmh: parsedData.speed,
+          ignition: parsedData.ignition,
+          startTimeMs: nowMs,
+          durationMs,
+          lastPacketTimeMs: nowMs,
+          avgIntervalMs: avgMs,
+        };
+        liveMotionRef.current[markerKey] = nextState;
+        if (distM >= 15 && distM <= 3000) {
+          SmartTraceReasoner.snapPath([
+            { latitude: startLat, longitude: startLng, speed: parsedData.speed },
+            { latitude: parsedData.latitude, longitude: parsedData.longitude, speed: parsedData.speed },
+          ])
+            .then((snapped) => {
+              if (snapped.length >= 2 && liveMotionRef.current[markerKey] === nextState) {
+                nextState.path = snapped;
+              }
+            })
+            .catch(() => {});
+        }
+        ensureLiveAnimatorRunning();
+      }
       if (cachedAddress) existingMarker.setPopupContent(buildPopupHtml(parsedData, cachedAddress));
     } else if (showObjectsOnMap) {
       const marker = L.marker([parsedData.latitude, parsedData.longitude], { icon: carIcon }).addTo(mapRef.current);
       marker.bindPopup(buildPopupHtml(parsedData, cachedAddress));
       marker.on('click', () => setSelectedVehicleId(parsedData.vehicleId));
       markersRef.current[markerKey] = marker;
+      liveMotionRef.current[markerKey] = {
+        startLat: parsedData.latitude,
+        startLng: parsedData.longitude,
+        targetLat: parsedData.latitude,
+        targetLng: parsedData.longitude,
+        curLat: parsedData.latitude,
+        curLng: parsedData.longitude,
+        startBearing: parsedData.course || 0,
+        targetBearing: parsedData.course || 0,
+        curBearing: parsedData.course || 0,
+        speedKmh: parsedData.speed,
+        ignition: parsedData.ignition,
+        startTimeMs: nowMs,
+        durationMs: 8000,
+        lastPacketTimeMs: nowMs,
+        avgIntervalMs: 8000,
+      };
     }
 
     // Update live movement tail (SmartTraceReasoner: Jitter Filter + Spline + OSRM Road Snapping)

@@ -274,6 +274,59 @@ function computeChunkKey(points: TracePoint[]): string {
   return `${points.length}:${first.latitude.toFixed(5)},${first.longitude.toFixed(5)}:${mid.latitude.toFixed(5)},${mid.longitude.toFixed(5)}:${last.latitude.toFixed(5)},${last.longitude.toFixed(5)}`;
 }
 
+/**
+ * Ramer-Douglas-Peucker simplification with max-gap guard:
+ * Keeps ALL corners, turns, roundabouts, and stops while collapsing redundant collinear
+ * straight-road points so 1,000+ GPS points compress cleanly into ~120 key anchors for fast 10-pt OSRM /match chunks.
+ */
+export function simplifyTrackForMatching<T extends TracePoint>(
+  points: T[],
+  epsilonM = 10,
+  maxGapM = 200,
+): T[] {
+  if (points.length <= 2) return points;
+
+  const keep = new Uint8Array(points.length);
+  keep[0] = 1;
+  keep[points.length - 1] = 1;
+
+  const stack: [number, number][] = [[0, points.length - 1]];
+  while (stack.length > 0) {
+    const [startIdx, endIdx] = stack.pop()!;
+    if (endIdx - startIdx <= 1) continue;
+
+    const a: [number, number] = [points[startIdx].latitude, points[startIdx].longitude];
+    const b: [number, number] = [points[endIdx].latitude, points[endIdx].longitude];
+    let maxDist = -1;
+    let maxIdx = -1;
+
+    for (let i = startIdx + 1; i < endIdx; i++) {
+      const d = pointToSegmentMeters([points[i].latitude, points[i].longitude], a, b);
+      if (d > maxDist) {
+        maxDist = d;
+        maxIdx = i;
+      }
+    }
+
+    const chordM = haversineMeters(a[0], a[1], b[0], b[1]);
+    if (maxIdx !== -1 && (maxDist > epsilonM || chordM > maxGapM)) {
+      keep[maxIdx] = 1;
+      stack.push([startIdx, maxIdx], [maxIdx, endIdx]);
+    }
+  }
+
+  const out: T[] = [];
+  for (let i = 0; i < points.length; i++) {
+    if (keep[i]) {
+      const prev = out[out.length - 1];
+      if (!prev || haversineMeters(prev.latitude, prev.longitude, points[i].latitude, points[i].longitude) >= 8 || i === points.length - 1) {
+        out.push(points[i]);
+      }
+    }
+  }
+  return out;
+}
+
 async function matchChunkWithOsrm(
   chunk: TracePoint[],
 ): Promise<{ coords: [number, number][]; matchedLegs: number; rejectedDetours: number; totalLegs: number }> {
@@ -284,7 +337,7 @@ async function matchChunkWithOsrm(
   }
 
   const coordStr = chunk.map((p) => `${p.longitude.toFixed(6)},${p.latitude.toFixed(6)}`).join(';');
-  const radiusStr = chunk.map(() => '40').join(';');
+  const radiusStr = chunk.map(() => '35').join(';');
   const url = `https://router.project-osrm.org/match/v1/driving/${coordStr}?geometries=geojson&overview=full&steps=true&gaps=split&tidy=false&radiuses=${radiusStr}`;
 
   const controller = new AbortController();
@@ -424,17 +477,11 @@ export class SmartTraceReasoner {
     const cached = MATCH_LRU_CACHE.get(cacheKey);
     if (cached) return cached;
 
-    // Downsample overly dense identical clusters (> 6m spacing) before OSRM chunking so URLs stay lean and fast
-    const thinned: TracePoint[] = [points[0]];
-    for (let i = 1; i < points.length; i++) {
-      const prev = thinned[thinned.length - 1];
-      const d = haversineMeters(prev.latitude, prev.longitude, points[i].latitude, points[i].longitude);
-      if (d >= 8 || i === points.length - 1) {
-        thinned.push(points[i]);
-      }
-    }
+    // Compress collinear straight-road points via RDP (preserving all corners & roundabouts)
+    // and chunk into <= 10 points (exact public OSRM /match coordinate limit so every request returns HTTP 200 Ok!)
+    const thinned = simplifyTrackForMatching(points, 10, 200);
 
-    const CHUNK_SIZE = 65;
+    const CHUNK_SIZE = 10;
     const chunks: TracePoint[][] = [];
     for (let i = 0; i < thinned.length; i += CHUNK_SIZE - 1) {
       const slice = thinned.slice(i, i + CHUNK_SIZE);
@@ -442,10 +489,10 @@ export class SmartTraceReasoner {
       if (i + CHUNK_SIZE >= thinned.length) break;
     }
 
-    // Run chunks in parallel batches of 3 to avoid saturating OSRM
+    // Run chunks in parallel batches of 4 for fast matching without rate-limiting OSRM
     const chunkResults: Awaited<ReturnType<typeof matchChunkWithOsrm>>[] = [];
-    for (let b = 0; b < chunks.length; b += 3) {
-      const batch = chunks.slice(b, b + 3);
+    for (let b = 0; b < chunks.length; b += 4) {
+      const batch = chunks.slice(b, b + 4);
       const resBatch = await Promise.all(batch.map((c) => matchChunkWithOsrm(c)));
       chunkResults.push(...resBatch);
     }

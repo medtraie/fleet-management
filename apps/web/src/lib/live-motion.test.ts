@@ -6,7 +6,12 @@ import {
   nextAdaptiveDuration,
   stepLiveVehicleMotion,
 } from './live-motion';
-import { filterGpsJitter, catmullRomSpline } from './smart-trace-reasoner';
+import {
+  filterGpsJitter,
+  catmullRomSpline,
+  validateMatchedLeg,
+  snapPointToPath,
+} from './smart-trace-reasoner';
 
 // 1. Shortest-arc heading interpolation (350° -> 10° must pass through 0°, never -340°)
 const midAngle = lerpAngleDeg(350, 10, 0.5);
@@ -89,4 +94,31 @@ const bounced = filterGpsJitter([
 ]);
 assert.equal(bounced.length, 3, 'Should drop isolated 1-point GPS glitch bounce');
 
-console.log('✅ All 6 SmartTraceReasoner, Look-Ahead & Continuous Live Motion tests passed!');
+// 7. Guardrail PASSES genuine roundabout arc (smooth 90-degree curve, ratio ~1.5x)
+const pRoundA: [number, number] = [33.5730, -7.5898];
+const pRoundB: [number, number] = [33.5734, -7.5894];
+const roundaboutArc: [number, number][] = [
+  [33.5730, -7.5898],
+  [33.57322, -7.58978],
+  [33.57336, -7.58964],
+  [33.5734, -7.5894],
+];
+const roundCheck = validateMatchedLeg(pRoundA, pRoundB, roundaboutArc);
+assert.equal(roundCheck.valid, true, `Genuine roundabout arc must pass guardrail (${roundCheck.reason})`);
+
+// 8. Guardrail REJECTS fake around-the-block one-way detour (e.g. DECO SAMIR square loop!)
+const fakeBlockDetour: [number, number][] = [
+  [33.5730, -7.5898],
+  [33.5730, -7.5880], // 165m East
+  [33.5745, -7.5880], // 165m North
+  [33.5745, -7.5898], // 165m West
+  [33.5734, -7.5894], // returns near B (total ~620m for 55m direct!)
+];
+const detourCheck = validateMatchedLeg(pRoundA, pRoundB, fakeBlockDetour);
+assert.equal(detourCheck.valid, false, 'Fake around-the-block one-way detour MUST be rejected');
+
+// 9. snapPointToPath pulls building-offset pin (<45m) neatly onto asphalt road
+const snappedPin = snapPointToPath(33.57325, -7.58960, roundaboutArc, 45);
+assert.deepEqual(snappedPin, [33.57336, -7.58964], 'Pin within 45m should snap onto matched road vertex');
+
+console.log('✅ All 9 SmartTraceReasoner, Guarded Map-Matching & Continuous Live Motion tests passed!');

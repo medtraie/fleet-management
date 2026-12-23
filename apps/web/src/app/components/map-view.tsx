@@ -86,6 +86,7 @@ import {
   SmartTraceReasoner,
   filterGpsJitter,
   catmullRomSpline,
+  snapPointToPath,
 } from '../../lib/smart-trace-reasoner';
 import {
   LiveVehicleMotionState,
@@ -407,9 +408,16 @@ export default function MapView() {
   });
   const [customEnd, setCustomEnd] = useState(() => new Date().toISOString().slice(0, 16));
   const [historySmoothCurves, setHistorySmoothCurves] = useState(true);
+  const [historyRoadMatch, setHistoryRoadMatch] = useState(true);
   const [historyFilterJitter, setHistoryFilterJitter] = useState(true);
   const [historyColorBySpeed, setHistoryColorBySpeed] = useState(false);
   const [historyShowNumbers, setHistoryShowNumbers] = useState(true);
+  const [historyMatchStatus, setHistoryMatchStatus] = useState<{
+    loading: boolean;
+    matchedPct: number;
+    rejectedDetours: number;
+    mode: string;
+  } | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>('smart');
   const cameraModeRef = useRef<CameraMode>('smart');
   const lastCameraPanTsRef = useRef<number>(0);
@@ -1411,18 +1419,29 @@ export default function MapView() {
       // Segment history into GPSWOX-style alternating Drives (Départ 1, 2...) & Stops (Arrêt 1, 2...)
       let i = 0;
       const cleanHistory = historyFilterJitter ? filterGpsJitter(historyData) : historyData;
-      const rawLatLngs: [number, number][] = cleanHistory.map((p: any, idx: number) => {
+      cleanHistory.forEach((p: any, idx: number) => {
         if (p.speed > maxSpd) maxSpd = p.speed;
         totalSpd += p.speed;
         if (idx > 0) {
           const prev = cleanHistory[idx - 1];
           totalDist += L.latLng(prev.latitude, prev.longitude).distanceTo(L.latLng(p.latitude, p.longitude)) / 1000;
         }
-        return [p.latitude, p.longitude];
       });
-      const latlngs = historySmoothCurves ? catmullRomSpline(rawLatLngs, 4) : rawLatLngs;
+
+      setHistoryMatchStatus({ loading: true, matchedPct: 0, rejectedDetours: 0, mode: 'loading' });
+      const matchRes = await SmartTraceReasoner.matchRouteWithGuardrails(cleanHistory, {
+        enableRoadMatch: historyRoadMatch,
+        smoothFallback: historySmoothCurves,
+      });
+      const latlngs = matchRes.coords;
       routePathRef.current = latlngs;
       setSnappedRouteCoords(latlngs);
+      setHistoryMatchStatus({
+        loading: false,
+        matchedPct: matchRes.totalLegs > 0 ? Math.round((matchRes.matchedLegs / matchRes.totalLegs) * 100) : 0,
+        rejectedDetours: matchRes.rejectedDetours,
+        mode: matchRes.mode,
+      });
 
       while (i < historyData.length) {
         const cur = historyData[i];
@@ -1516,8 +1535,11 @@ export default function MapView() {
         });
       }
 
-      // Sequential GPSWOX numbering 1..N
-      const numbered = checkpoints.map((c, idx) => ({ ...c, num: idx + 1 }));
+      // Sequential GPSWOX numbering 1..N (snapped within 45m onto matched asphalt road so pins stay off buildings)
+      const numbered = checkpoints.map((c, idx) => {
+        const [snappedLat, snappedLng] = snapPointToPath(c.lat, c.lng, latlngs, 45);
+        return { ...c, lat: snappedLat, lng: snappedLng, num: idx + 1 };
+      });
       setHistoryStopsList(numbered);
 
       setHistoryStats({
@@ -1530,20 +1552,22 @@ export default function MapView() {
       const routeLayers: any[] = [
         L.polyline(latlngs, { color: '#050811', weight: 8, opacity: 0.55, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
       ];
-      if (historyColorBySpeed && cleanHistory.length >= 2) {
-        for (let sIdx = 0; sIdx < cleanHistory.length - 1; sIdx++) {
-          const a = cleanHistory[sIdx];
-          const b = cleanHistory[sIdx + 1];
-          const spd = Math.max(Number(a.speed || 0), Number(b.speed || 0));
+      if (historyColorBySpeed && latlngs.length >= 2 && cleanHistory.length >= 2) {
+        for (let sIdx = 0; sIdx < latlngs.length - 1; sIdx++) {
+          const hIdx = Math.min(
+            cleanHistory.length - 1,
+            Math.round((sIdx / Math.max(1, latlngs.length - 1)) * (cleanHistory.length - 1)),
+          );
+          const spd = Number(cleanHistory[hIdx]?.speed || 0);
           const segColor = spd > 85 ? '#ef4444' : spd > 50 ? '#f59e0b' : '#10b981';
           routeLayers.push(
-            L.polyline(
-              [
-                [a.latitude, a.longitude],
-                [b.latitude, b.longitude],
-              ],
-              { color: segColor, weight: 4.5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' },
-            ),
+            L.polyline([latlngs[sIdx], latlngs[sIdx + 1]], {
+              color: segColor,
+              weight: 4.5,
+              opacity: 0.95,
+              lineCap: 'round',
+              lineJoin: 'round',
+            }),
           );
         }
       } else {
@@ -1636,6 +1660,7 @@ export default function MapView() {
       mapRef.current.fitBounds(polyline.getBounds(), { padding: [60, 60], maxZoom: 16 });
       setTimeout(() => mapRef.current?.invalidateSize?.(), 200);
     } catch (err) {
+      setHistoryMatchStatus(null);
       console.error('Erreur historique:', err);
     }
   };
@@ -1644,6 +1669,7 @@ export default function MapView() {
     stopPlayback();
     setHistoryPoints([]);
     setHistoryStopsList([]);
+    setHistoryMatchStatus(null);
     setPlaybackIndex(0);
     if (historyPolylineRef.current && mapRef.current) {
       mapRef.current.removeLayer(historyPolylineRef.current);
@@ -2969,6 +2995,17 @@ export default function MapView() {
                       <div className="grid grid-cols-2 gap-1.5 pt-0.5 text-[10px]">
                         <button
                           type="button"
+                          onClick={() => setHistoryRoadMatch((v) => !v)}
+                          className={`col-span-2 px-2.5 py-1.5 rounded-xl border font-extrabold cursor-pointer transition-all ${
+                            historyRoadMatch
+                              ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200'
+                              : 'bg-white/[0.03] border-white/[0.08] text-slate-400'
+                          }`}
+                        >
+                          {historyRoadMatch ? '✓ ' : ''}Alignement Route &amp; Ronds-points (Anti-Détour)
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setHistorySmoothCurves((v) => !v)}
                           className={`px-2 py-1.5 rounded-xl border font-bold cursor-pointer transition-all ${
                             historySmoothCurves
@@ -3037,11 +3074,27 @@ export default function MapView() {
 
                       <button
                         onClick={() => selectedVehicleId && drawHistory(selectedVehicleId, historyRange)}
-                        disabled={!selectedVehicleId}
+                        disabled={!selectedVehicleId || !!historyMatchStatus?.loading}
                         className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
-                        <Navigation className="w-3.5 h-3.5" /> Tracer l&apos;itinéraire
+                        <Navigation className="w-3.5 h-3.5" />{' '}
+                        {historyMatchStatus?.loading ? 'Alignement sur les routes...' : "Tracer l'itinéraire"}
                       </button>
+
+                      {historyMatchStatus && !historyMatchStatus.loading && (
+                        <div className="text-[10px] px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-emerald-500/30 flex items-center justify-between text-emerald-300 font-semibold">
+                          <span>
+                            {historyMatchStatus.mode === 'road_matched'
+                              ? `🛣️ ${historyMatchStatus.matchedPct}% aligné route`
+                              : '📐 Courbe GPS lissée (Catmull-Rom)'}
+                          </span>
+                          {historyMatchStatus.rejectedDetours > 0 && (
+                            <span className="text-amber-300 font-bold">
+                              🛡️ {historyMatchStatus.rejectedDetours} détour(s) bloqué(s)
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {historyPoints.length > 0 && (

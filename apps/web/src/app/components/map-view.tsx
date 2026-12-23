@@ -82,6 +82,11 @@ import {
   DEFAULT_TRACEUR_PROFILE,
   TraceurProfile,
 } from '../../lib/traceur-icons';
+import {
+  SmartTraceReasoner,
+  filterGpsJitter,
+  catmullRomSpline,
+} from '../../lib/smart-trace-reasoner';
 import { SFTM_LANGUAGES, SFTM_DICT, SftmLang } from '../../lib/sftm-i18n';
 import {
   SftmBentoCockpit,
@@ -387,6 +392,7 @@ export default function MapView() {
   const [commandSentStatus, setCommandSentStatus] = useState<string | null>(null);
   const addressCacheRef = useRef<{ [key: string]: string }>({});
   const traceurProfilesRef = useRef<Record<string, TraceurProfile>>({});
+  const [snappedRouteCoords, setSnappedRouteCoords] = useState<[number, number][]>([]);
 
   const handleLogout = () => {
     localStorage.removeItem('access_token');
@@ -505,24 +511,59 @@ export default function MapView() {
       markersRef.current[markerKey] = marker;
     }
 
-    // Update live movement tail (breadcrumb trail)
+    // Update live movement tail (SmartTraceReasoner: Jitter Filter + Spline + OSRM Road Snapping)
     const prevTail = tailsDataRef.current[markerKey] || [];
     const lastPt = prevTail[prevTail.length - 1];
-    if (!lastPt || lastPt[0] !== parsedData.latitude || lastPt[1] !== parsedData.longitude) {
+    const distFromLastM = lastPt
+      ? L.latLng(lastPt[0], lastPt[1]).distanceTo(L.latLng(parsedData.latitude, parsedData.longitude))
+      : 999;
+    // GPS Jitter Filter: ignore < 5m drift when stationary
+    const passJitter = !(parsedData.speed <= 2 && distFromLastM < 5);
+
+    if (passJitter && (!lastPt || distFromLastM >= 3)) {
       const nextTail = [...prevTail.slice(-24), [parsedData.latitude, parsedData.longitude] as [number, number]];
       tailsDataRef.current[markerKey] = nextTail;
 
-      if (tailLayersRef.current[markerKey]) {
-        mapRef.current.removeLayer(tailLayersRef.current[markerKey]);
-        delete tailLayersRef.current[markerKey];
-      }
+      const drawTailGroup = (coords: [number, number][]) => {
+        if (!mapRef.current) return;
+        if (tailLayersRef.current[markerKey]) {
+          mapRef.current.removeLayer(tailLayersRef.current[markerKey]);
+          delete tailLayersRef.current[markerKey];
+        }
+        if (showTail && coords.length >= 2) {
+          tailLayersRef.current[markerKey] = L.layerGroup([
+            L.polyline(coords, {
+              color: '#050811',
+              weight: 6.5,
+              opacity: 0.45,
+              lineCap: 'round',
+              lineJoin: 'round',
+              smoothFactor: 1.0,
+            }),
+            L.polyline(coords, {
+              color: '#10b981',
+              weight: 3.5,
+              opacity: 0.9,
+              lineCap: 'round',
+              lineJoin: 'round',
+              smoothFactor: 1.0,
+            }),
+          ]).addTo(mapRef.current);
+        }
+      };
+
+      // Instant local spline preview, then background OSRM road snap (with LRU Cache)
+      drawTailGroup(catmullRomSpline(nextTail, 4));
       if (showTail && nextTail.length >= 2) {
-        tailLayersRef.current[markerKey] = L.polyline(nextTail, {
-          color: '#10b981',
-          weight: 3,
-          opacity: 0.7,
-          dashArray: '6, 6',
-        }).addTo(mapRef.current);
+        SmartTraceReasoner.snapPath(
+          nextTail.map(([latitude, longitude]) => ({ latitude, longitude, speed: parsedData.speed })),
+        )
+          .then((snapped) => {
+            if (snapped.length >= 2 && tailsDataRef.current[markerKey] === nextTail) {
+              drawTailGroup(snapped);
+            }
+          })
+          .catch(() => {});
       }
     }
 
@@ -1112,19 +1153,8 @@ export default function MapView() {
 
       // Segment history into GPSWOX-style alternating Drives (Départ 1, 2...) & Stops (Arrêt 1, 2...)
       let i = 0;
-      const cleanHistory = historyData.filter((p: any, idx: number, arr: any[]) => {
-        if (!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) return false;
-        if (Math.abs(p.latitude) < 0.01 && Math.abs(p.longitude) < 0.01) return false;
-        if (idx > 0) {
-          const prev = arr[idx - 1];
-          const dtSec = prev.timestamp && p.timestamp ? Math.abs(new Date(p.timestamp).getTime() - new Date(prev.timestamp).getTime()) / 1000 : 60;
-          const jumpKm = L.latLng(prev.latitude, prev.longitude).distanceTo(L.latLng(p.latitude, p.longitude)) / 1000;
-          if (dtSec < 15 && jumpKm > 10) return false;
-        }
-        return true;
-      });
-
-      const latlngs = cleanHistory.map((p: any, idx: number) => {
+      const cleanHistory = filterGpsJitter(historyData);
+      const rawLatLngs: [number, number][] = cleanHistory.map((p: any, idx: number) => {
         if (p.speed > maxSpd) maxSpd = p.speed;
         totalSpd += p.speed;
         if (idx > 0) {
@@ -1133,6 +1163,8 @@ export default function MapView() {
         }
         return [p.latitude, p.longitude];
       });
+      const latlngs = catmullRomSpline(rawLatLngs, 4);
+      setSnappedRouteCoords(latlngs);
 
       while (i < historyData.length) {
         const cur = historyData[i];
@@ -1242,6 +1274,21 @@ export default function MapView() {
         L.polyline(latlngs, { color: '#10b981', weight: 4.5, opacity: 0.95, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
       ]).addTo(mapRef.current);
       historyPolylineRef.current = polyline;
+
+      // Background OSRM Road Snapping (100% faithful to tracker points + roundabouts)
+      SmartTraceReasoner.snapPath(cleanHistory)
+        .then((roadCoords) => {
+          if (!mapRef.current || roadCoords.length < 2) return;
+          setSnappedRouteCoords(roadCoords);
+          if (historyPolylineRef.current) {
+            mapRef.current.removeLayer(historyPolylineRef.current);
+          }
+          historyPolylineRef.current = L.layerGroup([
+            L.polyline(roadCoords, { color: '#050811', weight: 8, opacity: 0.6, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
+            L.polyline(roadCoords, { color: '#10b981', weight: 4.5, opacity: 0.95, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
+          ]).addTo(mapRef.current);
+        })
+        .catch(() => {});
 
       const wpGroup = L.layerGroup();
       for (const wp of numbered) {
@@ -1377,46 +1424,47 @@ export default function MapView() {
   };
 
   useEffect(() => {
-    if (!isPlayingHistory || historyPoints.length < 2) return;
+    const routePath: [number, number][] =
+      snappedRouteCoords.length >= 2
+        ? snappedRouteCoords
+        : historyPoints.map((p) => [p.latitude, p.longitude]);
+    if (!isPlayingHistory || routePath.length < 2) return;
     const L = LRef.current;
     if (!L || !mapRef.current) return;
 
     let rafId = 0;
-    let segIdx = playbackIndex >= historyPoints.length - 1 ? 0 : playbackIndex;
+    const ratio = historyPoints.length > 1 ? playbackIndex / (historyPoints.length - 1) : 0;
+    let segIdx = Math.min(routePath.length - 2, Math.max(0, Math.floor(ratio * (routePath.length - 1))));
     let segStartTs = performance.now();
     let lastPanTs = 0;
 
-    // Remove CSS transform transition on playback marker during 60fps rAF so it tracks frames with zero lag
-    const initPt = historyPoints[segIdx];
-    const initNext = historyPoints[Math.min(segIdx + 1, historyPoints.length - 1)];
-    const initBearing = computeGpsBearing(
-      initPt.latitude,
-      initPt.longitude,
-      initNext.latitude,
-      initNext.longitude,
-      initPt.course || 0,
-    );
-    movePlaybackMarkerSmooth(L, initPt.latitude, initPt.longitude, initBearing, initPt.speed || 30);
+    const initA = routePath[segIdx];
+    const initB = routePath[Math.min(segIdx + 1, routePath.length - 1)];
+    const initBearing = computeGpsBearing(initA[0], initA[1], initB[0], initB[1], 0);
+    movePlaybackMarkerSmooth(L, initA[0], initA[1], initBearing, 35);
     const elInit = playbackMarkerRef.current?.getElement?.();
     if (elInit) elInit.style.transition = 'none';
 
     const stepFrame = (now: number) => {
-      if (segIdx >= historyPoints.length - 1) {
+      if (segIdx >= routePath.length - 1) {
         stopPlayback();
         setPlaybackIndex(0);
         return;
       }
 
-      const ptA = historyPoints[segIdx];
-      const ptB = historyPoints[segIdx + 1];
-      const segDurationMs = Math.max(90, 720 / Math.max(1, playbackSpeed));
+      const ptA = routePath[segIdx];
+      const ptB = routePath[segIdx + 1];
+      const segDistM = L.latLng(ptA[0], ptA[1]).distanceTo(L.latLng(ptB[0], ptB[1]));
+      // Scale frame duration smoothly by segment length so speed stays consistent around curves & roundabouts
+      const baseMs = Math.max(35, Math.min(600, segDistM * 3.2));
+      const segDurationMs = Math.max(25, baseMs / Math.max(1, playbackSpeed));
       const t = Math.min(1, (now - segStartTs) / segDurationMs);
 
-      const lat = ptA.latitude + (ptB.latitude - ptA.latitude) * t;
-      const lng = ptA.longitude + (ptB.longitude - ptA.longitude) * t;
-      const bearing = computeGpsBearing(ptA.latitude, ptA.longitude, ptB.latitude, ptB.longitude, ptA.course || 0);
+      const lat = ptA[0] + (ptB[0] - ptA[0]) * t;
+      const lng = ptA[1] + (ptB[1] - ptA[1]) * t;
+      const bearing = computeGpsBearing(ptA[0], ptA[1], ptB[0], ptB[1], 0);
 
-      movePlaybackMarkerSmooth(L, lat, lng, bearing, ptA.speed || 30);
+      movePlaybackMarkerSmooth(L, lat, lng, bearing, 35);
 
       if (now - lastPanTs > 350 && mapRef.current) {
         lastPanTs = now;
@@ -1426,7 +1474,13 @@ export default function MapView() {
       if (t >= 1) {
         segIdx += 1;
         segStartTs = now;
-        setPlaybackIndex(segIdx);
+        if (historyPoints.length > 1) {
+          const mappedIdx = Math.min(
+            historyPoints.length - 1,
+            Math.round((segIdx / Math.max(1, routePath.length - 1)) * (historyPoints.length - 1)),
+          );
+          setPlaybackIndex(mappedIdx);
+        }
       }
 
       rafId = requestAnimationFrame(stepFrame);
@@ -1437,7 +1491,7 @@ export default function MapView() {
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [isPlayingHistory, playbackSpeed, historyPoints, selectedVehicleId]);
+  }, [isPlayingHistory, playbackSpeed, historyPoints, snappedRouteCoords, selectedVehicleId]);
 
   // ─── Initialisation Leaflet & Map Click Handlers ───────────────────────────
   useEffect(() => {

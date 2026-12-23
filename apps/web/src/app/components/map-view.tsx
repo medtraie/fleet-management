@@ -448,7 +448,7 @@ export default function MapView() {
           </style>
           ${labelBadge}
           ${prof.showPulse !== false ? `<div style="position:absolute;width:42px;height:42px;border-radius:50%;background:${glowColor};animation:${uid}-pulse 2.2s infinite ease-out;pointer-events:none;"></div>` : ''}
-          <div style="position:relative;z-index:10;transform:rotate(${rotation}deg);transition:transform 0.55s ease-out;display:flex;align-items:center;justify-content:center;">
+          <div class="sftm-car-rotator" style="position:relative;z-index:10;transform:rotate(${rotation}deg);transition:transform 0.35s ease-out;display:flex;align-items:center;justify-content:center;">
             ${svgHtml}
           </div>
         </div>
@@ -1112,11 +1112,23 @@ export default function MapView() {
 
       // Segment history into GPSWOX-style alternating Drives (Départ 1, 2...) & Stops (Arrêt 1, 2...)
       let i = 0;
-      const latlngs = historyData.map((p: any, idx: number) => {
+      const cleanHistory = historyData.filter((p: any, idx: number, arr: any[]) => {
+        if (!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) return false;
+        if (Math.abs(p.latitude) < 0.01 && Math.abs(p.longitude) < 0.01) return false;
+        if (idx > 0) {
+          const prev = arr[idx - 1];
+          const dtSec = prev.timestamp && p.timestamp ? Math.abs(new Date(p.timestamp).getTime() - new Date(prev.timestamp).getTime()) / 1000 : 60;
+          const jumpKm = L.latLng(prev.latitude, prev.longitude).distanceTo(L.latLng(p.latitude, p.longitude)) / 1000;
+          if (dtSec < 15 && jumpKm > 10) return false;
+        }
+        return true;
+      });
+
+      const latlngs = cleanHistory.map((p: any, idx: number) => {
         if (p.speed > maxSpd) maxSpd = p.speed;
         totalSpd += p.speed;
         if (idx > 0) {
-          const prev = historyData[idx - 1];
+          const prev = cleanHistory[idx - 1];
           totalDist += L.latLng(prev.latitude, prev.longitude).distanceTo(L.latLng(p.latitude, p.longitude)) / 1000;
         }
         return [p.latitude, p.longitude];
@@ -1225,7 +1237,10 @@ export default function MapView() {
         stopCount,
       });
 
-      const polyline = L.polyline(latlngs, { color: '#10b981', weight: 5, opacity: 0.92 }).addTo(mapRef.current);
+      const polyline = L.layerGroup([
+        L.polyline(latlngs, { color: '#050811', weight: 8, opacity: 0.55, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
+        L.polyline(latlngs, { color: '#10b981', weight: 4.5, opacity: 0.95, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
+      ]).addTo(mapRef.current);
       historyPolylineRef.current = polyline;
 
       const wpGroup = L.layerGroup();
@@ -1334,38 +1349,95 @@ export default function MapView() {
     }
   };
 
+  const computeGpsBearing = (lat1: number, lng1: number, lat2: number, lng2: number, fallback = 0) => {
+    const dLat = Math.abs(lat2 - lat1);
+    const dLng = Math.abs(lng2 - lng1);
+    if (dLat < 0.000015 && dLng < 0.000015) return fallback;
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+    const x =
+      Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+      Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  };
+
+  const movePlaybackMarkerSmooth = (L: any, lat: number, lng: number, bearing: number, speed: number) => {
+    if (!mapRef.current) return;
+    if (!playbackMarkerRef.current) {
+      const icon = buildCarIcon(L, true, speed, bearing, undefined, selectedVehicleId || undefined);
+      playbackMarkerRef.current = L.marker([lat, lng], { icon, zIndexOffset: 900 }).addTo(mapRef.current);
+    } else {
+      playbackMarkerRef.current.setLatLng([lat, lng]);
+      const el = playbackMarkerRef.current.getElement?.();
+      const rot = el?.querySelector?.('.sftm-car-rotator') as HTMLElement | null;
+      if (rot) {
+        rot.style.transform = `rotate(${bearing}deg)`;
+      }
+    }
+  };
+
   useEffect(() => {
-    if (!isPlayingHistory || historyPoints.length === 0) return;
+    if (!isPlayingHistory || historyPoints.length < 2) return;
     const L = LRef.current;
     if (!L || !mapRef.current) return;
 
-    const interval = Math.max(100, 1000 / playbackSpeed);
-    playbackTimerRef.current = setInterval(() => {
-      setPlaybackIndex((prevIdx) => {
-        const nextIdx = prevIdx + 1;
-        if (nextIdx >= historyPoints.length) {
-          stopPlayback();
-          return 0;
-        }
-        const point = historyPoints[nextIdx];
-        if (mapRef.current) {
-          const icon = buildCarIcon(L, true, point.speed || 30, point.course || 0);
-          if (!playbackMarkerRef.current) {
-            playbackMarkerRef.current = L.marker([point.latitude, point.longitude], { icon }).addTo(mapRef.current);
-          } else {
-            playbackMarkerRef.current.setLatLng([point.latitude, point.longitude]);
-            playbackMarkerRef.current.setIcon(icon);
-          }
-          mapRef.current.panTo([point.latitude, point.longitude]);
-        }
-        return nextIdx;
-      });
-    }, interval);
+    let rafId = 0;
+    let segIdx = playbackIndex >= historyPoints.length - 1 ? 0 : playbackIndex;
+    let segStartTs = performance.now();
+    let lastPanTs = 0;
+
+    // Remove CSS transform transition on playback marker during 60fps rAF so it tracks frames with zero lag
+    const initPt = historyPoints[segIdx];
+    const initNext = historyPoints[Math.min(segIdx + 1, historyPoints.length - 1)];
+    const initBearing = computeGpsBearing(
+      initPt.latitude,
+      initPt.longitude,
+      initNext.latitude,
+      initNext.longitude,
+      initPt.course || 0,
+    );
+    movePlaybackMarkerSmooth(L, initPt.latitude, initPt.longitude, initBearing, initPt.speed || 30);
+    const elInit = playbackMarkerRef.current?.getElement?.();
+    if (elInit) elInit.style.transition = 'none';
+
+    const stepFrame = (now: number) => {
+      if (segIdx >= historyPoints.length - 1) {
+        stopPlayback();
+        setPlaybackIndex(0);
+        return;
+      }
+
+      const ptA = historyPoints[segIdx];
+      const ptB = historyPoints[segIdx + 1];
+      const segDurationMs = Math.max(90, 720 / Math.max(1, playbackSpeed));
+      const t = Math.min(1, (now - segStartTs) / segDurationMs);
+
+      const lat = ptA.latitude + (ptB.latitude - ptA.latitude) * t;
+      const lng = ptA.longitude + (ptB.longitude - ptA.longitude) * t;
+      const bearing = computeGpsBearing(ptA.latitude, ptA.longitude, ptB.latitude, ptB.longitude, ptA.course || 0);
+
+      movePlaybackMarkerSmooth(L, lat, lng, bearing, ptA.speed || 30);
+
+      if (now - lastPanTs > 350 && mapRef.current) {
+        lastPanTs = now;
+        mapRef.current.panTo([lat, lng], { animate: true, duration: 0.35 });
+      }
+
+      if (t >= 1) {
+        segIdx += 1;
+        segStartTs = now;
+        setPlaybackIndex(segIdx);
+      }
+
+      rafId = requestAnimationFrame(stepFrame);
+    };
+
+    rafId = requestAnimationFrame(stepFrame);
 
     return () => {
-      if (playbackTimerRef.current) clearInterval(playbackTimerRef.current);
+      if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [isPlayingHistory, playbackSpeed, historyPoints]);
+  }, [isPlayingHistory, playbackSpeed, historyPoints, selectedVehicleId]);
 
   // ─── Initialisation Leaflet & Map Click Handlers ───────────────────────────
   useEffect(() => {
@@ -2516,16 +2588,12 @@ export default function MapView() {
                             onSelectIndex={(idx) => {
                               setPlaybackIndex(idx);
                               const pt = historyPoints[idx];
+                              const nextPt = historyPoints[Math.min(idx + 1, historyPoints.length - 1)];
                               if (pt && mapRef.current && LRef.current) {
-                                const icon = buildCarIcon(LRef.current, true, pt.speed || 30, pt.course || 0);
-                                if (!playbackMarkerRef.current) {
-                                  playbackMarkerRef.current = LRef.current
-                                    .marker([pt.latitude, pt.longitude], { icon })
-                                    .addTo(mapRef.current);
-                                } else {
-                                  playbackMarkerRef.current.setLatLng([pt.latitude, pt.longitude]);
-                                  playbackMarkerRef.current.setIcon(icon);
-                                }
+                                const brg = nextPt
+                                  ? computeGpsBearing(pt.latitude, pt.longitude, nextPt.latitude, nextPt.longitude, pt.course || 0)
+                                  : pt.course || 0;
+                                movePlaybackMarkerSmooth(LRef.current, pt.latitude, pt.longitude, brg, pt.speed || 30);
                                 mapRef.current.panTo([pt.latitude, pt.longitude]);
                               }
                             }}
@@ -2537,7 +2605,19 @@ export default function MapView() {
                             min="0"
                             max={historyPoints.length - 1}
                             value={playbackIndex}
-                            onChange={(e) => setPlaybackIndex(parseInt(e.target.value, 10))}
+                            onChange={(e) => {
+                              const idx = parseInt(e.target.value, 10);
+                              setPlaybackIndex(idx);
+                              const pt = historyPoints[idx];
+                              const nextPt = historyPoints[Math.min(idx + 1, historyPoints.length - 1)];
+                              if (pt && mapRef.current && LRef.current) {
+                                const brg = nextPt
+                                  ? computeGpsBearing(pt.latitude, pt.longitude, nextPt.latitude, nextPt.longitude, pt.course || 0)
+                                  : pt.course || 0;
+                                movePlaybackMarkerSmooth(LRef.current, pt.latitude, pt.longitude, brg, pt.speed || 30);
+                                mapRef.current.panTo([pt.latitude, pt.longitude]);
+                              }
+                            }}
                             className="w-full accent-emerald-500 cursor-pointer"
                           />
 

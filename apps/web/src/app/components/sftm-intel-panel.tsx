@@ -4260,32 +4260,52 @@ export function SftmIntelPanel({
         {/* ── TRACEUR 3D ICON STUDIO & LIVE MAP SMOOTHNESS ── */}
         {sub === 'traceur' && (() => {
           const saveTraceur = async (applyToAll = false) => {
-            const r = await fetch(`${base}/traceur/profile`, {
-              method: 'PUT',
-              headers: headers(),
-              body: JSON.stringify({
-                vehicle_id: traceurVehId,
-                ...traceurForm,
-                applyToAll,
-              }),
-            });
-            if (r.ok) {
-              const j = await r.json();
-              const nextProfiles = j.profiles || {};
-              setTraceurProfiles(nextProfiles);
-              onTraceurUpdated?.(nextProfiles);
-              say(
-                applyToAll
-                  ? 'Icône et style appliqués à toute la flotte sur la carte !'
-                  : 'Icône Traceur enregistrée et mise à jour sur la carte !',
-              );
+            // Instant local fallback persistence so map updates immediately even if backend restarts
+            const localUpdated: Record<string, TraceurProfile> = { ...traceurProfiles };
+            if (applyToAll) {
+              vehiclesList.forEach((v) => {
+                localUpdated[v.vehicleId] = { ...traceurForm };
+              });
+            } else if (traceurVehId) {
+              localUpdated[traceurVehId] = { ...traceurForm };
             }
+            try {
+              localStorage.setItem('sftm_traceur_profiles_v1', JSON.stringify(localUpdated));
+            } catch {}
+            setTraceurProfiles(localUpdated);
+            onTraceurUpdated?.(localUpdated);
+
+            try {
+              const r = await fetch(`${base}/traceur/profile`, {
+                method: 'PUT',
+                headers: headers(),
+                body: JSON.stringify({
+                  vehicle_id: traceurVehId,
+                  ...traceurForm,
+                  applyToAll,
+                }),
+              });
+              if (r.ok) {
+                const j = await r.json();
+                const nextProfiles = { ...localUpdated, ...(j.profiles || {}) };
+                try {
+                  localStorage.setItem('sftm_traceur_profiles_v1', JSON.stringify(nextProfiles));
+                } catch {}
+                setTraceurProfiles(nextProfiles);
+                onTraceurUpdated?.(nextProfiles);
+              }
+            } catch {}
+            say(
+              applyToAll
+                ? 'Icône et précision appliquées à toute la flotte sur la carte !'
+                : 'Icône Traceur enregistrée et mise à jour sur la carte !',
+            );
           };
 
           const previewSvg = renderTopDownVehicleSvg(
             traceurForm.iconType,
             traceurForm.colorByStatus ? '#10b981' : traceurForm.color,
-            Math.max(44, traceurForm.size),
+            Math.max(30, Math.min(44, traceurForm.size + 6)),
             true,
           );
 
@@ -4295,22 +4315,24 @@ export function SftmIntelPanel({
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
-                      Traceur Studio 2027
+                      Traceur Studio 2027 Pro
                     </span>
                     <h4 className="text-xs font-extrabold text-white flex items-center gap-1.5">
-                      <Navigation className="w-3.5 h-3.5 text-emerald-300" /> Icônes 3D &amp; Mouvement Fluide
+                      <Navigation className="w-3.5 h-3.5 text-emerald-300" /> Icônes 3D, Anti-Dérive &amp; Précision
                     </h4>
                   </div>
                   <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
-                    {previewHeading}° Cap
+                    {previewHeading}° Cap • {traceurForm.size}px
                   </span>
                 </div>
 
-                {/* Live 360° Interactive Preview */}
-                <div className="relative h-28 rounded-2xl bg-[#070d19] border border-white/[0.08] flex items-center justify-center overflow-hidden">
-                  <div className="absolute inset-0 opacity-20 bg-[radial-gradient(#22d3ee_1px,transparent_1px)] [background-size:14px_14px]" />
+                {/* Live 360° Interactive Street-Scale Preview */}
+                <div className="relative h-28 rounded-2xl bg-[#0b1322] border border-white/[0.08] flex items-center justify-center overflow-hidden">
+                  {/* Simulated road lane lines for real-world scale reference */}
+                  <div className="absolute inset-y-0 w-16 bg-slate-800/50 border-x border-slate-600/40" />
+                  <div className="absolute inset-y-0 w-0.5 border-l-2 border-dashed border-amber-400/40" />
                   {traceurForm.showPulse && (
-                    <div className="absolute w-16 h-16 rounded-full bg-emerald-400/20 animate-ping" />
+                    <div className="absolute w-14 h-14 rounded-full bg-emerald-400/20 animate-ping" />
                   )}
                   <div
                     style={{
@@ -4422,12 +4444,12 @@ export function SftmIntelPanel({
                 </label>
               </div>
 
-              {/* World-Class Map Behavior Settings */}
-              <div className="p-3 rounded-2xl bg-slate-950/90 border border-white/[0.08] space-y-2 text-[10px]">
+              {/* World-Class Map Behavior & Anti-Jitter Precision Settings */}
+              <div className="p-3 rounded-2xl bg-slate-950/90 border border-white/[0.08] space-y-2.5 text-[10px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-300 font-bold">Taille sur carte</span>
+                  <span className="text-slate-300 font-bold">Taille sur carte (Échelle rue)</span>
                   <div className="flex gap-1">
-                    {[32, 40, 48].map((sz) => (
+                    {[22, 28, 34].map((sz) => (
                       <button
                         key={sz}
                         type="button"
@@ -4438,12 +4460,57 @@ export function SftmIntelPanel({
                             : 'bg-white/[0.06] text-slate-300'
                         }`}
                       >
-                        {sz === 32 ? 'Petit' : sz === 40 ? 'Normal' : 'Grand'}
+                        {sz === 22 ? 'Petit' : sz === 28 ? 'Normal' : 'Grand'}
                       </button>
                     ))}
                   </div>
                 </div>
-                <label className="flex items-center justify-between text-slate-200 cursor-pointer">
+
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-300 font-bold">Anti-Dérive GPS (Arrêt)</span>
+                  <div className="flex gap-1">
+                    {[6, 8, 12, 18].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setTraceurForm({ ...traceurForm, deadbandMeters: m })}
+                        className={`px-2 py-0.5 rounded-lg font-bold cursor-pointer ${
+                          (traceurForm.deadbandMeters ?? 8) === m
+                            ? 'bg-cyan-500 text-slate-950'
+                            : 'bg-white/[0.06] text-slate-300'
+                        }`}
+                      >
+                        {m}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-300 font-bold">Précision Courbes</span>
+                  <div className="flex gap-1">
+                    {([
+                      ['direct', 'Direct'],
+                      ['balanced', 'Équilibré'],
+                      ['ultra', 'Fluide+'],
+                    ] as const).map(([mode, lbl]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setTraceurForm({ ...traceurForm, curvePrecision: mode })}
+                        className={`px-2 py-0.5 rounded-lg font-bold cursor-pointer ${
+                          (traceurForm.curvePrecision || 'balanced') === mode
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'bg-white/[0.06] text-slate-300'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between text-slate-200 cursor-pointer pt-1 border-t border-white/[0.06]">
                   <span>Mouvement fluide (Interpolation GPS)</span>
                   <input
                     type="checkbox"

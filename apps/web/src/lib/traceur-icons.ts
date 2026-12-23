@@ -16,6 +16,8 @@ export interface TraceurProfile {
   showPulse: boolean;
   rotateHeading: boolean;
   smoothMove: boolean;
+  deadbandMeters?: number;
+  curvePrecision?: 'direct' | 'balanced' | 'ultra';
 }
 
 export const DEFAULT_TRACEUR_PROFILE: TraceurProfile = {
@@ -26,6 +28,8 @@ export const DEFAULT_TRACEUR_PROFILE: TraceurProfile = {
   showPulse: true,
   rotateHeading: true,
   smoothMove: true,
+  deadbandMeters: 8,
+  curvePrecision: 'balanced',
 };
 
 export const TRACEUR_ICON_CATALOG: { id: TraceurIconType; label: string; category: string }[] = [

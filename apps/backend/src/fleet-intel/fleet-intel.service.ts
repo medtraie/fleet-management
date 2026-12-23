@@ -3974,12 +3974,17 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
   // ═══════════════════════════════════════════════════════════════════════════
 
   async getTraceurProfiles(tenantId: string) {
-    const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
-    const profiles = (t?.settings?.traceurProfiles && typeof t.settings.traceurProfiles === 'object'
-      ? t.settings.traceurProfiles
-      : {}) as Record<string, any>;
+    let profiles: Record<string, any> = {};
+    try {
+      const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+      if (t?.settings?.traceurProfiles && typeof t.settings.traceurProfiles === 'object') {
+        profiles = t.settings.traceurProfiles;
+      }
+    } catch {
+      profiles = {};
+    }
     const { rows: vehicles } = await this.db.query<any>(
-      `SELECT id, name, license_plate, type, current_status
+      `SELECT id, name, license_plate, type, status AS current_status
        FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY name ASC`,
       [tenantId],
     );
@@ -3996,11 +4001,15 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     const profile = {
       iconType: String(dto?.iconType || 'sedan'),
       color: String(dto?.color || '#f8fafc'),
-      size: Math.min(56, Math.max(24, Number(dto?.size || 40))),
+      size: Math.min(36, Math.max(20, Number(dto?.size || 28))),
       colorByStatus: !!dto?.colorByStatus,
       showPulse: dto?.showPulse !== false,
       rotateHeading: dto?.rotateHeading !== false,
       smoothMove: dto?.smoothMove !== false,
+      deadbandMeters: Math.min(25, Math.max(4, Number(dto?.deadbandMeters || 8))),
+      curvePrecision: ['direct', 'balanced', 'ultra'].includes(dto?.curvePrecision)
+        ? dto.curvePrecision
+        : 'balanced',
       updatedAt: new Date().toISOString(),
     };
 

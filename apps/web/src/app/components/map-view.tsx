@@ -161,28 +161,32 @@ const MAP_LAYERS = [
   {
     id: 'google_roadmap',
     name: 'Google Maps (Plan)',
-    url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+    url: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+    subdomains: ['0', '1', '2', '3'] as string[],
     attribution: '© Google',
     maxZoom: 20,
   },
   {
     id: 'google_traffic',
     name: 'Google Traffic (Trafic Live)',
-    url: 'https://mt1.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}',
+    url: 'https://mt{s}.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}',
+    subdomains: ['0', '1', '2', '3'] as string[],
     attribution: '© Google Traffic',
     maxZoom: 20,
   },
   {
     id: 'google_satellite',
     name: 'Google Maps (Satellite)',
-    url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+    url: 'https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+    subdomains: ['0', '1', '2', '3'] as string[],
     attribution: '© Google',
     maxZoom: 20,
   },
   {
     id: 'google_hybrid',
     name: 'Google Maps (Hybride)',
-    url: 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    url: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    subdomains: ['0', '1', '2', '3'] as string[],
     attribution: '© Google',
     maxZoom: 20,
   },
@@ -190,6 +194,7 @@ const MAP_LAYERS = [
     id: 'osm',
     name: 'OpenStreetMap',
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    subdomains: ['a', 'b', 'c'] as string[],
     attribution: '© OpenStreetMap contributors',
     maxZoom: 19,
   },
@@ -197,12 +202,22 @@ const MAP_LAYERS = [
     id: 'dark',
     name: 'SFTMGPS Dark Mode',
     url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    subdomains: ['a', 'b', 'c', 'd'] as string[],
     attribution: '© OpenStreetMap © CARTO',
     maxZoom: 20,
   },
 ] as const;
 
 type MapLayerId = typeof MAP_LAYERS[number]['id'];
+type CameraMode = 'smart' | 'lock' | 'nav' | 'overview' | 'free';
+
+const CAMERA_MODES: { id: CameraMode; label: string; short: string; desc: string }[] = [
+  { id: 'smart', label: 'Smart Box', short: 'Smart', desc: 'Recentre uniquement près des bords (0 tuile noire)' },
+  { id: 'lock', label: 'Verrouillé', short: 'Centré', desc: 'Suit le véhicule centré en douceur' },
+  { id: 'nav', label: 'Navigation z17', short: 'Nav 17', desc: 'Zoom rue rapproché avec suivi fluide' },
+  { id: 'overview', label: 'Vue Globale', short: 'Global', desc: 'Affiche tout le trajet ou la flotte sans bouger' },
+  { id: 'free', label: 'Caméra Libre', short: 'Libre', desc: 'Contrôle manuel libre de la carte' },
+];
 
 const getApiUrl = () => {
   if (typeof window !== 'undefined') return window.location.origin;
@@ -385,6 +400,19 @@ export default function MapView() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
   const [historyRange, setHistoryRange] = useState('today');
+  const [customStart, setCustomStart] = useState(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.toISOString().slice(0, 16);
+  });
+  const [customEnd, setCustomEnd] = useState(() => new Date().toISOString().slice(0, 16));
+  const [historySmoothCurves, setHistorySmoothCurves] = useState(true);
+  const [historyFilterJitter, setHistoryFilterJitter] = useState(true);
+  const [historyColorBySpeed, setHistoryColorBySpeed] = useState(false);
+  const [historyShowNumbers, setHistoryShowNumbers] = useState(true);
+  const [cameraMode, setCameraMode] = useState<CameraMode>('smart');
+  const cameraModeRef = useRef<CameraMode>('smart');
+  const lastCameraPanTsRef = useRef<number>(0);
   const [historyPoints, setHistoryPoints] = useState<any[]>([]);
   const [historyStats, setHistoryStats] = useState({ distance: 0, maxSpeed: 0, avgSpeed: 0, stopCount: 0 });
   const [isPlayingHistory, setIsPlayingHistory] = useState(false);
@@ -418,6 +446,89 @@ export default function MapView() {
   useEffect(() => {
     selectedVehicleIdRef.current = selectedVehicleId;
   }, [selectedVehicleId]);
+
+  useEffect(() => {
+    cameraModeRef.current = cameraMode;
+  }, [cameraMode]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      mapRef.current?.invalidateSize?.();
+    }, 180);
+    return () => clearTimeout(t);
+  }, [activeTab]);
+
+  // Smart throttled camera controller: prevents 60fps panTo tile starvation (black map fix!)
+  const applyCameraFollow = (lat: number, lng: number, force = false) => {
+    const map = mapRef.current;
+    if (!map || map._animatingZoom) return;
+    const mode = cameraModeRef.current;
+    if (mode === 'free' || mode === 'overview') return;
+
+    const now = performance.now();
+    if (mode === 'smart') {
+      const bounds = map.getBounds?.();
+      if (!force && bounds) {
+        const padded = bounds.pad(-0.22);
+        if (padded.contains([lat, lng])) return;
+      }
+      if (!force && now - lastCameraPanTsRef.current < 650) return;
+      lastCameraPanTsRef.current = now;
+      map.panTo([lat, lng], { animate: true, duration: 0.45 });
+      return;
+    }
+
+    if (mode === 'nav') {
+      if ((map.getZoom?.() || 12) < 16) {
+        lastCameraPanTsRef.current = now;
+        map.setView([lat, lng], 17, { animate: true });
+        return;
+      }
+      if (!force && now - lastCameraPanTsRef.current < 450) return;
+      lastCameraPanTsRef.current = now;
+      map.panTo([lat, lng], { animate: true, duration: 0.35 });
+      return;
+    }
+
+    // mode === 'lock'
+    if (!force && now - lastCameraPanTsRef.current < 380) return;
+    lastCameraPanTsRef.current = now;
+    map.panTo([lat, lng], { animate: true, duration: 0.3 });
+  };
+
+  const switchCameraMode = (mode: CameraMode) => {
+    setCameraMode(mode);
+    cameraModeRef.current = mode;
+    const map = mapRef.current;
+    if (!map) return;
+    if (mode === 'free') {
+      setAutoFollow(false);
+      return;
+    }
+    if (mode === 'overview') {
+      setAutoFollow(false);
+      if (historyPolylineRef.current?.getBounds) {
+        map.fitBounds(historyPolylineRef.current.getBounds(), { padding: [55, 55], maxZoom: 16 });
+      } else {
+        centerFleet();
+      }
+      return;
+    }
+    setAutoFollow(true);
+    if (selectedVehicleId) {
+      const cur = liveMotionRef.current[selectedVehicleId];
+      const veh = activeVehicles[selectedVehicleId];
+      const lat = cur?.curLat ?? veh?.latitude;
+      const lng = cur?.curLng ?? veh?.longitude;
+      if (lat && lng) {
+        if (mode === 'nav') {
+          map.setView([lat, lng], 17, { animate: true });
+        } else {
+          applyCameraFollow(lat, lng, true);
+        }
+      }
+    }
+  };
 
   const handleLogout = () => {
     localStorage.removeItem('access_token');
@@ -530,11 +641,8 @@ export default function MapView() {
             rot.style.transform = `rotate(${res.bearing}deg)`;
           }
         }
-        if (autoFollowRef.current && selectedVehicleIdRef.current === vid && mapRef.current && !mapRef.current._animatingZoom) {
-          const c = mapRef.current.getCenter?.();
-          if (!c || Math.abs(c.lat - res.lat) > 0.000005 || Math.abs(c.lng - res.lng) > 0.000005) {
-            mapRef.current.panTo([res.lat, res.lng], { animate: false, noMoveStart: true });
-          }
+        if (autoFollowRef.current && selectedVehicleIdRef.current === vid && mapRef.current) {
+          applyCameraFollow(res.lat, res.lng, false);
         }
       }
       if (anyActive) {
@@ -561,8 +669,9 @@ export default function MapView() {
     const startBearing = prevMotion ? prevMotion.curBearing : parsedData.course || 0;
     const distM = L.latLng(startLat, startLng).distanceTo(L.latLng(parsedData.latitude, parsedData.longitude));
 
-    // Stationary/slow GPS deadband (<8m while speed <= 3 km/h): prevent random left/right jitter & spinning
-    const isStationaryDrift = Boolean(prevMotion) && distM < 8 && parsedData.speed <= 3;
+    // Stationary/slow GPS deadband (configurable in Traceur Studio, default 8m while speed <= 3 km/h)
+    const deadbandM = Math.max(4, Number(prof.deadbandMeters ?? 8));
+    const isStationaryDrift = Boolean(prevMotion) && distM < deadbandM && parsedData.speed <= 3;
     const targetLat = isStationaryDrift ? startLat : parsedData.latitude;
     const targetLng = isStationaryDrift ? startLng : parsedData.longitude;
     const targetBearing = isStationaryDrift
@@ -675,7 +784,8 @@ export default function MapView() {
         delete tailLayersRef.current[markerKey];
       }
       if (showTail && nextTail.length >= 2) {
-        const coords = catmullRomSpline(nextTail, 4);
+        const samples = prof.curvePrecision === 'direct' ? 1 : prof.curvePrecision === 'ultra' ? 6 : 4;
+        const coords = samples > 1 ? catmullRomSpline(nextTail, samples) : nextTail;
         tailLayersRef.current[markerKey] = L.layerGroup([
           L.polyline(coords, {
             color: '#050811',
@@ -907,10 +1017,22 @@ export default function MapView() {
           fetch(`${apiUrl}/api/v1/fleet-intel/radar-alerts`, { headers }).catch(() => null),
           fetch(`${apiUrl}/api/v1/fleet-intel/traceur`, { headers }).catch(() => null),
         ]);
+      try {
+        const cachedRaw = localStorage.getItem('sftm_traceur_profiles_v1');
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (parsed && typeof parsed === 'object') {
+            traceurProfilesRef.current = { ...traceurProfilesRef.current, ...parsed };
+          }
+        }
+      } catch {}
       if (traceurRes && traceurRes.ok) {
         const td = await traceurRes.json().catch(() => null);
         if (td?.profiles && typeof td.profiles === 'object') {
-          traceurProfilesRef.current = td.profiles;
+          traceurProfilesRef.current = { ...traceurProfilesRef.current, ...td.profiles };
+          try {
+            localStorage.setItem('sftm_traceur_profiles_v1', JSON.stringify(traceurProfilesRef.current));
+          } catch {}
         }
       }
       if (radarsRes && radarsRes.ok) {
@@ -1224,6 +1346,11 @@ export default function MapView() {
       start.setTime(start.getTime() - 24 * 60 * 60 * 1000);
     } else if (range === '7d') {
       start.setTime(start.getTime() - 7 * 24 * 60 * 60 * 1000);
+    } else if (range === 'custom') {
+      const s = new Date(customStart);
+      const e = new Date(customEnd);
+      if (!isNaN(s.getTime())) start.setTime(s.getTime());
+      if (!isNaN(e.getTime())) end.setTime(e.getTime());
     }
 
     try {
@@ -1283,7 +1410,7 @@ export default function MapView() {
 
       // Segment history into GPSWOX-style alternating Drives (Départ 1, 2...) & Stops (Arrêt 1, 2...)
       let i = 0;
-      const cleanHistory = filterGpsJitter(historyData);
+      const cleanHistory = historyFilterJitter ? filterGpsJitter(historyData) : historyData;
       const rawLatLngs: [number, number][] = cleanHistory.map((p: any, idx: number) => {
         if (p.speed > maxSpd) maxSpd = p.speed;
         totalSpd += p.speed;
@@ -1293,7 +1420,7 @@ export default function MapView() {
         }
         return [p.latitude, p.longitude];
       });
-      const latlngs = catmullRomSpline(rawLatLngs, 4);
+      const latlngs = historySmoothCurves ? catmullRomSpline(rawLatLngs, 4) : rawLatLngs;
       routePathRef.current = latlngs;
       setSnappedRouteCoords(latlngs);
 
@@ -1400,14 +1527,36 @@ export default function MapView() {
         stopCount,
       });
 
-      const polyline = L.featureGroup([
+      const routeLayers: any[] = [
         L.polyline(latlngs, { color: '#050811', weight: 8, opacity: 0.55, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
-        L.polyline(latlngs, { color: '#10b981', weight: 4.5, opacity: 0.95, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
-      ]).addTo(mapRef.current);
+      ];
+      if (historyColorBySpeed && cleanHistory.length >= 2) {
+        for (let sIdx = 0; sIdx < cleanHistory.length - 1; sIdx++) {
+          const a = cleanHistory[sIdx];
+          const b = cleanHistory[sIdx + 1];
+          const spd = Math.max(Number(a.speed || 0), Number(b.speed || 0));
+          const segColor = spd > 85 ? '#ef4444' : spd > 50 ? '#f59e0b' : '#10b981';
+          routeLayers.push(
+            L.polyline(
+              [
+                [a.latitude, a.longitude],
+                [b.latitude, b.longitude],
+              ],
+              { color: segColor, weight: 4.5, opacity: 0.95, lineCap: 'round', lineJoin: 'round' },
+            ),
+          );
+        }
+      } else {
+        routeLayers.push(
+          L.polyline(latlngs, { color: '#10b981', weight: 4.5, opacity: 0.95, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
+        );
+      }
+      const polyline = L.featureGroup(routeLayers).addTo(mapRef.current);
       historyPolylineRef.current = polyline;
 
       const wpGroup = L.layerGroup();
-      for (const wp of numbered) {
+      const waypointsToRender = historyShowNumbers ? numbered : numbered.filter((w) => w.type === 'start' || w.type === 'end');
+      for (const wp of waypointsToRender) {
         const bg =
           wp.type === 'start'
             ? '#10b981'
@@ -1483,7 +1632,9 @@ export default function MapView() {
         movePlaybackMarkerSmooth(L, latlngs[0][0], latlngs[0][1], startBrg, historyData[0]?.speed || 0);
       }
 
+      mapRef.current.invalidateSize?.();
       mapRef.current.fitBounds(polyline.getBounds(), { padding: [60, 60], maxZoom: 16 });
+      setTimeout(() => mapRef.current?.invalidateSize?.(), 200);
     } catch (err) {
       console.error('Erreur historique:', err);
     }
@@ -1654,9 +1805,7 @@ export default function MapView() {
 
       movePlaybackMarkerSmooth(L, lat, lng, playbackBearingRef.current, curSpd);
 
-      if (mapRef.current && !mapRef.current._animatingZoom) {
-        mapRef.current.panTo([lat, lng], { animate: false, noMoveStart: true });
-      }
+      applyCameraFollow(lat, lng, false);
 
       setPlaybackIndex((prev) => (prev === mappedIdx ? prev : mappedIdx));
       rafId = requestAnimationFrame(stepFrame);
@@ -1689,8 +1838,12 @@ export default function MapView() {
 
         const initialLayer = MAP_LAYERS.find((l) => l.id === activeLayerId) || MAP_LAYERS[0];
         const tileLayer = L.tileLayer(initialLayer.url, {
+          subdomains: initialLayer.subdomains,
           attribution: initialLayer.attribution,
           maxZoom: initialLayer.maxZoom,
+          updateWhenIdle: false,
+          updateWhenZooming: false,
+          keepBuffer: 6,
         }).addTo(map);
 
         map.on('click', async (e: any) => {
@@ -1933,8 +2086,12 @@ export default function MapView() {
     if (!layerConfig) return;
     if (tileLayerRef.current) mapRef.current.removeLayer(tileLayerRef.current);
     tileLayerRef.current = L.tileLayer(layerConfig.url, {
+      subdomains: layerConfig.subdomains,
       attribution: layerConfig.attribution,
       maxZoom: layerConfig.maxZoom,
+      updateWhenIdle: false,
+      updateWhenZooming: false,
+      keepBuffer: 6,
     }).addTo(mapRef.current);
   };
 
@@ -2787,7 +2944,95 @@ export default function MapView() {
                           <option value="yesterday">Hier</option>
                           <option value="24h">Dernières 24 Heures</option>
                           <option value="7d">7 Derniers Jours</option>
+                          <option value="custom">Période Personnalisée</option>
                         </select>
+                      </div>
+
+                      {historyRange === 'custom' && (
+                        <div className="grid grid-cols-1 gap-1.5">
+                          <input
+                            type="datetime-local"
+                            value={customStart}
+                            onChange={(e) => setCustomStart(e.target.value)}
+                            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-200"
+                          />
+                          <input
+                            type="datetime-local"
+                            value={customEnd}
+                            onChange={(e) => setCustomEnd(e.target.value)}
+                            className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-200"
+                          />
+                        </div>
+                      )}
+
+                      {/* Route Precision & Display Options */}
+                      <div className="grid grid-cols-2 gap-1.5 pt-0.5 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setHistorySmoothCurves((v) => !v)}
+                          className={`px-2 py-1.5 rounded-xl border font-bold cursor-pointer transition-all ${
+                            historySmoothCurves
+                              ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                              : 'bg-white/[0.03] border-white/[0.08] text-slate-400'
+                          }`}
+                        >
+                          {historySmoothCurves ? '✓ ' : ''}Lissage Courbes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryFilterJitter((v) => !v)}
+                          className={`px-2 py-1.5 rounded-xl border font-bold cursor-pointer transition-all ${
+                            historyFilterJitter
+                              ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300'
+                              : 'bg-white/[0.03] border-white/[0.08] text-slate-400'
+                          }`}
+                        >
+                          {historyFilterJitter ? '✓ ' : ''}Anti-Parasites
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryColorBySpeed((v) => !v)}
+                          className={`px-2 py-1.5 rounded-xl border font-bold cursor-pointer transition-all ${
+                            historyColorBySpeed
+                              ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                              : 'bg-white/[0.03] border-white/[0.08] text-slate-400'
+                          }`}
+                        >
+                          {historyColorBySpeed ? '✓ ' : ''}Couleur Vitesse
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHistoryShowNumbers((v) => !v)}
+                          className={`px-2 py-1.5 rounded-xl border font-bold cursor-pointer transition-all ${
+                            historyShowNumbers
+                              ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                              : 'bg-white/[0.03] border-white/[0.08] text-slate-400'
+                          }`}
+                        >
+                          {historyShowNumbers ? '✓ ' : ''}Numéros 1..N
+                        </button>
+                      </div>
+
+                      {/* Camera Mode Selector inside Trajets */}
+                      <div className="space-y-1">
+                        <span className="text-[9px] text-slate-400 font-bold uppercase tracking-wider">Mode Caméra :</span>
+                        <div className="grid grid-cols-5 gap-1">
+                          {CAMERA_MODES.map((cm) => (
+                            <button
+                              key={cm.id}
+                              type="button"
+                              title={cm.desc}
+                              onClick={() => switchCameraMode(cm.id)}
+                              className={`py-1 rounded-lg text-[9px] font-extrabold cursor-pointer transition-all ${
+                                cameraMode === cm.id
+                                  ? 'bg-emerald-500 text-slate-950 shadow'
+                                  : 'bg-white/[0.05] text-slate-300 hover:bg-white/[0.12]'
+                              }`}
+                            >
+                              {cm.short}
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
                       <button
@@ -2851,6 +3096,25 @@ export default function MapView() {
                             className="w-full accent-emerald-500 cursor-pointer"
                           />
 
+                          <div className="flex items-center justify-between text-[10px] bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-white/[0.06] font-mono">
+                            <span className="text-slate-300">
+                              🕒{' '}
+                              {historyPoints[playbackIndex]?.timestamp
+                                ? new Date(historyPoints[playbackIndex].timestamp).toLocaleTimeString([], {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    second: '2-digit',
+                                  })
+                                : '--:--'}
+                            </span>
+                            <span className="text-emerald-400 font-bold">
+                              {Math.round(Number(historyPoints[playbackIndex]?.speed || 0))} km/h
+                            </span>
+                            <span className="text-cyan-300 font-bold">
+                              {Math.round(playbackBearingRef.current)}°
+                            </span>
+                          </div>
+
                           <div className="flex items-center justify-between pt-1">
                             <div className="flex items-center gap-1.5">
                               {!isPlayingHistory ? (
@@ -2870,18 +3134,42 @@ export default function MapView() {
                               )}
                               <button
                                 onClick={clearHistory}
-                                className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
+                                title="Effacer le trajet"
+                                className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1.5 rounded-lg text-xs font-semibold cursor-pointer inline-flex items-center gap-1"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
+                              <button
+                                type="button"
+                                title="Exporter le trajet au format GPX"
+                                onClick={() => {
+                                  const pts = routePathRef.current.length >= 2
+                                    ? routePathRef.current
+                                    : historyPoints.map((p) => [p.latitude, p.longitude]);
+                                  const trkpts = pts
+                                    .map(([la, ln]) => `<trkpt lat="${la}" lon="${ln}"></trkpt>`)
+                                    .join('\n');
+                                  const gpx = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="SFTMGPS"><trk><name>SFTMGPS Trajet</name><trkseg>\n${trkpts}\n</trkseg></trk></gpx>`;
+                                  const blob = new Blob([gpx], { type: 'application/gpx+xml' });
+                                  const url = URL.createObjectURL(blob);
+                                  const a = document.createElement('a');
+                                  a.href = url;
+                                  a.download = `sftmgps-trajet-${Date.now()}.gpx`;
+                                  a.click();
+                                  URL.revokeObjectURL(url);
+                                }}
+                                className="bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-400/40 text-cyan-200 px-2 py-1.5 rounded-lg text-[10px] font-bold cursor-pointer"
+                              >
+                                GPX
+                              </button>
                             </div>
 
-                            <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-lg border border-slate-800 text-[10px] font-bold">
-                              {[1, 2, 5, 10].map((s) => (
+                            <div className="flex items-center gap-0.5 bg-slate-900 p-1 rounded-lg border border-slate-800 text-[10px] font-bold">
+                              {[0.5, 1, 2, 5, 10].map((s) => (
                                 <button
                                   key={s}
                                   onClick={() => setPlaybackSpeed(s)}
-                                  className={`px-2 py-0.5 rounded cursor-pointer ${
+                                  className={`px-1.5 py-0.5 rounded cursor-pointer ${
                                     playbackSpeed === s ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-slate-200'
                                   }`}
                                 >
@@ -3333,14 +3621,36 @@ export default function MapView() {
             )}
           </AnimatePresence>
 
-          {/* ─── RIGHT-SIDE FLOATING 2027 SPATIAL MAP TOOLBAR (COLLAPSIBLE) ── */}
+          {/* ─── RIGHT-SIDE FLOATING 2027 SPATIAL MAP TOOLBAR + MULTI-CAMERA HUD ── */}
           <div className="absolute top-[76px] right-3 z-[1000] flex flex-col items-end gap-1.5">
-            <button
-              type="button"
-              onClick={() => setRightToolbarOpen((v) => !v)}
-              className="sftm-glass h-8 px-2.5 rounded-2xl flex items-center gap-1.5 text-[10px] font-extrabold text-cyan-200 hover:text-white border border-white/[0.12] shadow-lg cursor-pointer transition-all"
-              title={rightToolbarOpen ? 'Masquer les outils carte' : 'Afficher les outils carte'}
-            >
+            <div className="flex items-center gap-1.5">
+              <div
+                className="hidden sm:flex items-center gap-0.5 sftm-glass h-8 px-1.5 rounded-2xl border border-white/[0.12] shadow-lg"
+                title="Mode Caméra (Suivre & Replay)"
+              >
+                <Camera className="w-3.5 h-3.5 text-emerald-400 mx-1 shrink-0" />
+                {CAMERA_MODES.map((cm) => (
+                  <button
+                    key={cm.id}
+                    type="button"
+                    title={cm.desc}
+                    onClick={() => switchCameraMode(cm.id)}
+                    className={`px-2 py-1 rounded-xl text-[10px] font-extrabold cursor-pointer transition-all ${
+                      cameraMode === cm.id
+                        ? 'bg-emerald-500 text-slate-950 shadow'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    {cm.short}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setRightToolbarOpen((v) => !v)}
+                className="sftm-glass h-8 px-2.5 rounded-2xl flex items-center gap-1.5 text-[10px] font-extrabold text-cyan-200 hover:text-white border border-white/[0.12] shadow-lg cursor-pointer transition-all"
+                title={rightToolbarOpen ? 'Masquer les outils carte' : 'Afficher les outils carte'}
+              >
               {rightToolbarOpen ? (
                 <>
                   <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
@@ -3352,7 +3662,8 @@ export default function MapView() {
                   <span>Outils</span>
                 </>
               )}
-            </button>
+              </button>
+            </div>
 
             <AnimatePresence>
               {rightToolbarOpen && (

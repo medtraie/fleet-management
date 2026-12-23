@@ -493,15 +493,30 @@ export class FleetToolsService {
 
   // ─── 10. Object Groups (GPSWOX Groups) ─────────────────────────────────────
   async listGroups(tenantId: string) {
-    const { rows } = await this.db.query(
-      `SELECT g.*,
-              (SELECT COUNT(*)::int FROM public.vehicles v WHERE v.group_id = g.id AND v.deleted_at IS NULL) AS vehicle_count
-       FROM public.vehicle_groups g
-       WHERE g.tenant_id = $1
-       ORDER BY g.created_at ASC`,
-      [tenantId],
-    );
-    return rows;
+    try {
+      const { rows } = await this.db.query(
+        `SELECT g.*,
+                (SELECT COUNT(*)::int FROM public.vehicles v WHERE v.group_id = g.id AND v.deleted_at IS NULL) AS vehicle_count
+         FROM public.vehicle_groups g
+         WHERE g.tenant_id = $1
+         ORDER BY g.created_at ASC`,
+        [tenantId],
+      );
+      return rows;
+    } catch {
+      try {
+        const { rows } = await this.db.query(
+          `SELECT g.*, 0::int AS vehicle_count
+           FROM public.vehicle_groups g
+           WHERE g.tenant_id = $1
+           ORDER BY g.created_at ASC`,
+          [tenantId],
+        );
+        return rows;
+      } catch {
+        return [];
+      }
+    }
   }
 
   async createGroup(tenantId: string, dto: any) {

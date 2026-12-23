@@ -38,7 +38,16 @@ import {
   Database,
   Smartphone,
   ExternalLink,
+  Navigation,
 } from 'lucide-react';
+import {
+  TRACEUR_ICON_CATALOG,
+  TRACEUR_COLORS,
+  DEFAULT_TRACEUR_PROFILE,
+  renderTopDownVehicleSvg,
+  TraceurIconType,
+  TraceurProfile,
+} from '../../lib/traceur-icons';
 
 type Sub =
   | 'trips'
@@ -65,7 +74,8 @@ type Sub =
   | 'ai_fuel'
   | 'trip_pnl'
   | 'cold_chain'
-  | 'carburant';
+  | 'carburant'
+  | 'traceur';
 
 const CHECKLIST_ITEMS: { key: string; label: string }[] = [
   { key: 'brakes', label: 'Freins' },
@@ -84,11 +94,13 @@ export function SftmIntelPanel({
   vehiclesList,
   onFocusCoords,
   forcedSub,
+  onTraceurUpdated,
 }: {
   apiUrl: string;
   vehiclesList: any[];
   onFocusCoords: (lat: number, lng: number) => void;
   forcedSub?: Sub;
+  onTraceurUpdated?: (profiles: Record<string, any>) => void;
 }) {
   const [sub, setSub] = useState<Sub>(forcedSub || 'trips');
   useEffect(() => {
@@ -178,6 +190,10 @@ export function SftmIntelPanel({
   const [simDistanceKm, setSimDistanceKm] = useState('100');
   const [reportFrom, setReportFrom] = useState(() => new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10));
   const [reportTo, setReportTo] = useState(() => new Date().toISOString().slice(0, 10));
+  const [traceurProfiles, setTraceurProfiles] = useState<Record<string, TraceurProfile>>({});
+  const [traceurVehId, setTraceurVehId] = useState('');
+  const [traceurForm, setTraceurForm] = useState<TraceurProfile>(DEFAULT_TRACEUR_PROFILE);
+  const [previewHeading, setPreviewHeading] = useState(45);
   const [fuelEstForm, setFuelEstForm] = useState({
     vehicle_id: '',
     measure_unit: 'L/100km' as 'L/100km' | 'km/L' | 'L/h',
@@ -378,6 +394,18 @@ export function SftmIntelPanel({
               cost_per_liter: Number(j.selected.cost_per_liter ?? 15).toFixed(2),
               tank_capacity: String(j.selected.tank_capacity ?? 60),
             });
+          }
+        }
+      } else if (sub === 'traceur') {
+        const r = await fetch(`${base}/traceur`, { headers: headers() });
+        if (r.ok) {
+          const j = await r.json();
+          const profs = j.profiles || {};
+          setTraceurProfiles(profs);
+          const firstVid = traceurVehId || j.vehicles?.[0]?.id || vehiclesList[0]?.vehicleId || '';
+          if (firstVid) {
+            setTraceurVehId(firstVid);
+            setTraceurForm({ ...DEFAULT_TRACEUR_PROFILE, ...(profs[firstVid] || {}) });
           }
         }
       } else if (sub === 'cold_chain') {
@@ -4224,6 +4252,238 @@ export function SftmIntelPanel({
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* ── TRACEUR 3D ICON STUDIO & LIVE MAP SMOOTHNESS ── */}
+        {sub === 'traceur' && (() => {
+          const saveTraceur = async (applyToAll = false) => {
+            const r = await fetch(`${base}/traceur/profile`, {
+              method: 'PUT',
+              headers: headers(),
+              body: JSON.stringify({
+                vehicle_id: traceurVehId,
+                ...traceurForm,
+                applyToAll,
+              }),
+            });
+            if (r.ok) {
+              const j = await r.json();
+              const nextProfiles = j.profiles || {};
+              setTraceurProfiles(nextProfiles);
+              onTraceurUpdated?.(nextProfiles);
+              say(
+                applyToAll
+                  ? 'Icône et style appliqués à toute la flotte sur la carte !'
+                  : 'Icône Traceur enregistrée et mise à jour sur la carte !',
+              );
+            }
+          };
+
+          const previewSvg = renderTopDownVehicleSvg(
+            traceurForm.iconType,
+            traceurForm.colorByStatus ? '#10b981' : traceurForm.color,
+            Math.max(44, traceurForm.size),
+            true,
+          );
+
+          return (
+            <div className="space-y-3">
+              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/90 to-cyan-500/15 border border-emerald-400/30 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
+                      Traceur Studio 2027
+                    </span>
+                    <h4 className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                      <Navigation className="w-3.5 h-3.5 text-emerald-300" /> Icônes 3D &amp; Mouvement Fluide
+                    </h4>
+                  </div>
+                  <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
+                    {previewHeading}° Cap
+                  </span>
+                </div>
+
+                {/* Live 360° Interactive Preview */}
+                <div className="relative h-28 rounded-2xl bg-[#070d19] border border-white/[0.08] flex items-center justify-center overflow-hidden">
+                  <div className="absolute inset-0 opacity-20 bg-[radial-gradient(#22d3ee_1px,transparent_1px)] [background-size:14px_14px]" />
+                  {traceurForm.showPulse && (
+                    <div className="absolute w-16 h-16 rounded-full bg-emerald-400/20 animate-ping" />
+                  )}
+                  <div
+                    style={{
+                      transform: `rotate(${traceurForm.rotateHeading ? previewHeading : 0}deg)`,
+                      transition: 'transform 0.35s ease-out',
+                    }}
+                    dangerouslySetInnerHTML={{ __html: previewSvg }}
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 text-[10px]">
+                  <span className="text-slate-400 shrink-0">Tester Cap 360°</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    value={previewHeading}
+                    onChange={(e) => setPreviewHeading(Number(e.target.value))}
+                    className="flex-1 accent-emerald-400 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Vehicle Picker */}
+              <select
+                value={traceurVehId}
+                onChange={(e) => {
+                  const vid = e.target.value;
+                  setTraceurVehId(vid);
+                  setTraceurForm({ ...DEFAULT_TRACEUR_PROFILE, ...(traceurProfiles[vid] || {}) });
+                }}
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-2 text-xs text-slate-100"
+              >
+                {vehiclesList.length === 0 && <option value="">-- Aucun véhicule --</option>}
+                {vehiclesList.map((v) => (
+                  <option key={v.vehicleId} value={v.vehicleId}>
+                    🚗 {v.name} {v.licensePlate ? `(${v.licensePlate})` : ''}
+                  </option>
+                ))}
+              </select>
+
+              {/* 8 Top-Down Vehicle Icon Cards */}
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-bold uppercase text-slate-400 px-1">
+                  Modèle d&apos;icône Traceur
+                </span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {TRACEUR_ICON_CATALOG.map((ic) => {
+                    const active = traceurForm.iconType === ic.id;
+                    const thumb = renderTopDownVehicleSvg(
+                      ic.id as TraceurIconType,
+                      traceurForm.color,
+                      26,
+                      false,
+                    );
+                    return (
+                      <button
+                        key={ic.id}
+                        type="button"
+                        onClick={() => setTraceurForm({ ...traceurForm, iconType: ic.id })}
+                        className={`p-2 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer transition-all ${
+                          active
+                            ? 'bg-emerald-500/20 border-emerald-400 shadow-lg shadow-emerald-950/40'
+                            : 'bg-white/[0.03] border-white/[0.08] hover:border-white/25'
+                        }`}
+                      >
+                        <div className="h-9 flex items-center justify-center" dangerouslySetInnerHTML={{ __html: thumb }} />
+                        <span className="text-[9px] font-bold text-slate-200 truncate max-w-full">{ic.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Color Picker */}
+              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-bold text-slate-200">Couleur du Traceur</span>
+                  <input
+                    type="color"
+                    value={traceurForm.color}
+                    onChange={(e) => setTraceurForm({ ...traceurForm, color: e.target.value, colorByStatus: false })}
+                    className="w-7 h-5 rounded cursor-pointer bg-transparent border-0"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {TRACEUR_COLORS.map((c) => (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      title={c.name}
+                      onClick={() => setTraceurForm({ ...traceurForm, color: c.hex, colorByStatus: false })}
+                      className={`w-6 h-6 rounded-full border-2 cursor-pointer transition-transform ${
+                        traceurForm.color.toLowerCase() === c.hex.toLowerCase() && !traceurForm.colorByStatus
+                          ? 'border-emerald-400 scale-110'
+                          : 'border-white/20'
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                </div>
+                <label className="flex items-center justify-between text-[10px] text-cyan-200 pt-1 cursor-pointer">
+                  <span>Couleur dynamique selon statut (Actif / Ralenti / Off)</span>
+                  <input
+                    type="checkbox"
+                    checked={traceurForm.colorByStatus}
+                    onChange={(e) => setTraceurForm({ ...traceurForm, colorByStatus: e.target.checked })}
+                  />
+                </label>
+              </div>
+
+              {/* World-Class Map Behavior Settings */}
+              <div className="p-3 rounded-2xl bg-slate-950/90 border border-white/[0.08] space-y-2 text-[10px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-300 font-bold">Taille sur carte</span>
+                  <div className="flex gap-1">
+                    {[32, 40, 48].map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setTraceurForm({ ...traceurForm, size: sz })}
+                        className={`px-2 py-0.5 rounded-lg font-bold cursor-pointer ${
+                          traceurForm.size === sz
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'bg-white/[0.06] text-slate-300'
+                        }`}
+                      >
+                        {sz === 32 ? 'Petit' : sz === 40 ? 'Normal' : 'Grand'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="flex items-center justify-between text-slate-200 cursor-pointer">
+                  <span>Mouvement fluide (Interpolation GPS)</span>
+                  <input
+                    type="checkbox"
+                    checked={traceurForm.smoothMove}
+                    onChange={(e) => setTraceurForm({ ...traceurForm, smoothMove: e.target.checked })}
+                  />
+                </label>
+                <label className="flex items-center justify-between text-slate-200 cursor-pointer">
+                  <span>Rotation automatique selon Cap GPS</span>
+                  <input
+                    type="checkbox"
+                    checked={traceurForm.rotateHeading}
+                    onChange={(e) => setTraceurForm({ ...traceurForm, rotateHeading: e.target.checked })}
+                  />
+                </label>
+                <label className="flex items-center justify-between text-slate-200 cursor-pointer">
+                  <span>Halo lumineux de statut</span>
+                  <input
+                    type="checkbox"
+                    checked={traceurForm.showPulse}
+                    onChange={(e) => setTraceurForm({ ...traceurForm, showPulse: e.target.checked })}
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => saveTraceur(false)}
+                  className="py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] cursor-pointer"
+                >
+                  Enregistrer Véhicule
+                </button>
+                <button
+                  type="button"
+                  onClick={() => saveTraceur(true)}
+                  className="py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.12] text-white font-bold text-[11px] cursor-pointer"
+                >
+                  Appliquer à la Flotte
+                </button>
               </div>
             </div>
           );

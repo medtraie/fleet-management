@@ -493,6 +493,17 @@ export class FleetIntelController {
   saveVehicleFuelProfile(@Req() req: any, @Body() dto: any) {
     return this.service.saveVehicleFuelProfile(req.user.tenant_id, dto);
   }
+
+  // ── 21. Traceur 3D Icon Studio ──
+  @Get('traceur')
+  getTraceurProfiles(@Req() req: any) {
+    return this.service.getTraceurProfiles(req.user.tenant_id);
+  }
+
+  @Put('traceur/profile')
+  saveTraceurProfile(@Req() req: any, @Body() dto: any) {
+    return this.service.saveTraceurProfile(req.user.tenant_id, dto);
+  }
 }
 
 @ApiTags('PublicPortal')

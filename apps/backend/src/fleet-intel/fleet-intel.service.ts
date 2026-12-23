@@ -3968,4 +3968,61 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
 
     return { days: d, selected, fleet: fleetRows, totals };
   }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 21. TRACEUR 3D ICON STUDIO & LIVE MAP SMOOTHNESS PROFILES
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  async getTraceurProfiles(tenantId: string) {
+    const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const profiles = (t?.settings?.traceurProfiles && typeof t.settings.traceurProfiles === 'object'
+      ? t.settings.traceurProfiles
+      : {}) as Record<string, any>;
+    const { rows: vehicles } = await this.db.query<any>(
+      `SELECT id, name, license_plate, type, current_status
+       FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY name ASC`,
+      [tenantId],
+    );
+    return { vehicles, profiles };
+  }
+
+  async saveTraceurProfile(tenantId: string, dto: any) {
+    const t = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [tenantId]);
+    const settings = (t?.settings && typeof t.settings === 'object' ? { ...t.settings } : {}) as any;
+    const profiles = (settings.traceurProfiles && typeof settings.traceurProfiles === 'object'
+      ? { ...settings.traceurProfiles }
+      : {}) as Record<string, any>;
+
+    const profile = {
+      iconType: String(dto?.iconType || 'sedan'),
+      color: String(dto?.color || '#f8fafc'),
+      size: Math.min(56, Math.max(24, Number(dto?.size || 40))),
+      colorByStatus: !!dto?.colorByStatus,
+      showPulse: dto?.showPulse !== false,
+      rotateHeading: dto?.rotateHeading !== false,
+      smoothMove: dto?.smoothMove !== false,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (dto?.applyToAll) {
+      const { rows: vehicles } = await this.db.query<any>(
+        `SELECT id FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL`,
+        [tenantId],
+      );
+      for (const v of vehicles) {
+        profiles[v.id] = { ...profile };
+      }
+    } else if (dto?.vehicle_id) {
+      profiles[dto.vehicle_id] = profile;
+    } else {
+      throw new BadRequestException('Véhicule requis.');
+    }
+
+    settings.traceurProfiles = profiles;
+    await this.db.query(`UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2`, [
+      JSON.stringify(settings),
+      tenantId,
+    ]);
+    return { saved: true, profiles };
+  }
 }

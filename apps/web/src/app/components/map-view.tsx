@@ -77,6 +77,11 @@ import { SftmIntelPanel } from './sftm-intel-panel';
 import { SftmRadarPanel, RadarItem, RadarAlertItem } from './sftm-radar-panel';
 import { SftmDiagnosticPanel } from './sftm-diagnostic-panel';
 import { DEFAULT_MOROCCO_RADARS } from '../../lib/scdb-morocco-radars';
+import {
+  renderTopDownVehicleSvg,
+  DEFAULT_TRACEUR_PROFILE,
+  TraceurProfile,
+} from '../../lib/traceur-icons';
 import { SFTM_LANGUAGES, SFTM_DICT, SftmLang } from '../../lib/sftm-i18n';
 import {
   SftmBentoCockpit,
@@ -125,6 +130,7 @@ type TabId =
   | 'trip_pnl'
   | 'cold_chain'
   | 'carburant'
+  | 'traceur'
   | 'media'
   | 'chat'
   | 'vehicles'
@@ -380,6 +386,7 @@ export default function MapView() {
 
   const [commandSentStatus, setCommandSentStatus] = useState<string | null>(null);
   const addressCacheRef = useRef<{ [key: string]: string }>({});
+  const traceurProfilesRef = useRef<Record<string, TraceurProfile>>({});
 
   const handleLogout = () => {
     localStorage.removeItem('access_token');
@@ -404,45 +411,45 @@ export default function MapView() {
     speed: number,
     course?: number,
     labelText?: string,
+    vehicleId?: string,
   ) => {
+    const prof: TraceurProfile =
+      (vehicleId && traceurProfilesRef.current[vehicleId]) || DEFAULT_TRACEUR_PROFILE;
     const isMoving = speed > 2 && ignition;
-    const color = isMoving ? '#10b981' : ignition ? '#f59e0b' : '#ef4444';
+    const statusColor = isMoving ? '#10b981' : ignition ? '#f59e0b' : '#ef4444';
+    const bodyColor = prof.colorByStatus ? statusColor : prof.color || '#f8fafc';
     const glowColor = isMoving
-      ? 'rgba(16,185,129,0.45)'
+      ? 'rgba(16,185,129,0.40)'
       : ignition
-        ? 'rgba(245,158,11,0.4)'
-        : 'rgba(239,68,68,0.3)';
-    const rotation = course || 0;
+        ? 'rgba(245,158,11,0.35)'
+        : 'rgba(239,68,68,0.25)';
+    const rotation = prof.rotateHeading !== false ? course || 0 : 0;
     const uid = `m-${Math.random().toString(36).slice(2, 8)}`;
+    const px = Math.min(54, Math.max(24, Number(prof.size || 40)));
+    const svgHtml = renderTopDownVehicleSvg(prof.iconType || 'sedan', bodyColor, px, ignition);
 
     const labelBadge = labelText
       ? `<div style="position:absolute;top:-16px;white-space:nowrap;background:rgba(8,15,30,0.92);border:1px solid rgba(16,185,129,0.45);color:#f8fafc;font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.5);z-index:20;pointer-events:none;">${labelText} • <span style="color:#34d399">${speed.toFixed(0)} km/h</span></div>`
       : '';
 
     return L.divIcon({
-      className: 'custom-3d-marker',
+      className: `custom-3d-marker ${prof.smoothMove !== false ? 'sftm-smooth-marker' : ''}`,
       html: `
         <div style="position:relative;width:64px;height:64px;display:flex;align-items:center;justify-content:center;overflow:visible;">
           <style>
+            .leaflet-marker-icon.sftm-smooth-marker {
+              transition: transform 0.65s linear !important;
+            }
             @keyframes ${uid}-pulse {
-              0%   { transform:scale(0.8); opacity:0.85; }
-              60%  { transform:scale(1.65); opacity:0.0; }
-              100% { transform:scale(0.8); opacity:0.0; }
+              0%   { transform:scale(0.75); opacity:0.8; }
+              65%  { transform:scale(1.55); opacity:0.0; }
+              100% { transform:scale(0.75); opacity:0.0; }
             }
           </style>
           ${labelBadge}
-          <div style="position:absolute;width:44px;height:44px;border-radius:50%;background:${glowColor};animation:${uid}-pulse 2s infinite ease-out;pointer-events:none;"></div>
-          <div style="position:relative;z-index:10;transform:rotate(${rotation}deg);display:flex;flex-direction:column;align-items:center;">
-            <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:10px solid ${color};filter:drop-shadow(0 2px 4px rgba(0,0,0,0.6));margin-bottom:1px;"></div>
-            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64" style="filter:drop-shadow(0 4px 8px rgba(0,0,0,0.6));">
-              <ellipse cx="32" cy="58" rx="18" ry="4" fill="rgba(0,0,0,0.35)"/>
-              <rect x="8" y="28" width="48" height="22" rx="6" fill="${color}"/>
-              <rect x="16" y="16" width="32" height="16" rx="5" fill="${isMoving ? '#34d399' : ignition ? '#fbbf24' : '#94a3b8'}"/>
-              <rect x="18" y="17" width="28" height="12" rx="3" fill="rgba(186,230,253,0.85)" stroke="${color}" stroke-width="1"/>
-              <circle cx="16" cy="50" r="7" fill="#0f172a" stroke="#cbd5e1" stroke-width="1.5"/>
-              <circle cx="48" cy="50" r="7" fill="#0f172a" stroke="#cbd5e1" stroke-width="1.5"/>
-              ${ignition ? `<circle cx="52" cy="34" r="4" fill="#fef08a"/>` : `<circle cx="52" cy="34" r="4" fill="#334155"/>`}
-            </svg>
+          ${prof.showPulse !== false ? `<div style="position:absolute;width:42px;height:42px;border-radius:50%;background:${glowColor};animation:${uid}-pulse 2.2s infinite ease-out;pointer-events:none;"></div>` : ''}
+          <div style="position:relative;z-index:10;transform:rotate(${rotation}deg);transition:transform 0.55s ease-out;display:flex;align-items:center;justify-content:center;">
+            ${svgHtml}
           </div>
         </div>
       `,
@@ -484,6 +491,7 @@ export default function MapView() {
       parsedData.speed,
       parsedData.course,
       showLabel ? parsedData.name : undefined,
+      parsedData.vehicleId,
     );
 
     if (existingMarker) {
@@ -715,7 +723,7 @@ export default function MapView() {
     const headers = { Authorization: `Bearer ${token}` };
 
     try {
-      const [latestRes, vehiclesRes, alertsRes, geofencesRes, poisRes, routesRes, groupsRes, radarsRes, rAlertsRes] =
+      const [latestRes, vehiclesRes, alertsRes, geofencesRes, poisRes, routesRes, groupsRes, radarsRes, rAlertsRes, traceurRes] =
         await Promise.all([
           fetch(`${apiUrl}/api/v1/telemetry/latest`, { headers }),
           fetch(`${apiUrl}/api/v1/vehicles`, { headers }),
@@ -726,7 +734,14 @@ export default function MapView() {
           fetch(`${apiUrl}/api/v1/fleet-tools/groups`, { headers }),
           fetch(`${apiUrl}/api/v1/fleet-intel/radars`, { headers }).catch(() => null),
           fetch(`${apiUrl}/api/v1/fleet-intel/radar-alerts`, { headers }).catch(() => null),
+          fetch(`${apiUrl}/api/v1/fleet-intel/traceur`, { headers }).catch(() => null),
         ]);
+      if (traceurRes && traceurRes.ok) {
+        const td = await traceurRes.json().catch(() => null);
+        if (td?.profiles && typeof td.profiles === 'object') {
+          traceurProfilesRef.current = td.profiles;
+        }
+      }
       if (radarsRes && radarsRes.ok) {
         const rd = await radarsRes.json();
         if (Array.isArray(rd) && rd.length > 0) setRadars(rd);
@@ -1771,6 +1786,7 @@ export default function MapView() {
     { id: 'radar', label: 'Radars', icon: Radar, badge: radarAlerts.filter((a) => !a.is_acknowledged).length },
     { id: 'history', label: 'Trajets', icon: History },
     { id: 'geofences', label: 'Zones/POI', icon: ShieldAlert },
+    { id: 'traceur', label: 'Traceur', icon: Navigation },
     // ── 2. Intelligence & Rapports ──
     { id: 'intel', label: 'Analyse', icon: BarChart3, dividerBefore: true },
     { id: 'reports', label: 'Rapports', icon: FileBarChart2 },
@@ -1828,6 +1844,7 @@ export default function MapView() {
     trip_pnl: 'Rentabilité P&L & Péages Jawaz',
     cold_chain: 'Chaîne du Froid & Température',
     carburant: 'Estimation Carburant (L/100km & Coût)',
+    traceur: 'Traceur 3D, Icônes & Mouvement Carte',
     media: 'Caméra Live & Media HD',
     chat: 'Chat Chauffeurs Temps Réel',
     vehicles: 'Véhicules & Groupes',
@@ -2645,7 +2662,8 @@ export default function MapView() {
                   activeTab === 'activation' ||
                   activeTab === 'trip_pnl' ||
                   activeTab === 'cold_chain' ||
-                  activeTab === 'carburant') && (
+                  activeTab === 'carburant' ||
+                  activeTab === 'traceur') && (
                   <SftmIntelPanel
                     apiUrl={getApiUrl()}
                     vehiclesList={vehicleList}
@@ -2658,6 +2676,14 @@ export default function MapView() {
                             ? undefined
                             : activeTab
                     }
+                    onTraceurUpdated={(nextProfiles) => {
+                      traceurProfilesRef.current = nextProfiles;
+                      if (LRef.current) {
+                        Object.values(activeVehicles).forEach((v) =>
+                          upsertVehicleMarker(LRef.current, v, showLabelsOnMap, showTailsOnMap),
+                        );
+                      }
+                    }}
                     onFocusCoords={(lat, lng) => {
                       if (mapRef.current) mapRef.current.setView([lat, lng], 16);
                     }}
@@ -2681,6 +2707,7 @@ export default function MapView() {
                   activeTab !== 'trip_pnl' &&
                   activeTab !== 'cold_chain' &&
                   activeTab !== 'carburant' &&
+                  activeTab !== 'traceur' &&
                   activeTab !== 'radar' &&
                   activeTab !== 'diagnostic' && (
                   <SftmModulePanel

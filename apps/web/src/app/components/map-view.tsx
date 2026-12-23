@@ -1396,7 +1396,7 @@ export default function MapView() {
         stopCount,
       });
 
-      const polyline = L.layerGroup([
+      const polyline = L.featureGroup([
         L.polyline(latlngs, { color: '#050811', weight: 8, opacity: 0.55, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
         L.polyline(latlngs, { color: '#10b981', weight: 4.5, opacity: 0.95, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
       ]).addTo(mapRef.current);
@@ -1411,7 +1411,7 @@ export default function MapView() {
           if (historyPolylineRef.current) {
             mapRef.current.removeLayer(historyPolylineRef.current);
           }
-          historyPolylineRef.current = L.layerGroup([
+          historyPolylineRef.current = L.featureGroup([
             L.polyline(roadCoords, { color: '#050811', weight: 8, opacity: 0.6, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
             L.polyline(roadCoords, { color: '#10b981', weight: 4.5, opacity: 0.95, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
           ]).addTo(mapRef.current);

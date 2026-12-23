@@ -403,7 +403,17 @@ export default function MapView() {
   const liveRafRef = useRef<number | null>(null);
   const routePathRef = useRef<[number, number][]>([]);
   const playbackBearingRef = useRef<number>(0);
+  const autoFollowRef = useRef(false);
+  const selectedVehicleIdRef = useRef<string | null>(null);
   const [snappedRouteCoords, setSnappedRouteCoords] = useState<[number, number][]>([]);
+
+  useEffect(() => {
+    autoFollowRef.current = autoFollow;
+  }, [autoFollow]);
+
+  useEffect(() => {
+    selectedVehicleIdRef.current = selectedVehicleId;
+  }, [selectedVehicleId]);
 
   const handleLogout = () => {
     localStorage.removeItem('access_token');
@@ -442,7 +452,7 @@ export default function MapView() {
         : 'rgba(239,68,68,0.25)';
     const rotation = prof.rotateHeading !== false ? course || 0 : 0;
     const uid = `m-${Math.random().toString(36).slice(2, 8)}`;
-    const px = Math.min(54, Math.max(24, Number(prof.size || 40)));
+    const px = Math.min(40, Math.max(22, Number(prof.size || 30)));
     const svgHtml = renderTopDownVehicleSvg(prof.iconType || 'sedan', bodyColor, px, ignition);
 
     const labelBadge = labelText
@@ -452,27 +462,24 @@ export default function MapView() {
     return L.divIcon({
       className: `custom-3d-marker ${prof.smoothMove !== false ? 'sftm-smooth-marker' : ''}`,
       html: `
-        <div style="position:relative;width:64px;height:64px;display:flex;align-items:center;justify-content:center;overflow:visible;">
+        <div style="position:relative;width:48px;height:48px;display:flex;align-items:center;justify-content:center;overflow:visible;">
           <style>
-            .leaflet-marker-icon.sftm-smooth-marker {
-              transition: transform 0.65s linear !important;
-            }
             @keyframes ${uid}-pulse {
-              0%   { transform:scale(0.75); opacity:0.8; }
-              65%  { transform:scale(1.55); opacity:0.0; }
-              100% { transform:scale(0.75); opacity:0.0; }
+              0%   { transform:scale(0.7); opacity:0.75; }
+              65%  { transform:scale(1.45); opacity:0.0; }
+              100% { transform:scale(0.7); opacity:0.0; }
             }
           </style>
           ${labelBadge}
-          ${prof.showPulse !== false ? `<div style="position:absolute;width:42px;height:42px;border-radius:50%;background:${glowColor};animation:${uid}-pulse 2.2s infinite ease-out;pointer-events:none;"></div>` : ''}
+          ${prof.showPulse !== false ? `<div style="position:absolute;width:34px;height:34px;border-radius:50%;background:${glowColor};animation:${uid}-pulse 2.2s infinite ease-out;pointer-events:none;"></div>` : ''}
           <div class="sftm-car-rotator" style="position:relative;z-index:10;transform:rotate(${rotation}deg);transition:transform 0.35s ease-out;display:flex;align-items:center;justify-content:center;">
             ${svgHtml}
           </div>
         </div>
       `,
-      iconSize: [64, 64],
-      iconAnchor: [32, 32],
-      popupAnchor: [0, -35],
+      iconSize: [48, 48],
+      iconAnchor: [24, 24],
+      popupAnchor: [0, -26],
     });
   };
 
@@ -518,6 +525,9 @@ export default function MapView() {
             rot.style.transition = 'none';
             rot.style.transform = `rotate(${res.bearing}deg)`;
           }
+        }
+        if (autoFollowRef.current && selectedVehicleIdRef.current === vid && mapRef.current) {
+          mapRef.current.panTo([res.lat, res.lng], { animate: false });
         }
       }
       if (anyActive) {
@@ -598,18 +608,6 @@ export default function MapView() {
           avgIntervalMs: avgMs,
         };
         liveMotionRef.current[markerKey] = nextState;
-        if (distM >= 15 && distM <= 3000) {
-          SmartTraceReasoner.snapPath([
-            { latitude: startLat, longitude: startLng, speed: parsedData.speed },
-            { latitude: parsedData.latitude, longitude: parsedData.longitude, speed: parsedData.speed },
-          ])
-            .then((snapped) => {
-              if (snapped.length >= 2 && liveMotionRef.current[markerKey] === nextState) {
-                nextState.path = snapped;
-              }
-            })
-            .catch(() => {});
-        }
         ensureLiveAnimatorRunning();
       }
       if (cachedAddress) existingMarker.setPopupContent(buildPopupHtml(parsedData, cachedAddress));
@@ -1402,22 +1400,6 @@ export default function MapView() {
       ]).addTo(mapRef.current);
       historyPolylineRef.current = polyline;
 
-      // Background OSRM Road Snapping (100% faithful to tracker points + roundabouts)
-      SmartTraceReasoner.snapPath(cleanHistory)
-        .then((roadCoords) => {
-          if (!mapRef.current || roadCoords.length < 2) return;
-          routePathRef.current = roadCoords;
-          setSnappedRouteCoords(roadCoords);
-          if (historyPolylineRef.current) {
-            mapRef.current.removeLayer(historyPolylineRef.current);
-          }
-          historyPolylineRef.current = L.featureGroup([
-            L.polyline(roadCoords, { color: '#050811', weight: 8, opacity: 0.6, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
-            L.polyline(roadCoords, { color: '#10b981', weight: 4.5, opacity: 0.95, smoothFactor: 1.0, lineCap: 'round', lineJoin: 'round' }),
-          ]).addTo(mapRef.current);
-        })
-        .catch(() => {});
-
       const wpGroup = L.layerGroup();
       for (const wp of numbered) {
         const bg =
@@ -1884,9 +1866,6 @@ export default function MapView() {
       if (L && mapRef.current) {
         updates.forEach((p) => {
           upsertVehicleMarker(L, p);
-          if (autoFollow && selectedVehicleId === p.vehicleId) {
-            mapRef.current.panTo([p.latitude, p.longitude]);
-          }
         });
       }
     };
@@ -2690,10 +2669,18 @@ export default function MapView() {
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
+                                    setShowObjectsOnMap(true);
                                     setSelectedVehicleId(vehicle.vehicleId);
-                                    if (mapRef.current) mapRef.current.setView([vehicle.latitude, vehicle.longitude], 16);
+                                    setAutoFollow(true);
+                                    const m = markersRef.current[vehicle.vehicleId];
+                                    if (m) m.setZIndexOffset?.(1000);
+                                    if (mapRef.current) mapRef.current.setView([vehicle.latitude, vehicle.longitude], 17);
                                   }}
-                                  className="px-2.5 py-1 bg-white/[0.04] hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-200 border border-white/[0.08] hover:border-emerald-400/40 rounded-xl text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all"
+                                  className={`px-2.5 py-1 border rounded-xl text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all ${
+                                    autoFollow && selectedVehicleId === vehicle.vehicleId
+                                      ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
+                                      : 'bg-white/[0.04] hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-200 border-white/[0.08] hover:border-emerald-400/40'
+                                  }`}
                                 >
                                   <Navigation className="w-3 h-3" /> Suivre
                                 </button>

@@ -18,7 +18,7 @@ assert.equal(d1.durationMs, 10800, 'duration should slightly overlap packet inte
 const d2 = nextAdaptiveDuration(d1.avgMs, 12000);
 assert.ok(d2.avgMs > 10000 && d2.avgMs < 12000, 'EMA should adapt smoothly');
 
-// 3. Continuous Dead-Reckoning motion (zero stop, zero jump across packet boundary)
+// 3. Continuous Smooth Motion (zero jump across packet boundary, holds accurately at target)
 const st = {
   startLat: 33.5731,
   startLng: -7.5898,
@@ -41,10 +41,10 @@ const atMid = stepLiveVehicleMotion(st, 5000);
 assert.ok(atMid.lat > 33.5735 && atMid.lat < 33.5737, 'Midpoint should be halfway');
 assert.equal(atMid.active, true);
 
-// At t = 1.2 (12s, next packet delayed by 2s): vehicle must keep gliding forward smoothly!
-const atDelayed = stepLiveVehicleMotion(st, 12000);
-assert.ok(atDelayed.lat > 33.5741, 'Dead-reckoning should continue gliding forward while awaiting packet');
-assert.equal(atDelayed.active, true);
+// At t >= 1: holds accurately at the true GPS target without drifting off-road
+const atEnd = stepLiveVehicleMotion(st, 12000);
+assert.equal(atEnd.lat, 33.5741, 'Should hold accurately at target GPS coordinate');
+assert.equal(atEnd.active, false);
 
 // 4. GPS Jitter Filter (< 5m stationary drift removed) + Catmull-Rom Spline curve
 const jittered = [

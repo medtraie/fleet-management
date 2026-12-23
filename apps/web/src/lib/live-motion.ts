@@ -78,53 +78,27 @@ export function projectPoint(lat: number, lng: number, bearingDeg: number, dista
 
 /**
  * Evaluates a vehicle's continuous 60fps position & bearing at `nowMs`:
- * - For 0 <= t <= 1: glides smoothly along `path` (or linear start->target).
- * - For t > 1 (waiting for next packet): applies damped Dead-Reckoning along `targetBearing`
- *   if moving (`speedKmh > 3 && ignition`), capped at 8s / 75m so there is zero freeze and zero jump!
+ * - For 0 <= t <= 1: glides smoothly from start -> target along the real GPS segment.
+ * - For t > 1: holds smoothly at the true GPS coordinate (no blind off-road projection!)
+ *   until the next real GPS packet arrives.
  */
 export function stepLiveVehicleMotion(
   state: LiveVehicleMotionState,
   nowMs: number,
 ): { lat: number; lng: number; bearing: number; active: boolean } {
   const elapsed = Math.max(0, nowMs - state.startTimeMs);
-  const dur = Math.max(500, state.durationMs);
-  const t = elapsed / dur;
+  const dur = Math.max(800, state.durationMs);
+  const t = Math.min(1, elapsed / dur);
 
-  if (t <= 1) {
-    let lat = state.startLat + (state.targetLat - state.startLat) * t;
-    let lng = state.startLng + (state.targetLng - state.startLng) * t;
-    let bearing = lerpAngleDeg(state.startBearing, state.targetBearing, Math.min(1, t * 1.4));
-
-    if (state.path && state.path.length >= 2) {
-      const segTotal = state.path.length - 1;
-      const exactIdx = t * segTotal;
-      const idx = Math.min(segTotal - 1, Math.floor(exactIdx));
-      const localT = exactIdx - idx;
-      const pA = state.path[idx];
-      const pB = state.path[idx + 1];
-      lat = pA[0] + (pB[0] - pA[0]) * localT;
-      lng = pA[1] + (pB[1] - pA[1]) * localT;
-      bearing = computeBearingDeg(pA[0], pA[1], pB[0], pB[1], state.targetBearing);
-    }
+  if (t < 1) {
+    const lat = state.startLat + (state.targetLat - state.startLat) * t;
+    const lng = state.startLng + (state.targetLng - state.startLng) * t;
+    const bearing = lerpAngleDeg(state.startBearing, state.targetBearing, Math.min(1, t * 1.5));
 
     state.curLat = lat;
     state.curLng = lng;
     state.curBearing = bearing;
     return { lat, lng, bearing, active: true };
-  }
-
-  // t > 1: Dead-Reckoning continuation while waiting for next packet
-  if (state.ignition && state.speedKmh > 3) {
-    const extraSec = Math.min(8, (elapsed - dur) / 1000);
-    if (extraSec < 8) {
-      const dampedMetersPerSec = (state.speedKmh / 3.6) * 0.55;
-      const extrapMeters = Math.min(75, dampedMetersPerSec * extraSec);
-      const [eLat, eLng] = projectPoint(state.targetLat, state.targetLng, state.targetBearing, extrapMeters);
-      state.curLat = eLat;
-      state.curLng = eLng;
-      state.curBearing = state.targetBearing;
-      return { lat: eLat, lng: eLng, bearing: state.targetBearing, active: true };
-    }
   }
 
   state.curLat = state.targetLat;

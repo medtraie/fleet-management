@@ -282,6 +282,13 @@ ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS plan_name VARCHAR(50) NOT NU
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS max_devices INT NOT NULL DEFAULT 50;
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS billing_status VARCHAR(30) NOT NULL DEFAULT 'active';
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS parent_tenant_id UUID REFERENCES public.tenants(id) ON DELETE SET NULL;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS account_type VARCHAR(30) NOT NULL DEFAULT 'reseller';
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS max_sub_accounts INT NOT NULL DEFAULT 50;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS auto_suspend BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS billing_notes TEXT;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS contact_phone VARCHAR(40);
+CREATE INDEX IF NOT EXISTS idx_tenants_parent ON public.tenants(parent_tenant_id);
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS sms_gateway_url TEXT;
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS sms_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS preferred_language VARCHAR(10) NOT NULL DEFAULT 'fr';

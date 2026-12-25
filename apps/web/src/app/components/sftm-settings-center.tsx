@@ -33,6 +33,11 @@ import {
   LayoutGrid,
   Search,
   Sparkles,
+  Users,
+  Plus,
+  Ban,
+  PlayCircle,
+  CalendarClock,
 } from 'lucide-react';
 
 export interface SftmModuleDef {
@@ -235,6 +240,7 @@ export function loadMasterSettings(): SftmMasterSettings {
 
 type SettingsSection =
   | 'modules'
+  | 'resellers'
   | 'monitor'
   | 'general'
   | 'map'
@@ -278,6 +284,40 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
   const [optimizing, setOptimizing] = useState(false);
   const [autoRefreshHealth, setAutoRefreshHealth] = useState(true);
 
+  // Multi-Tier SaaS Resellers & Sub-Resellers (Offline Billing + Auto-Suspend)
+  const [resellerData, setResellerData] = useState<any>(null);
+  const [loadingResellers, setLoadingResellers] = useState(false);
+  const [resellerFilter, setResellerFilter] = useState<'all' | 'active' | 'soon' | 'suspended'>('all');
+  const [resellerSearch, setResellerSearch] = useState('');
+  const [showNewResellerForm, setShowNewResellerForm] = useState(false);
+  const [resellerForm, setResellerForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    account_type: 'reseller' as 'reseller' | 'sub_reseller' | 'client',
+    parent_tenant_id: '',
+    plan_name: 'Revendeur Pro',
+    max_devices: 50,
+    max_sub_accounts: 25,
+    duration_days: 30,
+    auto_suspend: true,
+    contact_phone: '',
+    billing_notes: 'Paiement manuel (Virement / Espèces)',
+  });
+
+  const fetchResellerTree = useCallback(async () => {
+    const token = localStorage.getItem('access_token');
+    if (!token) return;
+    setLoadingResellers(true);
+    try {
+      const r = await fetch(`${apiUrl}/api/v1/fleet-tools/resellers/tree`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (r.ok) setResellerData(await r.json());
+    } catch {}
+    setLoadingResellers(false);
+  }, [apiUrl]);
+
   const fetchHealth = useCallback(async () => {
     const token = localStorage.getItem('access_token');
     if (!token) return;
@@ -295,6 +335,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
     if (!open) return;
     setForm(loadMasterSettings());
     fetchHealth();
+    fetchResellerTree();
     const token = localStorage.getItem('access_token');
     if (!token) return;
     fetch(`${apiUrl}/api/v1/tenants/settings`, {
@@ -451,6 +492,12 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
       label: `Modules & Visibilité (${visibleCount}/${ALL_SFTM_MODULES.length})`,
       desc: 'Afficher / Masquer chaque fonction',
       icon: LayoutGrid,
+    },
+    {
+      id: 'resellers',
+      label: `Revendeurs SaaS (${resellerData?.stats?.totalAccounts ?? 0})`,
+      desc: 'Revendeurs, Sous-revendeurs & Auto-suspension',
+      icon: Users,
     },
     { id: 'monitor', label: 'Serveur (CPU/RAM/Disque)', desc: 'Santé Contabo & Accélération', icon: Activity },
     { id: 'general', label: 'Général & Performance', desc: 'Turbo GPU, langue, unités, Cockpit', icon: Globe },
@@ -758,6 +805,422 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {section === 'resellers' && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-emerald-300 uppercase tracking-wider flex items-center gap-2">
+                      <Users className="w-4 h-4" /> Gestion Multi-Revendeurs SaaS (Style GPSWOX)
+                    </h3>
+                    <p className="text-[11px] text-slate-400">
+                      Créez des Revendeurs, Sous-Revendeurs et Clients avec quotas d&apos;appareils et suspension automatique à l&apos;échéance (sans paiement en ligne Stripe / CMI).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={fetchResellerTree}
+                      className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingResellers ? 'animate-spin' : ''}`} /> Actualiser
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewResellerForm((v) => !v)}
+                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" /> Nouveau Revendeur / Client
+                    </button>
+                  </div>
+                </div>
+
+                {/* Offline Billing & Auto-Suspend Policy Banner */}
+                <div className="px-4 py-2.5 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 text-[11px] text-cyan-200 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    🛡️ <strong>Suspension Automatique Active</strong> : tout compte expiré est bloqué automatiquement à la connexion et sur l&apos;API (cascade parent → sous-comptes).
+                  </span>
+                  <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-900 border border-white/10 text-emerald-300">
+                    Paiement Hors-Ligne (Manuel) • Sans Stripe / CMI
+                  </span>
+                </div>
+
+                {/* KPI Summary Row */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
+                  <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
+                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Total Comptes</span>
+                    <strong className="text-lg font-black text-white">{resellerData?.stats?.totalAccounts ?? 0}</strong>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
+                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Revendeurs</span>
+                    <strong className="text-lg font-black text-cyan-300">
+                      {(resellerData?.stats?.resellers ?? 0) + (resellerData?.stats?.subResellers ?? 0)}
+                    </strong>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
+                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Actifs</span>
+                    <strong className="text-lg font-black text-emerald-400">{resellerData?.stats?.active ?? 0}</strong>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
+                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Expire &lt; 7j</span>
+                    <strong className="text-lg font-black text-amber-300">{resellerData?.stats?.expiringSoon7d ?? 0}</strong>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
+                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Suspendus</span>
+                    <strong className="text-lg font-black text-rose-400">{resellerData?.stats?.suspended ?? 0}</strong>
+                  </div>
+                </div>
+
+                {/* Create New Sub-Account Form */}
+                {showNewResellerForm && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const token = localStorage.getItem('access_token');
+                      const r = await fetch(`${apiUrl}/api/v1/fleet-tools/resellers/create`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                        body: JSON.stringify(resellerForm),
+                      });
+                      const j = await r.json().catch(() => ({}));
+                      if (r.ok) {
+                        notify(`Compte « ${resellerForm.name} » créé avec succès !`);
+                        setShowNewResellerForm(false);
+                        setResellerForm({
+                          ...resellerForm,
+                          name: '',
+                          email: '',
+                          password: '',
+                          contact_phone: '',
+                        });
+                        fetchResellerTree();
+                      } else {
+                        notify(j.message || 'Erreur lors de la création du compte.');
+                      }
+                    }}
+                    className="p-4 rounded-2xl bg-[#0a1222] border border-emerald-500/35 space-y-3"
+                  >
+                    <p className="text-xs font-black text-emerald-300 uppercase">Créer un Revendeur / Sous-Revendeur / Client</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400">Type de Compte</label>
+                        <select
+                          value={resellerForm.account_type}
+                          onChange={(e) => setResellerForm({ ...resellerForm, account_type: e.target.value as any })}
+                          className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
+                        >
+                          <option value="reseller">Revendeur (Peut créer sous-revendeurs &amp; clients)</option>
+                          <option value="sub_reseller">Sous-Revendeur (Peut créer clients)</option>
+                          <option value="client">Client Final (Flotte directe)</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400">Rattaché à (Parent)</label>
+                        <select
+                          value={resellerForm.parent_tenant_id}
+                          onChange={(e) => setResellerForm({ ...resellerForm, parent_tenant_id: e.target.value })}
+                          className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
+                        >
+                          <option value="">Mon compte principal ({resellerData?.myTenant?.name || 'Admin'})</option>
+                          {(resellerData?.accounts || [])
+                            .filter((a: any) => a.account_type !== 'client')
+                            .map((a: any) => (
+                              <option key={a.id} value={a.id}>
+                                ↳ {a.name} ({a.account_type})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400">Nom Société / Revendeur</label>
+                        <input
+                          required
+                          value={resellerForm.name}
+                          onChange={(e) => setResellerForm({ ...resellerForm, name: e.target.value })}
+                          placeholder="ex: Atlas GPS Maroc"
+                          className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400">Email Admin (Connexion)</label>
+                        <input
+                          required
+                          type="email"
+                          value={resellerForm.email}
+                          onChange={(e) => setResellerForm({ ...resellerForm, email: e.target.value })}
+                          placeholder="admin@revendeur.ma"
+                          className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400">Mot de passe (min 6 car.)</label>
+                        <input
+                          required
+                          minLength={6}
+                          type="password"
+                          value={resellerForm.password}
+                          onChange={(e) => setResellerForm({ ...resellerForm, password: e.target.value })}
+                          placeholder="••••••••"
+                          className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400">Téléphone / WhatsApp</label>
+                        <input
+                          value={resellerForm.contact_phone}
+                          onChange={(e) => setResellerForm({ ...resellerForm, contact_phone: e.target.value })}
+                          placeholder="+212 6..."
+                          className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400">Quota Appareils GPS Max</label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={resellerForm.max_devices}
+                          onChange={(e) => setResellerForm({ ...resellerForm, max_devices: Number(e.target.value) })}
+                          className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400">Quota Sous-Comptes Max</label>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={resellerForm.account_type === 'client'}
+                          value={resellerForm.account_type === 'client' ? 0 : resellerForm.max_sub_accounts}
+                          onChange={(e) => setResellerForm({ ...resellerForm, max_sub_accounts: Number(e.target.value) })}
+                          className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white disabled:opacity-40"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-slate-400">Validité / Échéance Facture</label>
+                        <select
+                          value={resellerForm.duration_days}
+                          onChange={(e) => setResellerForm({ ...resellerForm, duration_days: Number(e.target.value) })}
+                          className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
+                        >
+                          <option value={15}>15 jours (Essai)</option>
+                          <option value={30}>1 Mois (30 jours)</option>
+                          <option value={90}>3 Mois (90 jours)</option>
+                          <option value={180}>6 Mois (180 jours)</option>
+                          <option value={365}>1 An (365 jours)</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs items-center">
+                      <input
+                        value={resellerForm.billing_notes}
+                        onChange={(e) => setResellerForm({ ...resellerForm, billing_notes: e.target.value })}
+                        placeholder="Note règlement manuel (ex: Virement #402 / Espèces)"
+                        className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
+                      />
+                      <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 border border-white/[0.08] cursor-pointer">
+                        <span className="text-slate-200 font-bold">Suspension automatique à l&apos;échéance</span>
+                        <input
+                          type="checkbox"
+                          checked={resellerForm.auto_suspend}
+                          onChange={(e) => setResellerForm({ ...resellerForm, auto_suspend: e.target.checked })}
+                        />
+                      </label>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowNewResellerForm(false)}
+                        className="px-4 py-2 rounded-xl bg-white/[0.06] text-slate-300 text-xs font-bold cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs cursor-pointer"
+                      >
+                        Créer le Compte
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* Filter & Search Bar */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={resellerSearch}
+                    onChange={(e) => setResellerSearch(e.target.value)}
+                    placeholder="Rechercher revendeur, email, téléphone..."
+                    className="flex-1 min-w-[200px] bg-[#0a1222] border border-white/[0.1] rounded-xl px-3 py-2 text-xs text-white"
+                  />
+                  <div className="flex gap-1 text-[11px] font-bold">
+                    {([
+                      ['all', 'Tous'],
+                      ['active', 'Actifs'],
+                      ['soon', 'Expire < 7j'],
+                      ['suspended', 'Suspendus'],
+                    ] as const).map(([id, lbl]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setResellerFilter(id)}
+                        className={`px-3 py-1.5 rounded-xl cursor-pointer ${
+                          resellerFilter === id ? 'bg-emerald-500 text-slate-950' : 'bg-[#0a1222] text-slate-300'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Hierarchical Reseller / Client Accounts List */}
+                <div className="space-y-2">
+                  {((resellerData?.accounts || []) as any[])
+                    .filter((a) => {
+                      if (resellerFilter === 'active' && a.billing_status !== 'active') return false;
+                      if (resellerFilter === 'suspended' && a.billing_status !== 'suspended') return false;
+                      if (resellerFilter === 'soon') {
+                        const ms = a.expires_at ? new Date(a.expires_at).getTime() - Date.now() : Infinity;
+                        if (a.billing_status !== 'active' || ms < 0 || ms > 7 * 86400 * 1000) return false;
+                      }
+                      if (resellerSearch.trim()) {
+                        const q = resellerSearch.trim().toLowerCase();
+                        const hay = `${a.name || ''} ${a.admin_email || ''} ${a.contact_phone || ''} ${a.parent_name || ''}`.toLowerCase();
+                        if (!hay.includes(q)) return false;
+                      }
+                      return true;
+                    })
+                    .map((acc) => {
+                      const daysLeft = acc.expires_at
+                        ? Math.ceil((new Date(acc.expires_at).getTime() - Date.now()) / 86400000)
+                        : null;
+                      const isSuspended = acc.billing_status === 'suspended';
+                      return (
+                        <div
+                          key={acc.id}
+                          className={`p-3.5 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+                            isSuspended
+                              ? 'bg-rose-950/20 border-rose-500/35'
+                              : 'bg-[#0a1222] border-white/[0.08]'
+                          }`}
+                          style={{ marginLeft: `${Math.min(3, (acc.depth || 1) - 1) * 18}px` }}
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span
+                                className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                  acc.account_type === 'reseller'
+                                    ? 'bg-cyan-500/20 text-cyan-300'
+                                    : acc.account_type === 'sub_reseller'
+                                      ? 'bg-purple-500/20 text-purple-300'
+                                      : 'bg-emerald-500/20 text-emerald-300'
+                                }`}
+                              >
+                                {acc.account_type === 'reseller'
+                                  ? 'Revendeur'
+                                  : acc.account_type === 'sub_reseller'
+                                    ? 'Sous-Revendeur'
+                                    : 'Client'}
+                              </span>
+                              <span className="text-xs font-extrabold text-white">{acc.name}</span>
+                              <span
+                                className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                  isSuspended ? 'bg-rose-500/25 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
+                                }`}
+                              >
+                                {isSuspended ? 'SUSPENDU' : 'ACTIF'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-400">
+                              {acc.admin_email || '—'} • Parent: <strong className="text-slate-300">{acc.parent_name || 'Root'}</strong> •{' '}
+                              GPS: <strong className="text-cyan-300">{acc.used_devices}/{acc.max_devices}</strong>
+                              {acc.account_type !== 'client' && (
+                                <> • Sous-comptes: <strong className="text-slate-200">{acc.sub_count}/{acc.max_sub_accounts}</strong></>
+                              )}
+                            </p>
+                            <p className="text-[10px] text-slate-400 flex items-center gap-2 flex-wrap">
+                              <CalendarClock className="w-3 h-3 text-amber-400" />
+                              <span>
+                                Échéance:{' '}
+                                <strong className={daysLeft !== null && daysLeft <= 7 ? 'text-amber-300' : 'text-slate-200'}>
+                                  {acc.expires_at ? new Date(acc.expires_at).toLocaleDateString('fr-FR') : 'Illimitée'}
+                                  {daysLeft !== null ? ` (${daysLeft >= 0 ? `J-${daysLeft}` : 'Expiré'})` : ''}
+                                </strong>
+                              </span>
+                              {acc.billing_notes && <span className="text-slate-500">• {acc.billing_notes}</span>}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const token = localStorage.getItem('access_token');
+                                const r = await fetch(`${apiUrl}/api/v1/fleet-tools/resellers/${acc.id}/renew`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                  body: JSON.stringify({ days: 30 }),
+                                });
+                                if (r.ok) {
+                                  notify(`« ${acc.name} » renouvelé (+30 jours) et réactivé !`);
+                                  fetchResellerTree();
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[10px] font-extrabold cursor-pointer"
+                            >
+                              +30j
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const token = localStorage.getItem('access_token');
+                                const r = await fetch(`${apiUrl}/api/v1/fleet-tools/resellers/${acc.id}/renew`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                                  body: JSON.stringify({ days: 365 }),
+                                });
+                                if (r.ok) {
+                                  notify(`« ${acc.name} » renouvelé (+1 An) et réactivé !`);
+                                  fetchResellerTree();
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[10px] font-extrabold cursor-pointer"
+                            >
+                              +1 An
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const token = localStorage.getItem('access_token');
+                                const r = await fetch(`${apiUrl}/api/v1/fleet-tools/resellers/${acc.id}/toggle-suspend`, {
+                                  method: 'POST',
+                                  headers: { Authorization: `Bearer ${token}` },
+                                });
+                                if (r.ok) {
+                                  notify(isSuspended ? `« ${acc.name} » réactivé !` : `« ${acc.name} » suspendu !`);
+                                  fetchResellerTree();
+                                }
+                              }}
+                              className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                                isSuspended
+                                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                                  : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                              }`}
+                            >
+                              {isSuspended ? <PlayCircle className="w-3 h-3" /> : <Ban className="w-3 h-3" />}
+                              {isSuspended ? 'Réactiver' : 'Suspendre'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  {(!resellerData?.accounts || resellerData.accounts.length === 0) && (
+                    <div className="p-8 rounded-2xl bg-[#0a1222] border border-white/[0.06] text-center text-xs text-slate-400">
+                      Aucun revendeur, sous-revendeur ou client créé pour le moment. Cliquez sur <strong>« Nouveau Revendeur / Client »</strong> pour démarrer votre réseau SaaS.
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

@@ -4,7 +4,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { randomBytes, scryptSync } from 'crypto';
 import * as os from 'os';
 import * as fs from 'fs';
 import { DatabaseService } from '../database/database.service';
@@ -924,5 +924,248 @@ export class FleetToolsService {
       cachesCleared: true,
       tablesAnalyzed: analyzed,
     };
+  }
+
+  // ─── 15. Multi-Tier SaaS Reseller & Sub-Reseller Management (GPSWOX Style, Offline Billing) ─
+  private hashResellerPassword(password: string): string {
+    const salt = randomBytes(16).toString('hex');
+    const hash = scryptSync(password, salt, 64).toString('hex');
+    return `${salt}:${hash}`;
+  }
+
+  async getResellerTree(tenantId: string) {
+    // 1. Auto-suspend any expired accounts where auto_suspend is enabled
+    try {
+      await this.db.query(
+        `UPDATE public.tenants
+         SET billing_status = 'suspended'
+         WHERE auto_suspend = true
+           AND expires_at IS NOT NULL
+           AND expires_at < now()
+           AND billing_status != 'suspended'`,
+      );
+    } catch {}
+
+    const myTenant = await this.db.queryOne<any>(
+      `SELECT t.id, t.name, t.subdomain, t.plan_name, t.max_devices, t.max_sub_accounts,
+              t.expires_at, t.billing_status, t.account_type, t.auto_suspend,
+              (SELECT COUNT(*)::int FROM public.vehicles v WHERE v.tenant_id = t.id AND v.deleted_at IS NULL) AS used_devices,
+              (SELECT COUNT(*)::int FROM public.tenants c WHERE c.parent_tenant_id = t.id AND c.deleted_at IS NULL) AS direct_children
+       FROM public.tenants t WHERE t.id = $1 LIMIT 1`,
+      [tenantId],
+    );
+
+    const { rows: accounts } = await this.db.query<any>(
+      `WITH RECURSIVE tree AS (
+         SELECT t.id, t.name, t.subdomain, t.parent_tenant_id, t.account_type, t.plan_name,
+                t.max_devices, t.max_sub_accounts, t.expires_at, t.billing_status,
+                t.auto_suspend, t.billing_notes, t.contact_phone, t.created_at,
+                1 AS depth
+         FROM public.tenants t
+         WHERE t.parent_tenant_id = $1 AND t.deleted_at IS NULL
+         UNION ALL
+         SELECT c.id, c.name, c.subdomain, c.parent_tenant_id, c.account_type, c.plan_name,
+                c.max_devices, c.max_sub_accounts, c.expires_at, c.billing_status,
+                c.auto_suspend, c.billing_notes, c.contact_phone, c.created_at,
+                tr.depth + 1
+         FROM public.tenants c
+         JOIN tree tr ON c.parent_tenant_id = tr.id
+         WHERE c.deleted_at IS NULL AND tr.depth < 4
+       )
+       SELECT tr.*,
+              pt.name AS parent_name,
+              (SELECT u.email FROM public.profiles p JOIN public.users u ON u.id = p.id
+               WHERE p.tenant_id = tr.id AND p.deleted_at IS NULL ORDER BY p.created_at ASC LIMIT 1) AS admin_email,
+              (SELECT COUNT(*)::int FROM public.vehicles v WHERE v.tenant_id = tr.id AND v.deleted_at IS NULL) AS used_devices,
+              (SELECT COUNT(*)::int FROM public.tenants sc WHERE sc.parent_tenant_id = tr.id AND sc.deleted_at IS NULL) AS sub_count
+       FROM tree tr
+       LEFT JOIN public.tenants pt ON pt.id = tr.parent_tenant_id
+       ORDER BY tr.depth ASC, tr.created_at DESC`,
+      [tenantId],
+    );
+
+    const nowMs = Date.now();
+    const soonMs = nowMs + 7 * 86400 * 1000;
+    const stats = {
+      totalAccounts: accounts.length,
+      resellers: accounts.filter((a) => a.account_type === 'reseller').length,
+      subResellers: accounts.filter((a) => a.account_type === 'sub_reseller').length,
+      clients: accounts.filter((a) => a.account_type === 'client').length,
+      active: accounts.filter((a) => a.billing_status === 'active').length,
+      suspended: accounts.filter((a) => a.billing_status === 'suspended').length,
+      expiringSoon7d: accounts.filter(
+        (a) =>
+          a.billing_status === 'active' &&
+          a.expires_at &&
+          new Date(a.expires_at).getTime() >= nowMs &&
+          new Date(a.expires_at).getTime() <= soonMs,
+      ).length,
+      totalDevicesAllocated: accounts.reduce((s, a) => s + Number(a.max_devices || 0), 0),
+      totalDevicesUsed: accounts.reduce((s, a) => s + Number(a.used_devices || 0), 0),
+    };
+
+    return { myTenant, accounts, stats };
+  }
+
+  async createSubAccount(callerTenantId: string, dto: any) {
+    const name = String(dto?.name || '').trim();
+    const email = String(dto?.email || '').trim().toLowerCase();
+    const password = String(dto?.password || '');
+    if (!name || !email || password.length < 6) {
+      throw new BadRequestException('Nom, email valide et mot de passe (min 6 caractères) requis.');
+    }
+
+    const accountType = ['reseller', 'sub_reseller', 'client'].includes(dto?.account_type)
+      ? dto.account_type
+      : 'client';
+    const targetParentId = dto?.parent_tenant_id || callerTenantId;
+
+    // Verify caller owns targetParentId (either caller itself or descendant)
+    if (targetParentId !== callerTenantId) {
+      const check = await this.db.queryOne(
+        `WITH RECURSIVE tree AS (
+           SELECT id FROM public.tenants WHERE id = $1
+           UNION ALL
+           SELECT t.id FROM public.tenants t JOIN tree tr ON t.parent_tenant_id = tr.id
+         )
+         SELECT id FROM tree WHERE id = $2 LIMIT 1`,
+        [callerTenantId, targetParentId],
+      );
+      if (!check) throw new BadRequestException('Revendeur parent non autorisé.');
+    }
+
+    const parentRow = await this.db.queryOne<any>(
+      `SELECT id, max_sub_accounts,
+              (SELECT COUNT(*)::int FROM public.tenants c WHERE c.parent_tenant_id = $1 AND c.deleted_at IS NULL) AS sub_count
+       FROM public.tenants WHERE id = $1`,
+      [targetParentId],
+    );
+    if (parentRow && Number(parentRow.sub_count) >= Number(parentRow.max_sub_accounts || 50)) {
+      throw new BadRequestException(
+        `Quota atteint : maximum ${parentRow.max_sub_accounts} sous-comptes autorisés pour ce revendeur.`,
+      );
+    }
+
+    const maxDevices = Math.max(1, Math.min(10000, Number(dto?.max_devices || 25)));
+    const maxSubAccounts = accountType === 'client' ? 0 : Math.max(0, Math.min(500, Number(dto?.max_sub_accounts || 20)));
+    const durationDays = Math.max(1, Number(dto?.duration_days || 30));
+    const expiresAt = dto?.expires_at
+      ? new Date(dto.expires_at).toISOString()
+      : new Date(Date.now() + durationDays * 86400 * 1000).toISOString();
+    const subdomainBase = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20) || 'sftm';
+    const subdomain = `${subdomainBase}-${randomBytes(3).toString('hex')}`;
+    const passwordHash = this.hashResellerPassword(password);
+
+    return this.db.transaction(async (client) => {
+      const existingEmail = await client.query(
+        `SELECT id FROM public.users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+        [email],
+      );
+      if (existingEmail.rows.length > 0) {
+        throw new BadRequestException('Cette adresse email est déjà utilisée.');
+      }
+
+      const tenantRes = await client.query(
+        `INSERT INTO public.tenants
+           (name, subdomain, subscription_status, parent_tenant_id, account_type, plan_name,
+            max_devices, max_sub_accounts, expires_at, billing_status, auto_suspend, billing_notes, contact_phone)
+         VALUES ($1, $2, 'active', $3, $4, $5, $6, $7, $8, 'active', $9, $10, $11)
+         RETURNING *`,
+        [
+          name,
+          subdomain,
+          targetParentId,
+          accountType,
+          String(dto?.plan_name || (accountType === 'client' ? 'Standard' : 'Revendeur Pro')),
+          maxDevices,
+          maxSubAccounts,
+          expiresAt,
+          dto?.auto_suspend !== false,
+          dto?.billing_notes ? String(dto.billing_notes) : null,
+          dto?.contact_phone ? String(dto.contact_phone) : null,
+        ],
+      );
+      const newTenant = tenantRes.rows[0];
+
+      const userRes = await client.query(
+        `INSERT INTO public.users (email, password_hash, is_active)
+         VALUES ($1, $2, true)
+         RETURNING id, email`,
+        [email, passwordHash],
+      );
+      const newUser = userRes.rows[0];
+
+      await client.query(
+        `INSERT INTO public.profiles (id, tenant_id, first_name, last_name, role)
+         VALUES ($1, $2, $3, $4, 'tenant_admin')`,
+        [newUser.id, newTenant.id, name, accountType === 'client' ? 'Client' : 'Revendeur'],
+      );
+
+      return { ...newTenant, admin_email: email };
+    });
+  }
+
+  private async assertDescendantTenant(callerTenantId: string, targetTenantId: string) {
+    const row = await this.db.queryOne(
+      `WITH RECURSIVE tree AS (
+         SELECT id FROM public.tenants WHERE parent_tenant_id = $1 AND deleted_at IS NULL
+         UNION ALL
+         SELECT t.id FROM public.tenants t JOIN tree tr ON t.parent_tenant_id = tr.id WHERE t.deleted_at IS NULL
+       )
+       SELECT id FROM tree WHERE id = $2 LIMIT 1`,
+      [callerTenantId, targetTenantId],
+    );
+    if (!row) throw new NotFoundException('Compte introuvable dans votre hiérarchie revendeur.');
+  }
+
+  async updateSubAccount(callerTenantId: string, targetTenantId: string, dto: any) {
+    await this.assertDescendantTenant(callerTenantId, targetTenantId);
+    return this.db.queryOne(
+      `UPDATE public.tenants
+       SET plan_name = COALESCE($1, plan_name),
+           max_devices = COALESCE($2, max_devices),
+           max_sub_accounts = COALESCE($3, max_sub_accounts),
+           expires_at = COALESCE($4::timestamptz, expires_at),
+           auto_suspend = COALESCE($5, auto_suspend),
+           billing_notes = COALESCE($6, billing_notes),
+           contact_phone = COALESCE($7, contact_phone)
+       WHERE id = $8
+       RETURNING *`,
+      [
+        dto?.plan_name ?? null,
+        dto?.max_devices !== undefined ? Math.max(1, Number(dto.max_devices)) : null,
+        dto?.max_sub_accounts !== undefined ? Math.max(0, Number(dto.max_sub_accounts)) : null,
+        dto?.expires_at ? new Date(dto.expires_at).toISOString() : null,
+        dto?.auto_suspend !== undefined ? Boolean(dto.auto_suspend) : null,
+        dto?.billing_notes ?? null,
+        dto?.contact_phone ?? null,
+        targetTenantId,
+      ],
+    );
+  }
+
+  async renewSubAccount(callerTenantId: string, targetTenantId: string, days = 30, notes?: string) {
+    await this.assertDescendantTenant(callerTenantId, targetTenantId);
+    const safeDays = Math.max(1, Math.min(3650, Number(days || 30)));
+    return this.db.queryOne(
+      `UPDATE public.tenants
+       SET expires_at = GREATEST(COALESCE(expires_at, now()), now()) + ($1 || ' days')::interval,
+           billing_status = 'active',
+           billing_notes = COALESCE($2, billing_notes)
+       WHERE id = $3
+       RETURNING *`,
+      [String(safeDays), notes || null, targetTenantId],
+    );
+  }
+
+  async toggleSuspendSubAccount(callerTenantId: string, targetTenantId: string) {
+    await this.assertDescendantTenant(callerTenantId, targetTenantId);
+    return this.db.queryOne(
+      `UPDATE public.tenants
+       SET billing_status = CASE WHEN billing_status = 'suspended' THEN 'active' ELSE 'suspended' END
+       WHERE id = $1
+       RETURNING *`,
+      [targetTenantId],
+    );
   }
 }

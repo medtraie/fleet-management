@@ -319,4 +319,44 @@ export class FleetToolsController {
   async optimizeSystem() {
     return this.service.optimizeSystem();
   }
+
+  // ─── Multi-Tier SaaS Resellers & Sub-Resellers (Offline Billing + Auto-Suspend) ─
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('resellers/tree')
+  async getResellerTree(@Req() req: any) {
+    return this.service.getResellerTree(req.user.tenant_id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('resellers/create')
+  async createSubAccount(@Req() req: any, @Body() body: any) {
+    return this.service.createSubAccount(req.user.tenant_id, body);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Put('resellers/:id')
+  async updateSubAccount(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    return this.service.updateSubAccount(req.user.tenant_id, id, body);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('resellers/:id/renew')
+  async renewSubAccount(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() body: { days?: number; billing_notes?: string },
+  ) {
+    return this.service.renewSubAccount(req.user.tenant_id, id, body?.days || 30, body?.billing_notes);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('resellers/:id/toggle-suspend')
+  async toggleSuspendSubAccount(@Req() req: any, @Param('id') id: string) {
+    return this.service.toggleSuspendSubAccount(req.user.tenant_id, id);
+  }
 }

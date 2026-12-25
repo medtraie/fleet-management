@@ -64,6 +64,35 @@ export class AuthGuard implements CanActivate {
         );
       }
 
+      // Enforce automatic SaaS suspension on active API sessions as well
+      try {
+        const t = await this.db.queryOne<{
+          id: string;
+          billing_status: string | null;
+          expires_at: string | null;
+          auto_suspend: boolean | null;
+        }>(
+          `SELECT id, billing_status, expires_at, auto_suspend FROM public.tenants WHERE id = $1 LIMIT 1`,
+          [profile.tenant_id],
+        );
+        if (t) {
+          const expired =
+            t.auto_suspend !== false &&
+            t.expires_at &&
+            new Date(t.expires_at).getTime() < Date.now();
+          if (expired && t.billing_status !== 'suspended') {
+            await this.db.query(`UPDATE public.tenants SET billing_status = 'suspended' WHERE id = $1`, [t.id]);
+          }
+          if (t.billing_status === 'suspended' || expired) {
+            throw new UnauthorizedException(
+              'Compte suspendu : abonnement expiré. Contactez votre revendeur SFTMGPS.',
+            );
+          }
+        }
+      } catch (e: any) {
+        if (e instanceof UnauthorizedException) throw e;
+      }
+
       request.user = {
         id: userId,
         email: payload.email,

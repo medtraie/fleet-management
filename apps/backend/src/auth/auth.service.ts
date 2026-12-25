@@ -94,6 +94,61 @@ export class AuthService {
       throw new UnauthorizedException('Ce compte utilisateur est désactivé.');
     }
 
+    // Automatic SaaS Expiry Suspension Check (Tenant + Parent Reseller cascade)
+    try {
+      const tenant = await this.db.queryOne<{
+        id: string;
+        billing_status: string | null;
+        expires_at: string | null;
+        auto_suspend: boolean | null;
+        parent_tenant_id: string | null;
+      }>(
+        `SELECT id, billing_status, expires_at, auto_suspend, parent_tenant_id
+         FROM public.tenants WHERE id = $1 LIMIT 1`,
+        [row.tenant_id],
+      );
+      if (tenant) {
+        const isExpired =
+          tenant.auto_suspend !== false &&
+          tenant.expires_at &&
+          new Date(tenant.expires_at).getTime() < Date.now();
+        if (isExpired && tenant.billing_status !== 'suspended') {
+          await this.db.query(`UPDATE public.tenants SET billing_status = 'suspended' WHERE id = $1`, [tenant.id]);
+        }
+        if (tenant.billing_status === 'suspended' || isExpired) {
+          throw new UnauthorizedException(
+            'Compte suspendu automatiquement : votre abonnement / facture SFTMGPS a expiré. Veuillez contacter votre revendeur pour renouveler votre accès.',
+          );
+        }
+        if (tenant.parent_tenant_id) {
+          const parent = await this.db.queryOne<{
+            id: string;
+            billing_status: string | null;
+            expires_at: string | null;
+            auto_suspend: boolean | null;
+          }>(
+            `SELECT id, billing_status, expires_at, auto_suspend FROM public.tenants WHERE id = $1 LIMIT 1`,
+            [tenant.parent_tenant_id],
+          );
+          const parentExpired =
+            parent &&
+            parent.auto_suspend !== false &&
+            parent.expires_at &&
+            new Date(parent.expires_at).getTime() < Date.now();
+          if (parentExpired && parent && parent.billing_status !== 'suspended') {
+            await this.db.query(`UPDATE public.tenants SET billing_status = 'suspended' WHERE id = $1`, [parent.id]);
+          }
+          if (parent && (parent.billing_status === 'suspended' || parentExpired)) {
+            throw new UnauthorizedException(
+              'Accès temporairement suspendu : le compte revendeur parent est expiré ou suspendu.',
+            );
+          }
+        }
+      }
+    } catch (e: any) {
+      if (e instanceof UnauthorizedException) throw e;
+    }
+
     await this.db.query(
       `UPDATE public.users SET last_login_at = now() WHERE id = $1`,
       [row.id],

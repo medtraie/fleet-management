@@ -150,6 +150,8 @@ type TabId =
   | 'trip_pnl'
   | 'cold_chain'
   | 'carburant'
+  | 'ai_fuel'
+  | 'scheduled'
   | 'traceur'
   | 'media'
   | 'chat'
@@ -368,6 +370,8 @@ export default function MapView() {
     return true;
   });
   const [showSettingsCenter, setShowSettingsCenter] = useState(false);
+  const [objectSort, setObjectSort] = useState<'status' | 'speed' | 'name'>('status');
+  const [hubSubModes, setHubSubModes] = useState<Record<string, TabId>>({});
   const [hiddenModules, setHiddenModules] = useState<string[]>(() => loadMasterSettings().hiddenModules || []);
   const [uiVisibility, setUiVisibility] = useState(() => loadMasterSettings().uiVisibility);
   const [followOnlyVehicleId, setFollowOnlyVehicleId] = useState<string | null>(null);
@@ -2337,15 +2341,48 @@ export default function MapView() {
       ? (vehicleList.reduce((acc, v) => acc + (v.speed || 0), 0) / vehicleList.length).toFixed(1)
       : '0.0';
 
-  const filteredVehicles = vehicleList.filter((vehicle) => {
-    const matchesSearch =
-      vehicle.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (vehicle.license_plate || '').toLowerCase().includes(searchQuery.toLowerCase());
-    if (statusFilter === 'moving') return matchesSearch && vehicle.speed > 2 && vehicle.ignition;
-    if (statusFilter === 'stopped') return matchesSearch && vehicle.speed <= 2 && vehicle.ignition;
-    if (statusFilter === 'offline') return matchesSearch && !vehicle.ignition;
-    return matchesSearch;
-  });
+  const filteredVehicles = vehicleList
+    .filter((vehicle) => {
+      const matchesSearch =
+        vehicle.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (vehicle.license_plate || '').toLowerCase().includes(searchQuery.toLowerCase());
+      if (statusFilter === 'moving') return matchesSearch && vehicle.speed > 2 && vehicle.ignition;
+      if (statusFilter === 'stopped') return matchesSearch && vehicle.speed <= 2 && vehicle.ignition;
+      if (statusFilter === 'offline') return matchesSearch && !vehicle.ignition;
+      return matchesSearch;
+    })
+    .sort((a, b) => {
+      if (objectSort === 'speed') return (b.speed || 0) - (a.speed || 0);
+      if (objectSort === 'name') return a.name.localeCompare(b.name);
+      const rank = (v: TelemetryUpdate) => (v.speed > 2 && v.ignition ? 0 : v.ignition ? 1 : 2);
+      return rank(a) - rank(b) || (b.speed || 0) - (a.speed || 0);
+    });
+
+  const exportLiveFleetCsv = () => {
+    if (filteredVehicles.length === 0) return;
+    const header = 'Nom,Matricule,Statut,Vitesse_kmh,Contact,Carburant_L,Latitude,Longitude,Horodatage';
+    const rows = filteredVehicles.map((v) => {
+      const st = v.speed > 2 && v.ignition ? 'En mouvement' : v.ignition ? 'Ralenti' : 'Off';
+      return [
+        JSON.stringify(v.name || ''),
+        JSON.stringify(v.license_plate || ''),
+        st,
+        (v.speed || 0).toFixed(1),
+        v.ignition ? 'ON' : 'OFF',
+        v.fuel_level ?? '',
+        v.latitude.toFixed(6),
+        v.longitude.toFixed(6),
+        v.timestamp || '',
+      ].join(',');
+    });
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sftmgps-flotte-live-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const selectedVehicle = selectedVehicleId ? activeVehicles[selectedVehicleId] : null;
   const selectedCacheKey = selectedVehicle ? `${selectedVehicle.latitude.toFixed(4)},${selectedVehicle.longitude.toFixed(4)}` : '';
@@ -2444,43 +2481,101 @@ export default function MapView() {
     }
   };
 
+  // ── Unified Zero-Duplicate Enterprise Hubs (Consolidated from 32 items -> 24 crisp hubs) ──
+  const HUB_SUBMODES: Partial<Record<TabId, { id: TabId; label: string }[]>> = {
+    reports: [
+      { id: 'reports', label: 'Générateur PDF (74+)' },
+      { id: 'scheduled', label: 'Envoi Auto Planifié' },
+    ],
+    carburant: [
+      { id: 'carburant', label: 'Estimation & PDF' },
+      { id: 'ai_fuel', label: 'Audit Vol IA' },
+      { id: 'fuel', label: 'Pleins & TCO' },
+    ],
+    revision: [
+      { id: 'revision', label: 'Révisions' },
+      { id: 'service', label: 'Atelier' },
+      { id: 'dvir', label: 'Inspections DVIR' },
+    ],
+    assignments: [
+      { id: 'assignments', label: 'Missions & Dispatch' },
+      { id: 'epod', label: 'e-POD & Live ETA' },
+    ],
+    drivers: [
+      { id: 'drivers', label: 'Chauffeurs & RFID' },
+      { id: 'users', label: 'Comptes Accès' },
+      { id: 'archive', label: 'App PWA & Cloud' },
+    ],
+    security: [
+      { id: 'security', label: 'Anti-Vol & Tow' },
+      { id: 'commands', label: 'Commandes TCP' },
+    ],
+    devices: [
+      { id: 'devices', label: 'Boîtiers GPS' },
+      { id: 'activation', label: 'Activation SMS' },
+      { id: 'sensors', label: 'Capteurs IO' },
+    ],
+  };
+
+  const CHILD_TO_PARENT_HUB: Partial<Record<string, TabId>> = {
+    scheduled: 'reports',
+    ai_fuel: 'carburant',
+    fuel: 'carburant',
+    service: 'revision',
+    dvir: 'revision',
+    epod: 'assignments',
+    users: 'drivers',
+    archive: 'drivers',
+    commands: 'security',
+    activation: 'devices',
+    sensors: 'devices',
+    saas_admin: 'whatsapp',
+  };
+
+  const openSmartTab = (rawId: string) => {
+    if (rawId === 'settings') {
+      setShowSettingsCenter(true);
+      return;
+    }
+    const parent = CHILD_TO_PARENT_HUB[rawId];
+    if (parent) {
+      setActiveTab(parent);
+      setHubSubModes((prev) => ({ ...prev, [parent]: (rawId === 'saas_admin' ? 'whatsapp' : rawId) as TabId }));
+      return;
+    }
+    setActiveTab(rawId as TabId);
+  };
+
+  const effectiveTab: TabId | null =
+    activeTab && HUB_SUBMODES[activeTab] ? hubSubModes[activeTab] || activeTab : activeTab;
+
   const allRailItems: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number; dividerBefore?: boolean }[] = [
-    // ── 1. Supervision & Carte ──
+    // ── 1. Supervision & Carte (6) ──
     { id: 'objects', label: 'Objets', icon: Car, badge: vehicleList.length },
     { id: 'events', label: 'Alertes', icon: Bell, badge: alerts.filter((a) => !a.resolved).length },
     { id: 'radar', label: 'Radars', icon: Radar, badge: radarAlerts.filter((a) => !a.is_acknowledged).length },
     { id: 'history', label: 'Trajets', icon: History },
     { id: 'geofences', label: 'Zones/POI', icon: ShieldAlert },
     { id: 'traceur', label: 'Traceur', icon: Navigation },
-    // ── 2. Intelligence & Rapports ──
-    { id: 'intel', label: 'Analyse', icon: BarChart3, dividerBefore: true },
+    // ── 2. Intelligence & Finance (4) ──
+    { id: 'intel', label: 'Analyse IA', icon: BarChart3, dividerBefore: true },
     { id: 'reports', label: 'Rapports', icon: FileBarChart2 },
     { id: 'carburant', label: 'Carburant', icon: Droplets },
     { id: 'trip_pnl', label: 'P&L Jawaz', icon: CreditCard },
-    { id: 'cold_chain', label: 'Chaîne Froid', icon: Thermometer },
-    // ── 3. Maintenance & Conformité ──
-    { id: 'revision', label: 'Révision', icon: CalendarCheck2, dividerBefore: true },
-    { id: 'service', label: 'Entretien', icon: Wrench },
-    { id: 'dvir', label: 'DVIR', icon: ClipboardCheck },
+    // ── 3. Chaîne Froid, Maintenance & Diagnostic (4) ──
+    { id: 'cold_chain', label: 'Chaîne Froid', icon: Thermometer, dividerBefore: true },
+    { id: 'revision', label: 'Entretien', icon: Wrench },
     { id: 'docs', label: 'Documents', icon: FolderLock },
     { id: 'diagnostic', label: 'Diagnostic', icon: Stethoscope },
-    // ── 4. Logistique & Chauffeurs ──
+    // ── 4. Logistique, Chauffeurs & Caméras (4) ──
     { id: 'assignments', label: 'Missions', icon: Link2, dividerBefore: true },
-    { id: 'epod', label: 'e-POD/ETA', icon: FileSignature },
     { id: 'drivers', label: 'Chauffeurs', icon: Users },
-    { id: 'users', label: 'Accès', icon: KeyRound },
-    { id: 'archive', label: 'PWA/Cloud', icon: Smartphone },
     { id: 'chat', label: 'Chat', icon: MessageSquare },
     { id: 'media', label: 'Caméras', icon: Camera },
-    // ── 5. Sécurité & Matériel ──
-    { id: 'security', label: 'Anti-Vol', icon: ShieldCheck, dividerBefore: true },
-    { id: 'commands', label: 'Commandes', icon: Terminal },
-    { id: 'activation', label: 'Activation', icon: SlidersHorizontal },
+    // ── 5. Sécurité, Flotte & Communication (6) ──
+    { id: 'security', label: 'Sécurité', icon: ShieldCheck, dividerBefore: true },
     { id: 'vehicles', label: 'Véhicules', icon: Truck },
     { id: 'devices', label: 'Boîtiers', icon: Cpu },
-    { id: 'sensors', label: 'Capteurs', icon: Activity },
-    { id: 'fuel', label: 'Coûts/TCO', icon: Fuel },
-    // ── 6. Communication & Admin ──
     { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle, dividerBefore: true },
     { id: 'sharing', label: 'Partage', icon: Share2 },
     { id: 'settings', label: 'Réglages', icon: Settings },
@@ -2489,36 +2584,38 @@ export default function MapView() {
 
   const tabTitles: Record<TabId, string> = {
     objects: `Flotte & Objets (${filteredVehicles.length})`,
-    events: 'Événements & Règles Alertes',
+    events: 'Alertes Live & Règles',
     radar: 'Radars & Infractions Vitesse',
     history: 'Historique & Replay',
     geofences: 'Zones, POI & Routes',
     eco: 'Scorecard Eco-Driving',
-    intel: 'Analyse Trajets, Carburant & CO₂',
-    diagnostic: 'Diagnostic Système, Boîtier & Capteurs',
+    intel: 'Analyse IA (Safety, HOS, CO₂, Carnet)',
+    diagnostic: 'Diagnostic OBD-II, Boîtier & Capteurs',
     commands: 'Commandes GPRS TCP & Modèles',
-    docs: 'Coffre Documents Légaux & Alertes',
-    security: 'Protection Anti-Vol & Remorquage',
-    whatsapp: 'Alertes WhatsApp & SaaS / SMS',
+    docs: 'Coffre Documents Légaux & Rappels',
+    security: 'Sécurité Anti-Vol & Commandes TCP',
+    whatsapp: 'Passerelle WhatsApp, SMS & SaaS',
     epod: 'Livraison e-POD & Calculateur ETA',
     archive: 'App Chauffeur PWA & Archive Cloud',
     users: 'Accès & Comptes Chauffeurs',
     dvir: 'Inspections Véhicules (DVIR)',
-    service: 'Entretien, Intervalles & Interventions',
-    revision: 'Révision & Rappels (Odomètre / Heures / Jours)',
+    service: 'Entretien, Intervalles & Atelier',
+    revision: 'Entretien, Révisions & Inspections DVIR',
     activation: 'Activation Boîtiers GPS & Commandes',
     trip_pnl: 'Rentabilité P&L & Péages Jawaz',
     cold_chain: 'Chaîne du Froid & Température',
-    carburant: 'Estimation Carburant (L/100km & Coût)',
-    traceur: 'Traceur 3D, Icônes & Mouvement Carte',
-    media: 'Caméra Live & Media HD',
-    chat: 'Chat Chauffeurs Temps Réel',
-    vehicles: 'Véhicules & Groupes',
-    devices: 'Boîtiers & Simulateur GPS',
-    sensors: 'Capteurs IO & Commandes',
-    drivers: 'Chauffeurs & Badges RFID',
-    assignments: 'Missions & Affectations',
-    fuel: 'Carburant, Entretien & TCO',
+    carburant: 'Carburant, Audit Vol IA & Coûts TCO',
+    ai_fuel: 'Audit Vol Carburant & Ralenti IA',
+    scheduled: 'Rapports Planifiés & Envoi Auto',
+    traceur: 'Traceur Studio 3D & Précision Carte',
+    media: 'Caméras Live 4CH & Media HD',
+    chat: 'Messagerie Chauffeurs Temps Réel',
+    vehicles: 'Gestion Véhicules & Groupes',
+    devices: 'Boîtiers GPS, Activation & Capteurs IO',
+    sensors: 'Capteurs IO & Télématique',
+    drivers: 'Chauffeurs, Accès & App Mobile PWA',
+    assignments: 'Missions, Dispatch & Preuve e-POD',
+    fuel: 'Pleins Carburant & Dépenses TCO',
     sharing: 'Partage Live Client',
     reports: 'Rapports GPSWOX (74 types, PDF & Gmail)',
     settings: 'Paramètres SFTMGPS',
@@ -2908,6 +3005,29 @@ export default function MapView() {
                   </button>
                 </div>
 
+                {/* Unified Multi-Hub Sub-Mode Bar (Consolidates merged duplicate sections cleanly) */}
+                {HUB_SUBMODES[activeTab] && (
+                  <div className="px-3 py-2 border-b border-white/[0.07] bg-slate-950/60 flex gap-1 shrink-0">
+                    {HUB_SUBMODES[activeTab]!.map((sm) => {
+                      const isSubActive = (hubSubModes[activeTab] || activeTab) === sm.id;
+                      return (
+                        <button
+                          key={sm.id}
+                          type="button"
+                          onClick={() => setHubSubModes((prev) => ({ ...prev, [activeTab]: sm.id }))}
+                          className={`flex-1 py-1.5 px-2 rounded-xl text-[10px] font-extrabold cursor-pointer transition-all truncate ${
+                            isSubActive
+                              ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow'
+                              : 'bg-white/[0.04] text-slate-300 hover:text-white hover:bg-white/[0.09]'
+                          }`}
+                        >
+                          {sm.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {/* TAB: OBJETS */}
                 {activeTab === 'objects' && (
                   <div className="flex-1 flex flex-col min-h-0">
@@ -2968,6 +3088,37 @@ export default function MapView() {
                           title="Grouper par Dossiers / Groupes"
                         >
                           <FolderTree className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1.5 text-[10px]">
+                        <div className="flex items-center gap-1">
+                          {([
+                            ['status', 'Tri: Statut'],
+                            ['speed', 'Tri: Vitesse'],
+                            ['name', 'Tri: A-Z'],
+                          ] as const).map(([id, lbl]) => (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => setObjectSort(id)}
+                              className={`px-2 py-1 rounded-lg font-bold cursor-pointer ${
+                                objectSort === id
+                                  ? 'bg-emerald-500/20 border border-emerald-400/45 text-emerald-200'
+                                  : 'bg-slate-950 border border-slate-800 text-slate-400'
+                              }`}
+                            >
+                              {lbl}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={exportLiveFleetCsv}
+                          className="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold cursor-pointer"
+                          title="Exporter l'état actuel de la flotte en CSV"
+                        >
+                          Export CSV
                         </button>
                       </div>
                     </div>
@@ -3487,34 +3638,36 @@ export default function MapView() {
                     }}
                   />
                 )}
-                {(activeTab === 'intel' ||
-                  activeTab === 'reports' ||
-                  activeTab === 'commands' ||
-                  activeTab === 'docs' ||
-                  activeTab === 'security' ||
-                  activeTab === 'whatsapp' ||
-                  activeTab === 'epod' ||
-                  activeTab === 'archive' ||
-                  activeTab === 'users' ||
-                  activeTab === 'dvir' ||
-                  activeTab === 'service' ||
-                  activeTab === 'revision' ||
-                  activeTab === 'activation' ||
-                  activeTab === 'trip_pnl' ||
-                  activeTab === 'cold_chain' ||
-                  activeTab === 'carburant' ||
-                  activeTab === 'traceur') && (
+                {(effectiveTab === 'intel' ||
+                  effectiveTab === 'reports' ||
+                  effectiveTab === 'scheduled' ||
+                  effectiveTab === 'commands' ||
+                  effectiveTab === 'docs' ||
+                  effectiveTab === 'security' ||
+                  effectiveTab === 'whatsapp' ||
+                  effectiveTab === 'epod' ||
+                  effectiveTab === 'archive' ||
+                  effectiveTab === 'users' ||
+                  effectiveTab === 'dvir' ||
+                  effectiveTab === 'service' ||
+                  effectiveTab === 'revision' ||
+                  effectiveTab === 'activation' ||
+                  effectiveTab === 'trip_pnl' ||
+                  effectiveTab === 'cold_chain' ||
+                  effectiveTab === 'carburant' ||
+                  effectiveTab === 'ai_fuel' ||
+                  effectiveTab === 'traceur') && (
                   <SftmIntelPanel
                     apiUrl={getApiUrl()}
                     vehiclesList={vehicleList}
                     forcedSub={
-                      activeTab === 'whatsapp'
+                      effectiveTab === 'whatsapp'
                         ? 'saas'
-                        : activeTab === 'reports'
+                        : effectiveTab === 'reports'
                           ? 'report'
-                          : activeTab === 'intel'
+                          : effectiveTab === 'intel'
                             ? undefined
-                            : activeTab
+                            : effectiveTab
                     }
                     onTraceurUpdated={(nextProfiles) => {
                       traceurProfilesRef.current = nextProfiles;
@@ -3529,29 +3682,32 @@ export default function MapView() {
                     }}
                   />
                 )}
-                {activeTab !== 'objects' &&
-                  activeTab !== 'history' &&
-                  activeTab !== 'intel' &&
-                  activeTab !== 'reports' &&
-                  activeTab !== 'commands' &&
-                  activeTab !== 'docs' &&
-                  activeTab !== 'security' &&
-                  activeTab !== 'whatsapp' &&
-                  activeTab !== 'epod' &&
-                  activeTab !== 'archive' &&
-                  activeTab !== 'users' &&
-                  activeTab !== 'dvir' &&
-                  activeTab !== 'service' &&
-                  activeTab !== 'revision' &&
-                  activeTab !== 'activation' &&
-                  activeTab !== 'trip_pnl' &&
-                  activeTab !== 'cold_chain' &&
-                  activeTab !== 'carburant' &&
-                  activeTab !== 'traceur' &&
-                  activeTab !== 'radar' &&
-                  activeTab !== 'diagnostic' && (
+                {effectiveTab &&
+                  effectiveTab !== 'objects' &&
+                  effectiveTab !== 'history' &&
+                  effectiveTab !== 'intel' &&
+                  effectiveTab !== 'reports' &&
+                  effectiveTab !== 'scheduled' &&
+                  effectiveTab !== 'commands' &&
+                  effectiveTab !== 'docs' &&
+                  effectiveTab !== 'security' &&
+                  effectiveTab !== 'whatsapp' &&
+                  effectiveTab !== 'epod' &&
+                  effectiveTab !== 'archive' &&
+                  effectiveTab !== 'users' &&
+                  effectiveTab !== 'dvir' &&
+                  effectiveTab !== 'service' &&
+                  effectiveTab !== 'revision' &&
+                  effectiveTab !== 'activation' &&
+                  effectiveTab !== 'trip_pnl' &&
+                  effectiveTab !== 'cold_chain' &&
+                  effectiveTab !== 'carburant' &&
+                  effectiveTab !== 'ai_fuel' &&
+                  effectiveTab !== 'traceur' &&
+                  effectiveTab !== 'radar' &&
+                  effectiveTab !== 'diagnostic' && (
                   <SftmModulePanel
-                    tab={activeTab}
+                    tab={effectiveTab}
                     apiUrl={getApiUrl()}
                     vehiclesList={vehicleList}
                     alerts={alerts}
@@ -4346,7 +4502,7 @@ export default function MapView() {
         socketConnected={!!socket?.connected}
         vehiclesCount={vehicleList.length}
         onApplySettings={applyMasterSettings}
-        onJumpToTab={(tabId) => setActiveTab(tabId as TabId)}
+        onJumpToTab={(tabId) => openSmartTab(tabId)}
       />
 
       {/* ─── 2026 COMMAND PALETTE CTRL+K ──────────────────────────────────────── */}
@@ -4364,7 +4520,7 @@ export default function MapView() {
         onFocusCoords={(lat, lng) => {
           if (mapRef.current) mapRef.current.setView([lat, lng], 16);
         }}
-        onSelectTab={(tab) => setActiveTab(tab)}
+        onSelectTab={(tab) => openSmartTab(tab)}
       />
 
       {/* ─── 4. MODALE WIZARD D'ACTIVATION SFTMGPS ───────────────────────────── */}

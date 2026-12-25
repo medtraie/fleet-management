@@ -102,7 +102,7 @@ export function SftmIntelPanel({
   forcedSub?: Sub;
   onTraceurUpdated?: (profiles: Record<string, any>) => void;
 }) {
-  const [sub, setSub] = useState<Sub>(forcedSub || 'trips');
+  const [sub, setSub] = useState<Sub>(forcedSub || 'safety');
   useEffect(() => {
     if (forcedSub) setSub(forcedSub);
   }, [forcedSub]);
@@ -621,18 +621,12 @@ export function SftmIntelPanel({
     say(`Export CSV (${rows.length} lignes) téléchargé.`);
   };
 
+  // Clean, zero-duplicate Intelligence pillars (Trajets, Rapports, Carburant, Diagnostic & Règles have dedicated hubs!)
   const subs: { id: Sub; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'trips', label: 'Trajets', icon: RouteIcon },
-    { id: 'report', label: 'Rapports', icon: FileText },
-    { id: 'fuel', label: 'Fuel', icon: Fuel },
-    { id: 'safety', label: 'Safety AI', icon: ShieldAlert },
-    { id: 'diagnostics', label: 'OBD/Froid', icon: Cpu },
-    { id: 'co2', label: 'CO₂', icon: Leaf },
-    { id: 'hos', label: 'HOS', icon: Clock },
-    { id: 'rules', label: 'Règles', icon: Zap },
-    { id: 'scheduled', label: 'Planifiés', icon: CalendarClock },
-    { id: 'logbook', label: 'Carnet', icon: BookOpen },
-    { id: 'ai_fuel', label: 'AI Fuel', icon: Droplets },
+    { id: 'safety', label: 'Safety & Eco IA', icon: ShieldAlert },
+    { id: 'hos', label: 'Chrono / HOS', icon: Clock },
+    { id: 'co2', label: 'Carbone CO₂', icon: Leaf },
+    { id: 'logbook', label: 'Carnet Fiscal', icon: BookOpen },
   ];
 
   const needsVehicle = sub === 'trips' || sub === 'fuel' || sub === 'report';
@@ -658,7 +652,7 @@ export function SftmIntelPanel({
   return (
     <div className="flex-1 flex flex-col min-h-0">
       {!forcedSub && (
-        <div className="p-2 border-b border-white/[0.08] flex items-center gap-1 bg-white/[0.02] text-[9px] font-bold overflow-x-auto no-scrollbar shrink-0">
+        <div className="p-2 border-b border-white/[0.08] grid grid-cols-4 gap-1 bg-white/[0.02] text-[9px] font-bold shrink-0">
           {subs.map((s) => {
             const Icon = s.icon;
             return (

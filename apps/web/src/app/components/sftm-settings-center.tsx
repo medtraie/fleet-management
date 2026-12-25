@@ -42,44 +42,34 @@ export interface SftmModuleDef {
 }
 
 export const ALL_SFTM_MODULES: SftmModuleDef[] = [
-  // 1. Supervision & Carte
-  { id: 'objects', label: 'Objets & Flotte', category: 'Supervision & Carte' },
-  { id: 'events', label: 'Alertes & Règles', category: 'Supervision & Carte' },
-  { id: 'radar', label: 'Radars Fixes', category: 'Supervision & Carte' },
-  { id: 'history', label: 'Trajets & Replay', category: 'Supervision & Carte' },
+  // 1. Supervision & Carte (6)
+  { id: 'objects', label: 'Objets & Flotte Live', category: 'Supervision & Carte' },
+  { id: 'events', label: 'Alertes Live & Règles', category: 'Supervision & Carte' },
+  { id: 'radar', label: 'Radars Fixes & Vitesse', category: 'Supervision & Carte' },
+  { id: 'history', label: 'Trajets & Replay OSRM', category: 'Supervision & Carte' },
   { id: 'geofences', label: 'Zones, POI & Routes', category: 'Supervision & Carte' },
   { id: 'traceur', label: 'Traceur Studio 3D', category: 'Supervision & Carte' },
-  // 2. Intelligence & Rapports
-  { id: 'intel', label: 'Analyse & Eco-Driving', category: 'Intelligence & Rapports' },
-  { id: 'reports', label: 'Rapports PDF / Auto', category: 'Intelligence & Rapports' },
-  { id: 'carburant', label: 'Estimation Carburant', category: 'Intelligence & Rapports' },
-  { id: 'trip_pnl', label: 'Rentabilité P&L Jawaz', category: 'Intelligence & Rapports' },
-  { id: 'cold_chain', label: 'Chaîne du Froid', category: 'Intelligence & Rapports' },
-  // 3. Maintenance & Conformité
-  { id: 'revision', label: 'Révision & Rappels', category: 'Maintenance & Conformité' },
-  { id: 'service', label: 'Entretien & Interventions', category: 'Maintenance & Conformité' },
-  { id: 'dvir', label: 'Inspections DVIR', category: 'Maintenance & Conformité' },
+  // 2. Intelligence & Finance (4)
+  { id: 'intel', label: 'Analyse IA (Safety, HOS, CO₂)', category: 'Intelligence & Finance' },
+  { id: 'reports', label: 'Rapports PDF (74+) & Auto', category: 'Intelligence & Finance' },
+  { id: 'carburant', label: 'Carburant, Vol IA & TCO', category: 'Intelligence & Finance' },
+  { id: 'trip_pnl', label: 'Rentabilité P&L Jawaz', category: 'Intelligence & Finance' },
+  // 3. Chaîne Froid, Maintenance & Diagnostic (4)
+  { id: 'cold_chain', label: 'Chaîne du Froid', category: 'Maintenance & Conformité' },
+  { id: 'revision', label: 'Entretien, Révision & DVIR', category: 'Maintenance & Conformité' },
   { id: 'docs', label: 'Documents Légaux', category: 'Maintenance & Conformité' },
-  { id: 'diagnostic', label: 'Diagnostic OBD / GPS', category: 'Maintenance & Conformité' },
-  // 4. Logistique & Chauffeurs
-  { id: 'assignments', label: 'Missions & Dispatch', category: 'Logistique & Chauffeurs' },
-  { id: 'epod', label: 'Livraison e-POD / ETA', category: 'Logistique & Chauffeurs' },
-  { id: 'drivers', label: 'Chauffeurs & RFID', category: 'Logistique & Chauffeurs' },
-  { id: 'users', label: 'Accès & Utilisateurs', category: 'Logistique & Chauffeurs' },
-  { id: 'archive', label: 'App PWA & Archive Cloud', category: 'Logistique & Chauffeurs' },
+  { id: 'diagnostic', label: 'Diagnostic OBD-II & GPS', category: 'Maintenance & Conformité' },
+  // 4. Logistique, Chauffeurs & Caméras (4)
+  { id: 'assignments', label: 'Missions, Dispatch & e-POD', category: 'Logistique & Chauffeurs' },
+  { id: 'drivers', label: 'Chauffeurs, Accès & App PWA', category: 'Logistique & Chauffeurs' },
   { id: 'chat', label: 'Chat Chauffeurs Live', category: 'Logistique & Chauffeurs' },
-  { id: 'media', label: 'Caméras Dashcam HD', category: 'Logistique & Chauffeurs' },
-  // 5. Sécurité & Matériel
-  { id: 'security', label: 'Anti-Vol & Tow Alert', category: 'Sécurité & Matériel' },
-  { id: 'commands', label: 'Commandes GPRS TCP', category: 'Sécurité & Matériel' },
-  { id: 'activation', label: 'Activation Boîtiers', category: 'Sécurité & Matériel' },
-  { id: 'vehicles', label: 'Gestion Véhicules', category: 'Sécurité & Matériel' },
-  { id: 'devices', label: 'Boîtiers GPS & Sim.', category: 'Sécurité & Matériel' },
-  { id: 'sensors', label: 'Capteurs IO', category: 'Sécurité & Matériel' },
-  { id: 'fuel', label: 'Coûts & TCO', category: 'Sécurité & Matériel' },
-  // 6. Communication & Admin
-  { id: 'whatsapp', label: 'WhatsApp & SMS / SaaS', category: 'Communication & Admin' },
-  { id: 'sharing', label: 'Partage & Portail Client', category: 'Communication & Admin' },
+  { id: 'media', label: 'Caméras Dashcam 4CH HD', category: 'Logistique & Chauffeurs' },
+  // 5. Sécurité, Flotte & Communication (5)
+  { id: 'security', label: 'Sécurité Anti-Vol & Commandes TCP', category: 'Sécurité & Communication' },
+  { id: 'vehicles', label: 'Gestion Véhicules & Groupes', category: 'Sécurité & Communication' },
+  { id: 'devices', label: 'Boîtiers, Activation & Capteurs', category: 'Sécurité & Communication' },
+  { id: 'whatsapp', label: 'WhatsApp, SMS & SaaS', category: 'Sécurité & Communication' },
+  { id: 'sharing', label: 'Partage Live & Portail Client', category: 'Sécurité & Communication' },
 ];
 
 export interface UiVisibilityConfig {
@@ -605,7 +595,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => applyModulePreset('all', 'Complet (32 modules)')}
+                      onClick={() => applyModulePreset('all', 'Complet (24 hubs unifiés)')}
                       className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 text-[11px] font-extrabold cursor-pointer"
                     >
                       Tout Afficher (Complet)
@@ -626,7 +616,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                       type="button"
                       onClick={() =>
                         applyModulePreset(
-                          ['objects', 'events', 'history', 'geofences', 'assignments', 'epod', 'drivers', 'trip_pnl', 'carburant', 'docs', 'revision', 'chat', 'whatsapp', 'reports'],
+                          ['objects', 'events', 'history', 'geofences', 'assignments', 'drivers', 'trip_pnl', 'carburant', 'docs', 'revision', 'chat', 'whatsapp', 'reports'],
                           'Transport & Logistique',
                         )
                       }
@@ -638,7 +628,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                       type="button"
                       onClick={() =>
                         applyModulePreset(
-                          ['objects', 'events', 'history', 'cold_chain', 'sensors', 'diagnostic', 'reports', 'whatsapp', 'vehicles'],
+                          ['objects', 'events', 'history', 'cold_chain', 'devices', 'diagnostic', 'reports', 'whatsapp', 'vehicles'],
                           'Chaîne du Froid',
                         )
                       }
@@ -650,7 +640,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                       type="button"
                       onClick={() =>
                         applyModulePreset(
-                          ['objects', 'events', 'radar', 'history', 'geofences', 'security', 'commands', 'docs', 'revision', 'whatsapp', 'sharing'],
+                          ['objects', 'events', 'radar', 'history', 'geofences', 'security', 'docs', 'revision', 'whatsapp', 'sharing'],
                           'Location & Anti-Vol',
                         )
                       }
@@ -1499,7 +1489,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                       title: 'Accès Utilisateurs & App Conducteurs (PWA)',
                       desc: 'Gérer les comptes chauffeurs et l’application mobile /driver.',
                       icon: KeyRound,
-                      tab: 'access',
+                      tab: 'users',
                       color: 'text-purple-300',
                     },
                   ].map((card) => {

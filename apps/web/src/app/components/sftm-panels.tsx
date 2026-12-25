@@ -123,6 +123,9 @@ export function SftmModulePanel({
 
   // Sub-tabs for grouped GPSWOX Pro panels
   const [eventsSub, setEventsSub] = useState<'live' | 'rules'>('live');
+  const [alertFilter, setAlertFilter] = useState<'unresolved' | 'all' | 'critical'>('unresolved');
+  const [alertSearch, setAlertSearch] = useState('');
+  const [vehSearch, setVehSearch] = useState('');
   const [zonesSub, setZonesSub] = useState<'geofences' | 'pois' | 'routes'>('geofences');
   const [tasksSub, setTasksSub] = useState<'tasks' | 'assignments'>('tasks');
   const [financeSub, setFinanceSub] = useState<'fuel' | 'maintenance' | 'expenses'>('fuel');
@@ -698,6 +701,35 @@ export function SftmModulePanel({
   };
 
   const totalExpensesAmount = expensesList.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+  const totalFuelCost = items.reduce((acc, f) => acc + (Number(f.cost) || 0), 0);
+
+  const handleResolveAllAlerts = async () => {
+    const unresolved = alerts.filter((a: any) => !a.resolved);
+    if (unresolved.length === 0) return showToast('Toutes les alertes sont déjà acquittées.');
+    await Promise.all(
+      unresolved.slice(0, 40).map((a: any) =>
+        fetch(`${apiUrl}/api/v1/alerts/${a.id}/resolve`, {
+          method: 'PUT',
+          headers: authHeaders(),
+        }).catch(() => null),
+      ),
+    );
+    showToast(`${Math.min(40, unresolved.length)} alerte(s) acquittée(s) !`);
+    onRefreshAll();
+  };
+
+  const filteredLiveAlerts = alerts.filter((a: any) => {
+    if (alertFilter === 'unresolved' && a.resolved) return false;
+    if (alertFilter === 'critical' && a.severity !== 'critical' && !String(a.message || '').toLowerCase().includes('critique')) {
+      return false;
+    }
+    if (alertSearch.trim()) {
+      const q = alertSearch.trim().toLowerCase();
+      const hay = `${a.message || ''} ${a.vehicles?.name || ''} ${a.type || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -727,14 +759,51 @@ export function SftmModulePanel({
           </div>
 
           {eventsSub === 'live' ? (
-            <div className="flex-1 overflow-y-auto p-3 space-y-2">
-              {alerts.length === 0 ? (
-                <div className="text-center py-12 text-slate-500 text-xs space-y-2">
+            <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+              {/* Smart Filter, Search, Resolve-All & CSV Strip */}
+              <div className="space-y-2 bg-slate-950/60 p-2.5 rounded-2xl border border-white/[0.06]">
+                <input
+                  value={alertSearch}
+                  onChange={(e) => setAlertSearch(e.target.value)}
+                  placeholder="Filtrer par véhicule, message, radar..."
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500"
+                />
+                <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
+                  <div className="flex gap-1">
+                    {([
+                      ['unresolved', `Actives (${alerts.filter((a: any) => !a.resolved).length})`],
+                      ['all', `Toutes (${alerts.length})`],
+                      ['critical', 'Critiques'],
+                    ] as const).map(([id, lbl]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setAlertFilter(id)}
+                        className={`px-2 py-1 rounded-lg cursor-pointer ${
+                          alertFilter === id ? 'bg-emerald-600 text-white' : 'bg-slate-900 text-slate-400'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResolveAllAlerts}
+                    className="px-2 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 cursor-pointer"
+                  >
+                    ✓ Tout acquitter
+                  </button>
+                </div>
+              </div>
+
+              {filteredLiveAlerts.length === 0 ? (
+                <div className="text-center py-10 text-slate-500 text-xs space-y-2">
                   <Bell className="w-8 h-8 mx-auto text-slate-600" />
-                  <p>Aucun événement récent détecté.</p>
+                  <p>Aucune alerte correspondant au filtre.</p>
                 </div>
               ) : (
-                alerts.map((alert: any) => (
+                filteredLiveAlerts.map((alert: any) => (
                   <div key={alert.id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl space-y-2">
                     <div className="flex items-start gap-2.5">
                       <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
@@ -749,7 +818,9 @@ export function SftmModulePanel({
                             {new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-200 font-medium mt-0.5">{alert.message}</p>
+                        <p className="text-xs text-slate-200 font-medium mt-0.5">
+                          {String(alert.message || '').replace(/(\d+\.\d{1,2})\d+/g, '$1')}
+                        </p>
                       </div>
                     </div>
                     {!alert.resolved && (
@@ -1332,12 +1403,20 @@ export function SftmModulePanel({
             </div>
           </form>
 
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Nouveau Véhicule
-          </button>
+          <div className="flex gap-1.5">
+            <input
+              value={vehSearch}
+              onChange={(e) => setVehSearch(e.target.value)}
+              placeholder="Rechercher véhicule ou matricule..."
+              className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500"
+            />
+            <button
+              onClick={() => setShowForm(!showForm)}
+              className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <Plus className="w-4 h-4" /> Ajouter
+            </button>
+          </div>
 
           {showForm && (
             <form onSubmit={handleCreateVehicle} className="p-3 bg-slate-950 border border-slate-800 rounded-2xl space-y-2 text-xs">
@@ -1386,7 +1465,15 @@ export function SftmModulePanel({
           {loading ? (
             <Loader2 className="w-6 h-6 animate-spin mx-auto text-emerald-400 my-6" />
           ) : (
-            items.map((v) => (
+            items
+              .filter(
+                (v) =>
+                  !vehSearch.trim() ||
+                  `${v.name || ''} ${v.license_plate || ''} ${v.type || ''}`
+                    .toLowerCase()
+                    .includes(vehSearch.trim().toLowerCase()),
+              )
+              .map((v) => (
               <div
                 key={v.id}
                 onClick={() => onSelectVehicleForMap(v.id)}
@@ -1537,24 +1624,9 @@ export function SftmModulePanel({
         </div>
       )}
 
-      {/* ─── 6. SENSORS & GPRS/SMS COMMANDS ──────────────────────────────── */}
+      {/* ─── 6. SENSORS IO / CAN TELEMETRY ───────────────────────────────── */}
       {tab === 'sensors' && (
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[10px] font-bold">
-            <button
-              onClick={() => setSensorsSub('sensors')}
-              className={`py-1.5 rounded-lg cursor-pointer ${sensorsSub === 'sensors' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
-            >
-              Capteurs IO/CAN
-            </button>
-            <button
-              onClick={() => setSensorsSub('commands')}
-              className={`py-1.5 rounded-lg cursor-pointer ${sensorsSub === 'commands' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}
-            >
-              Commandes GPRS/SMS
-            </button>
-          </div>
-
           {sensorsSub === 'sensors' ? (
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
               <button
@@ -2153,27 +2225,31 @@ export function SftmModulePanel({
         </div>
       )}
 
-      {/* ─── 9. FUEL, MAINTENANCE & TCO EXPENSES ─────────────────────────── */}
+      {/* ─── 9. FUEL REFILLS & TCO EXPENSES (UNIFIED WITH CARBURANT HUB) ─── */}
       {tab === 'fuel' && (
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="p-2.5 border-b border-slate-800 grid grid-cols-3 gap-1 bg-slate-950/40 text-[10px] font-bold">
+          <div className="px-3 pt-2.5 pb-1 grid grid-cols-2 gap-2 text-center text-[10px]">
+            <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/25">
+              <span className="text-slate-400 block">Total Pleins</span>
+              <strong className="text-amber-300 text-xs font-black">{totalFuelCost.toFixed(0)} MAD</strong>
+            </div>
+            <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-400/25">
+              <span className="text-slate-400 block">Autres Frais TCO</span>
+              <strong className="text-cyan-300 text-xs font-black">{totalExpensesAmount.toFixed(0)} MAD</strong>
+            </div>
+          </div>
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[10px] font-bold">
             <button
               onClick={() => setFinanceSub('fuel')}
               className={`py-1.5 rounded-lg cursor-pointer ${financeSub === 'fuel' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
             >
-              Carburant
-            </button>
-            <button
-              onClick={() => setFinanceSub('maintenance')}
-              className={`py-1.5 rounded-lg cursor-pointer ${financeSub === 'maintenance' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
-            >
-              Entretien
+              Pleins Carburant
             </button>
             <button
               onClick={() => setFinanceSub('expenses')}
               className={`py-1.5 rounded-lg cursor-pointer ${financeSub === 'expenses' ? 'bg-cyan-600 text-white' : 'text-slate-400'}`}
             >
-              Dépenses TCO
+              Dépenses &amp; Frais TCO
             </button>
           </div>
 

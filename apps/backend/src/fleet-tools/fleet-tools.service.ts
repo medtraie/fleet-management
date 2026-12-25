@@ -641,7 +641,7 @@ export class FleetToolsService {
 
   // ─── 13. 2026 Executive Bento Analytics Overview ───────────────────────────
   async getAnalyticsOverview(tenantId: string) {
-    const [counts, fuelSum, maintSum, expSum, dailyTrend] = await Promise.all([
+    const [counts, fuelSum, maintSum, expSum, dailyTrend, taskBreakdown, vehicleDailyDist] = await Promise.all([
       this.db.queryOne(
         `SELECT
            (SELECT COUNT(*)::int FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL) AS vehicles,
@@ -680,14 +680,100 @@ export class FleetToolsService {
          ORDER BY date_trunc('day', t.timestamp) ASC`,
         [tenantId],
       ),
+      this.db
+        .query(
+          `SELECT status, COUNT(*)::int AS cnt
+           FROM public.fleet_tasks
+           WHERE tenant_id = $1
+           GROUP BY status`,
+          [tenantId],
+        )
+        .catch(() => ({ rows: [] as any[] })),
+      this.db
+        .query(
+          `WITH pts AS (
+             SELECT
+               v.id AS vehicle_id,
+               v.name AS vehicle_name,
+               date_trunc('day', t.timestamp)::date AS day_date,
+               t.latitude::float AS lat,
+               t.longitude::float AS lng,
+               LAG(t.latitude::float) OVER (PARTITION BY v.id, date_trunc('day', t.timestamp)::date ORDER BY t.timestamp) AS prev_lat,
+               LAG(t.longitude::float) OVER (PARTITION BY v.id, date_trunc('day', t.timestamp)::date ORDER BY t.timestamp) AS prev_lng
+             FROM public.gps_telemetry t
+             JOIN public.vehicles v ON v.id = t.vehicle_id
+             WHERE v.tenant_id = $1
+               AND v.deleted_at IS NULL
+               AND t.timestamp >= date_trunc('day', now()) - interval '4 days'
+               AND (ABS(t.latitude) > 0.01 OR ABS(t.longitude) > 0.01)
+           ),
+           seg AS (
+             SELECT
+               vehicle_id,
+               vehicle_name,
+               day_date,
+               CASE
+                 WHEN prev_lat IS NULL THEN 0
+                 ELSE 6371.0 * 2.0 * ASIN(SQRT(
+                   POWER(SIN(RADIANS(lat - prev_lat) / 2.0), 2) +
+                   COS(RADIANS(prev_lat)) * COS(RADIANS(lat)) *
+                   POWER(SIN(RADIANS(lng - prev_lng) / 2.0), 2)
+                 ))
+               END AS km
+             FROM pts
+           )
+           SELECT vehicle_id, vehicle_name, to_char(day_date, 'YYYY-MM-DD') AS day_iso,
+                  ROUND(COALESCE(SUM(CASE WHEN km < 5.0 THEN km ELSE 0 END), 0)::numeric, 2)::float AS distance_km
+           FROM seg
+           GROUP BY vehicle_id, vehicle_name, day_date
+           ORDER BY day_date DESC, vehicle_name ASC`,
+          [tenantId],
+        )
+        .catch(() => ({ rows: [] as any[] })),
     ]);
 
     const fuelCost = fuelSum?.cost || 0;
     const maintCost = maintSum?.cost || 0;
     const otherCost = expSum?.cost || 0;
 
+    // Build tasks summary
+    const tasksSummary = { pending: 0, inProgress: 0, completed: 0, failed: 0 };
+    for (const r of taskBreakdown.rows || []) {
+      const s = String(r.status || '').toLowerCase();
+      const cnt = Number(r.cnt || 0);
+      if (s === 'completed' || s === 'done') tasksSummary.completed += cnt;
+      else if (s === 'in_progress' || s === 'active' || s === 'en_cours') tasksSummary.inProgress += cnt;
+      else if (s === 'failed' || s === 'cancelled' || s === 'canceled') tasksSummary.failed += cnt;
+      else tasksSummary.pending += cnt;
+    }
+
+    // Build 5-day distance matrix (today back 4 days, matching GPSWOX layout)
+    const daysIso: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      daysIso.push(d.toISOString().slice(0, 10));
+    }
+    const vehMap = new Map<string, { vehicleId: string; name: string; byDay: Record<string, number> }>();
+    for (const row of vehicleDailyDist.rows || []) {
+      if (!vehMap.has(row.vehicle_id)) {
+        vehMap.set(row.vehicle_id, { vehicleId: row.vehicle_id, name: row.vehicle_name, byDay: {} });
+      }
+      vehMap.get(row.vehicle_id)!.byDay[row.day_iso] = Number(row.distance_km || 0);
+    }
+    const distanceByVehicle5d = {
+      days: daysIso,
+      vehicles: Array.from(vehMap.values()).map((v) => ({
+        vehicleId: v.vehicleId,
+        name: v.name,
+        distances: daysIso.map((iso) => Number((v.byDay[iso] || 0).toFixed(2))),
+      })),
+    };
+
     return {
       counts: counts || {},
+      tasksSummary,
+      distanceByVehicle5d,
       tco: {
         fuelCost,
         fuelLiters: fuelSum?.liters || 0,

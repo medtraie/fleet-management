@@ -104,6 +104,11 @@ import {
   SftmDashcamWidget,
   SftmCommandPalette,
 } from './sftm-bento-cockpit';
+import {
+  SftmSettingsCenter,
+  SftmMasterSettings,
+  loadMasterSettings,
+} from './sftm-settings-center';
 
 interface TelemetryUpdate {
   vehicleId: string;
@@ -356,7 +361,17 @@ export default function MapView() {
   const violationPulseRef = useRef<any>(null);
   const radarCooldownRef = useRef<Record<string, number>>({});
   const [groupByFolder, setGroupByFolder] = useState(false);
-  const [showBentoCockpit, setShowBentoCockpit] = useState(false);
+  const [showBentoCockpit, setShowBentoCockpit] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return loadMasterSettings().openCockpitOnLogin !== false;
+    }
+    return true;
+  });
+  const [showSettingsCenter, setShowSettingsCenter] = useState(false);
+  const [followOnlyVehicleId, setFollowOnlyVehicleId] = useState<string | null>(null);
+  const followOnlyVehicleIdRef = useRef<string | null>(null);
+  const followIsolateEnabledRef = useRef<boolean>(loadMasterSettings().isolateFollowedVehicle !== false);
+  const liveRefreshSecondsRef = useRef<number>(loadMasterSettings().liveRefreshSeconds || 3);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [rightToolbarOpen, setRightToolbarOpen] = useState(true);
   const [dashcamVehicleId, setDashcamVehicleId] = useState<string | null>(null);
@@ -458,6 +473,134 @@ export default function MapView() {
   useEffect(() => {
     cameraModeRef.current = cameraMode;
   }, [cameraMode]);
+
+  useEffect(() => {
+    followOnlyVehicleIdRef.current = followOnlyVehicleId;
+  }, [followOnlyVehicleId]);
+
+  const applyMasterSettings = (s: SftmMasterSettings) => {
+    followIsolateEnabledRef.current = s.isolateFollowedVehicle !== false;
+    liveRefreshSecondsRef.current = Math.max(2, Number(s.liveRefreshSeconds || 3));
+    setCameraMode(s.defaultCameraMode);
+    cameraModeRef.current = s.defaultCameraMode;
+    setSoundEnabled(s.soundAlertsEnabled);
+    setShowLabelsOnMap(s.showLabelsOnStart);
+    setShowTailsOnMap(s.showTailsOnStart);
+    setShowZonesOnMap(s.showZonesOnStart);
+    setHistoryRoadMatch(s.defaultRoadMatch);
+    if (s.defaultMapLayer && s.defaultMapLayer !== activeLayerId) {
+      changeLayer(s.defaultMapLayer as MapLayerId);
+    }
+    if (s.language && SFTM_DICT[s.language as SftmLang]) {
+      setLang(s.language as SftmLang);
+      try {
+        localStorage.setItem('sftm_lang', s.language);
+      } catch {}
+    }
+  };
+
+  // Dedicated instant live-follow polling fallback (guarantees immediate updates every 2-3s)
+  useEffect(() => {
+    if (!followOnlyVehicleId) return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const token = localStorage.getItem('access_token');
+        if (!token || cancelled) return;
+        const res = await fetch(`${getApiUrl()}/api/v1/telemetry/latest`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || cancelled) return;
+        const target = rows.find((r: any) => r.vehicleId === followOnlyVehicleId);
+        if (!target || !LRef.current || !mapRef.current) return;
+        const parsed: TelemetryUpdate = {
+          vehicleId: target.vehicleId,
+          name: target.name || activeVehicles[target.vehicleId]?.name || 'Véhicule',
+          latitude: Number(target.latitude),
+          longitude: Number(target.longitude),
+          speed: Number(target.speed || 0),
+          course: Number(target.course || 0),
+          ignition: Boolean(target.ignition),
+          timestamp: target.timestamp || new Date().toISOString(),
+          fuel_level: target.fuel_level !== undefined ? Number(target.fuel_level) : undefined,
+          odometer: target.odometer !== undefined ? Number(target.odometer) : undefined,
+          satellites: target.satellites !== undefined ? Number(target.satellites) : undefined,
+          license_plate: target.license_plate,
+          group_id: target.group_id,
+        };
+        setActiveVehicles((prev) => ({ ...prev, [parsed.vehicleId]: { ...prev[parsed.vehicleId], ...parsed } }));
+        upsertVehicleMarker(LRef.current, parsed, showLabelsOnMap, true);
+      } catch {}
+    };
+
+    poll();
+    const intervalMs = Math.max(2000, (liveRefreshSecondsRef.current || 3) * 1000);
+    const timer = setInterval(poll, intervalMs);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [followOnlyVehicleId, showLabelsOnMap]);
+
+  const startLiveFollow = (vehicle: TelemetryUpdate) => {
+    const L = LRef.current;
+    const map = mapRef.current;
+    setClusterMode(false);
+    setShowObjectsOnMap(true);
+    setSelectedVehicleId(vehicle.vehicleId);
+    setAutoFollow(true);
+    setCameraMode('lock');
+    cameraModeRef.current = 'lock';
+
+    if (followIsolateEnabledRef.current) {
+      setFollowOnlyVehicleId(vehicle.vehicleId);
+      followOnlyVehicleIdRef.current = vehicle.vehicleId;
+      if (map) {
+        // Hide ALL other vehicle markers and tails immediately for clean isolated tracking
+        Object.keys(markersRef.current).forEach((vid) => {
+          if (vid !== vehicle.vehicleId) {
+            try {
+              map.removeLayer(markersRef.current[vid]);
+            } catch {}
+            delete markersRef.current[vid];
+          }
+        });
+        Object.keys(tailLayersRef.current).forEach((vid) => {
+          if (vid !== vehicle.vehicleId) {
+            try {
+              map.removeLayer(tailLayersRef.current[vid]);
+            } catch {}
+            delete tailLayersRef.current[vid];
+          }
+        });
+      }
+    }
+
+    if (L && map) {
+      if (!markersRef.current[vehicle.vehicleId]) {
+        upsertVehicleMarker(L, vehicle, showLabelsOnMap, true);
+      }
+      const m = markersRef.current[vehicle.vehicleId];
+      if (m) m.setZIndexOffset?.(1200);
+      const cur = liveMotionRef.current[vehicle.vehicleId];
+      map.setView([cur?.curLat ?? vehicle.latitude, cur?.curLng ?? vehicle.longitude], 17, { animate: false });
+      map.invalidateSize?.();
+    }
+  };
+
+  const stopLiveFollow = () => {
+    setFollowOnlyVehicleId(null);
+    followOnlyVehicleIdRef.current = null;
+    setAutoFollow(false);
+    const L = LRef.current;
+    if (L && mapRef.current) {
+      Object.values(activeVehicles).forEach((v) => {
+        upsertVehicleMarker(L, v, showLabelsOnMap, showTailsOnMap);
+      });
+    }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -665,6 +808,22 @@ export default function MapView() {
   const upsertVehicleMarker = (L: any, parsedData: TelemetryUpdate, showLabel = showLabelsOnMap, showTail = showTailsOnMap) => {
     if (!mapRef.current) return;
     const markerKey = parsedData.vehicleId;
+    // Focus Isolation Mode: when following a single vehicle, keep all other vehicles hidden
+    if (followOnlyVehicleIdRef.current && markerKey !== followOnlyVehicleIdRef.current) {
+      if (markersRef.current[markerKey]) {
+        try {
+          mapRef.current.removeLayer(markersRef.current[markerKey]);
+        } catch {}
+        delete markersRef.current[markerKey];
+      }
+      if (tailLayersRef.current[markerKey]) {
+        try {
+          mapRef.current.removeLayer(tailLayersRef.current[markerKey]);
+        } catch {}
+        delete tailLayersRef.current[markerKey];
+      }
+      return;
+    }
     const existingMarker = markersRef.current[markerKey];
     const cacheKey = `${parsedData.latitude.toFixed(4)},${parsedData.longitude.toFixed(4)}`;
     const cachedAddress = addressCacheRef.current[cacheKey];
@@ -693,7 +852,10 @@ export default function MapView() {
     const measuredDelta = prevMotion ? nowMs - prevMotion.lastPacketTimeMs : 8000;
     const { avgMs, durationMs } = nextAdaptiveDuration(prevMotion?.avgIntervalMs || 8000, measuredDelta);
     const physicalMs = parsedData.speed > 3 ? (distM / (parsedData.speed / 3.6)) * 1000 : distM * 120;
-    const safeDurationMs = Math.min(25000, Math.max(2500, durationMs, Math.min(18000, physicalMs)));
+    const isFocusedLive = followOnlyVehicleIdRef.current === markerKey;
+    const safeDurationMs = isFocusedLive
+      ? Math.min(4200, Math.max(1200, Math.min(durationMs, physicalMs > 800 ? physicalMs : durationMs)))
+      : Math.min(25000, Math.max(2500, durationMs, Math.min(18000, physicalMs)));
 
     const carIcon = buildCarIcon(
       L,
@@ -2634,7 +2796,13 @@ export default function MapView() {
                 <motion.button
                   whileHover={{ scale: 1.07 }}
                   whileTap={{ scale: 0.94 }}
-                  onClick={() => setActiveTab(active ? null : item.id)}
+                  onClick={() => {
+                    if (item.id === 'settings') {
+                      setShowSettingsCenter(true);
+                      return;
+                    }
+                    setActiveTab(active ? null : item.id);
+                  }}
                   className={`relative w-[54px] py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[9px] font-bold transition-colors cursor-pointer shrink-0 ${
                     active ? 'text-emerald-200' : 'text-slate-400 hover:text-slate-100'
                   }`}
@@ -2668,7 +2836,13 @@ export default function MapView() {
             return (
               <button
                 key={item.id}
-                onClick={() => setActiveTab(active ? null : item.id)}
+                onClick={() => {
+                  if (item.id === 'settings') {
+                    setShowSettingsCenter(true);
+                    return;
+                  }
+                  setActiveTab(active ? null : item.id);
+                }}
                 className={`relative px-3 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[9px] font-bold shrink-0 cursor-pointer transition-all ${
                   active
                     ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/45'
@@ -2896,31 +3070,20 @@ export default function MapView() {
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setClusterMode(false);
-                                    setShowObjectsOnMap(true);
-                                    setSelectedVehicleId(vehicle.vehicleId);
-                                    setAutoFollow(true);
-                                    if (LRef.current && mapRef.current && !markersRef.current[vehicle.vehicleId]) {
-                                      upsertVehicleMarker(LRef.current, vehicle, showLabelsOnMap, showTailsOnMap);
-                                    }
-                                    const m = markersRef.current[vehicle.vehicleId];
-                                    if (m) m.setZIndexOffset?.(1000);
-                                    const cur = liveMotionRef.current[vehicle.vehicleId];
-                                    if (mapRef.current) {
-                                      mapRef.current.setView(
-                                        [cur?.curLat ?? vehicle.latitude, cur?.curLng ?? vehicle.longitude],
-                                        17,
-                                        { animate: false },
-                                      );
+                                    if (followOnlyVehicleId === vehicle.vehicleId) {
+                                      stopLiveFollow();
+                                    } else {
+                                      startLiveFollow(vehicle);
                                     }
                                   }}
                                   className={`px-2.5 py-1 border rounded-xl text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all ${
-                                    autoFollow && selectedVehicleId === vehicle.vehicleId
+                                    followOnlyVehicleId === vehicle.vehicleId || (autoFollow && selectedVehicleId === vehicle.vehicleId)
                                       ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50'
                                       : 'bg-white/[0.04] hover:bg-emerald-500/20 text-slate-300 hover:text-emerald-200 border-white/[0.08] hover:border-emerald-400/40'
                                   }`}
                                 >
-                                  <Navigation className="w-3 h-3" /> Suivre
+                                  <Navigation className="w-3 h-3" />{' '}
+                                  {followOnlyVehicleId === vehicle.vehicleId ? 'Suivi Actif' : 'Suivre'}
                                 </button>
                                 <button
                                   onClick={(e) => {
@@ -4094,18 +4257,66 @@ export default function MapView() {
         </main>
       </div>
 
-      {/* ─── 2026 EXECUTIVE BENTO ANALYTICS COCKPIT ───────────────────────────── */}
+      {/* ─── FLOATING LIVE FOLLOW ISOLATION HUD BANNER ────────────────────────── */}
+      <AnimatePresence>
+        {followOnlyVehicleId && activeVehicles[followOnlyVehicleId] && (
+          <motion.div
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            className="fixed top-[76px] left-1/2 -translate-x-1/2 z-[1150] sftm-glass border border-emerald-400/50 rounded-2xl px-4 py-2 flex items-center gap-3 shadow-2xl shadow-emerald-950/60"
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
+            <div className="text-xs">
+              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 block">
+                Suivi Live Instantané (Véhicule Isolé)
+              </span>
+              <span className="font-extrabold text-white">
+                {activeVehicles[followOnlyVehicleId].name} •{' '}
+                <span className="text-emerald-300 font-mono">
+                  {activeVehicles[followOnlyVehicleId].speed.toFixed(1)} km/h
+                </span>{' '}
+                •{' '}
+                <span className="text-cyan-300 font-mono">
+                  {Math.round(activeVehicles[followOnlyVehicleId].course || 0)}°
+                </span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={stopLiveFollow}
+              className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 text-rose-200 text-[11px] font-extrabold cursor-pointer transition-all"
+            >
+              Quitter (Voir Flotte)
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ─── 2027 EXECUTIVE BENTO ANALYTICS COCKPIT ───────────────────────────── */}
       <SftmBentoCockpit
         open={showBentoCockpit}
         onClose={() => setShowBentoCockpit(false)}
         apiUrl={getApiUrl()}
         vehiclesList={vehicleList}
         alerts={alerts}
+        onOpenSettings={() => setShowSettingsCenter(true)}
         onSelectVehicle={(vid) => {
           setSelectedVehicleId(vid);
           const v = activeVehicles[vid];
           if (v && mapRef.current) mapRef.current.setView([v.latitude, v.longitude], 16);
         }}
+      />
+
+      {/* ─── 2027 ENTERPRISE PARAMÈTRES CONTROL CENTER ────────────────────────── */}
+      <SftmSettingsCenter
+        open={showSettingsCenter}
+        onClose={() => setShowSettingsCenter(false)}
+        apiUrl={getApiUrl()}
+        socketConnected={!!socket?.connected}
+        vehiclesCount={vehicleList.length}
+        onApplySettings={applyMasterSettings}
+        onJumpToTab={(tabId) => setActiveTab(tabId as TabId)}
       />
 
       {/* ─── 2026 COMMAND PALETTE CTRL+K ──────────────────────────────────────── */}

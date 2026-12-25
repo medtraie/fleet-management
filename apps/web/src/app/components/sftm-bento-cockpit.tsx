@@ -21,6 +21,10 @@ import {
   ArrowUpRight,
   Printer,
   Cpu,
+  Settings,
+  ClipboardList,
+  BarChart3,
+  Radio,
 } from 'lucide-react';
 
 // ─── 1. INTERACTIVE MULTI-AXIS SVG TELEMETRY GRAPH (SPEED & FUEL) ────────────
@@ -138,7 +142,13 @@ export function SftmTelemetryGraph({
   );
 }
 
-// ─── 2. 2026 EXECUTIVE BENTO ANALYTICS COCKPIT OVERLAY ───────────────────────
+// ─── 2. 2027 EXECUTIVE BENTO ANALYTICS COCKPIT OVERLAY (GPSWOX + HYPERION) ──
+const VEHICLE_BAR_PALETTE = ['#ec4899', '#8b5cf6', '#22c55e', '#06b6d4', '#f59e0b', '#3b82f6', '#f43f5e', '#14b8a6'];
+
+function cleanAlertMessage(msg: string): string {
+  return String(msg || '').replace(/(\d+\.\d{1,2})\d+/g, '$1');
+}
+
 export function SftmBentoCockpit({
   open,
   onClose,
@@ -146,6 +156,7 @@ export function SftmBentoCockpit({
   vehiclesList,
   alerts,
   onSelectVehicle,
+  onOpenSettings,
 }: {
   open: boolean;
   onClose: () => void;
@@ -153,11 +164,13 @@ export function SftmBentoCockpit({
   vehiclesList: any[];
   alerts: any[];
   onSelectVehicle: (vehicleId: string) => void;
+  onOpenSettings?: () => void;
 }) {
   const [overview, setOverview] = useState<any>(null);
   const [ecoScores, setEcoScores] = useState<any[]>([]);
   const [safetyAvg, setSafetyAvg] = useState<number>(96);
   const [diagIssues, setDiagIssues] = useState<number>(0);
+  const [hoveredBar, setHoveredBar] = useState<{ day: string; name: string; km: number } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -190,13 +203,92 @@ export function SftmBentoCockpit({
 
   const moving = vehiclesList.filter((v) => v.speed > 2 && v.ignition).length;
   const idle = vehiclesList.filter((v) => v.speed <= 2 && v.ignition).length;
+  const onlineCount = moving + idle;
+  const offlineCount = Math.max(0, vehiclesList.length - onlineCount);
+  const neverConnected = vehiclesList.filter(
+    (v) => Math.abs(Number(v.latitude || 0)) < 0.01 && Math.abs(Number(v.longitude || 0)) < 0.01,
+  ).length;
   const total = Math.max(1, vehiclesList.length);
-  const activePct = Math.round(((moving + idle) / total) * 100);
+  const activePct = Math.round((onlineCount / total) * 100);
+  const offlinePct = Math.max(0, 100 - activePct);
   const circumference = 2 * Math.PI * 38;
   const strokeDashoffset = circumference - (activePct / 100) * circumference;
 
   const tco = overview?.tco || { fuelCost: 0, maintenanceCost: 0, expensesCost: 0, totalTco: 0, fuelLiters: 0 };
   const tcoMax = Math.max(1, tco.totalTco);
+  const tasksSummary = overview?.tasksSummary || { pending: 0, inProgress: 0, completed: 0, failed: 0 };
+
+  // GPSWOX-style alert category breakdown
+  const alertBreakdown = useMemo(() => {
+    const counts = {
+      geofence: 0,
+      disconnect: 0,
+      driver: 0,
+      overspeed: 0,
+      stopDuration: 0,
+      batteryTamper: 0,
+      fuel: 0,
+      offlineDuration: 0,
+      other: 0,
+    };
+    for (const a of alerts || []) {
+      const txt = `${a.type || ''} ${a.message || ''}`.toLowerCase();
+      if (txt.includes('zone') || txt.includes('geofence') || txt.includes('géofence')) counts.geofence++;
+      else if (txt.includes('déconnexion') || txt.includes('offline') || txt.includes('hors ligne')) counts.disconnect++;
+      else if (txt.includes('conducteur') || txt.includes('driver') || txt.includes('rfid')) counts.driver++;
+      else if (txt.includes('vitesse') || txt.includes('speed') || txt.includes('radar') || txt.includes('roule')) counts.overspeed++;
+      else if (txt.includes('arrêt') || txt.includes('ralenti') || txt.includes('idle') || txt.includes('stop')) counts.stopDuration++;
+      else if (txt.includes('batterie') || txt.includes('power') || txt.includes('brouillage') || txt.includes('tow') || txt.includes('remorquage')) counts.batteryTamper++;
+      else if (txt.includes('carburant') || txt.includes('fuel')) counts.fuel++;
+      else counts.other++;
+    }
+    return [
+      { label: 'Zone dans / Géofence', count: counts.geofence },
+      { label: 'Déconnexion', count: counts.disconnect },
+      { label: 'Conducteur / RFID', count: counts.driver },
+      { label: 'Survitesse & Radars', count: counts.overspeed },
+      { label: "Durée d'arrêt / Ralenti", count: counts.stopDuration },
+      { label: 'Batterie / Sabotage / Tow', count: counts.batteryTamper },
+      { label: 'Carburant / Vol', count: counts.fuel },
+      { label: 'Autres alertes', count: counts.other },
+    ];
+  }, [alerts]);
+
+  // 5-day Distance Parcourue matrix
+  const dist5d = overview?.distanceByVehicle5d || { days: [], vehicles: [] };
+  const distDays: string[] = dist5d.days?.length
+    ? dist5d.days
+    : Array.from({ length: 5 }, (_, i) => {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        return d.toISOString().slice(0, 10);
+      });
+  const distVehicles: { vehicleId: string; name: string; distances: number[] }[] =
+    dist5d.vehicles?.length > 0
+      ? dist5d.vehicles
+      : vehiclesList.slice(0, 6).map((v) => ({
+          vehicleId: v.vehicleId,
+          name: v.name,
+          distances: [0, 0, 0, 0, 0],
+        }));
+  const maxDayKm = Math.max(
+    20,
+    ...distVehicles.flatMap((v) => v.distances || [0]),
+  );
+  const formatDayLabel = (iso: string) => {
+    try {
+      const dt = new Date(`${iso}T12:00:00`);
+      return dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    } catch {
+      return iso;
+    }
+  };
+
+  // Donut angles for Appareils (pourcentages)
+  const donutR = 46;
+  const donutCirc = 2 * Math.PI * donutR;
+  const onlineArc = (activePct / 100) * donutCirc;
+  const offlineArc = donutCirc - onlineArc;
 
   return (
     <AnimatePresence>
@@ -205,9 +297,9 @@ export function SftmBentoCockpit({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[2500] bg-[#050811]/82 backdrop-blur-2xl overflow-y-auto p-4 sm:p-8"
+          className="fixed inset-0 z-[2500] bg-[#050811]/88 backdrop-blur-2xl overflow-y-auto p-4 sm:p-6"
         >
-          <div className="max-w-6xl mx-auto space-y-6">
+          <div className="max-w-7xl mx-auto space-y-5">
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -215,7 +307,7 @@ export function SftmBentoCockpit({
                   SFTMGPS • Hyperion Intelligence 2027
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
-                  Cockpit Analytique & Performance Flotte
+                  Cockpit Analytique &amp; Performance Flotte
                 </h2>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -231,6 +323,18 @@ export function SftmBentoCockpit({
                 >
                   <Cpu className="w-3.5 h-3.5" /> OBD/Froid: {diagIssues > 0 ? `${diagIssues} alerte(s)` : 'Optimal'}
                 </span>
+                {onOpenSettings && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      onOpenSettings();
+                    }}
+                    className="px-3.5 py-2 rounded-2xl sftm-bento-card text-xs font-bold text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 cursor-pointer"
+                    title="Ouvrir Paramètres SFTMGPS"
+                  >
+                    <Settings className="w-3.5 h-3.5" /> Paramètres
+                  </button>
+                )}
                 <button
                   onClick={() => window.print()}
                   className="px-3.5 py-2 rounded-2xl sftm-bento-card text-xs font-bold text-cyan-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
@@ -239,14 +343,240 @@ export function SftmBentoCockpit({
                 </button>
                 <button
                   onClick={onClose}
-                  className="px-4 py-2 rounded-2xl sftm-bento-card text-xs font-bold text-slate-200 hover:text-white flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-xs font-black hover:brightness-110 flex items-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/50"
                 >
-                  <X className="w-4 h-4" /> Retour Carte Live
+                  <MapPin className="w-4 h-4" /> Ouvrir Carte Live
                 </button>
               </div>
             </div>
 
-            {/* 2026 Asymmetrical Bento Grid */}
+            {/* ── ROW 1: GPSWOX-STYLE 4 EXECUTIVE OVERVIEW CARDS ── */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Card 1: Appareils (pourcentages) Donut */}
+              <div className="sftm-bento-card rounded-3xl p-4 flex flex-col justify-between">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
+                    <Radio className="w-3.5 h-3.5 text-emerald-400" /> Appareils (pourcentages)
+                  </span>
+                  <span className="text-[10px] font-bold text-emerald-400">{activePct}% Online</span>
+                </div>
+                <div className="flex items-center justify-center py-2">
+                  <div className="relative w-32 h-32">
+                    <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
+                      <circle
+                        cx="60"
+                        cy="60"
+                        r={donutR}
+                        fill="none"
+                        stroke="#e11d48"
+                        strokeWidth="16"
+                        strokeDasharray={`${donutCirc}`}
+                        strokeDashoffset={0}
+                      />
+                      <circle
+                        cx="60"
+                        cy="60"
+                        r={donutR}
+                        fill="none"
+                        stroke="#34d399"
+                        strokeWidth="16"
+                        strokeDasharray={`${onlineArc} ${offlineArc}`}
+                        strokeDashoffset={0}
+                        strokeLinecap="butt"
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-xl font-black text-white">{activePct}%</span>
+                      <span className="text-[9px] text-slate-400 uppercase font-bold">En ligne</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center justify-center gap-4 text-[10px] pt-1">
+                  <span className="flex items-center gap-1.5 text-slate-300 font-semibold">
+                    <span className="w-3 h-1.5 rounded-full bg-emerald-400 inline-block" /> Online ({onlineCount})
+                  </span>
+                  <span className="flex items-center gap-1.5 text-slate-300 font-semibold">
+                    <span className="w-3 h-1.5 rounded-full bg-rose-500 inline-block" /> Offline ({offlineCount})
+                  </span>
+                </div>
+              </div>
+
+              {/* Card 2: Nombre d'alertes par type */}
+              <div className="sftm-bento-card rounded-3xl p-4 flex flex-col">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
+                    <Bell className="w-3.5 h-3.5 text-rose-400" /> Nombre d&apos;alertes
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 font-bold">
+                    {alerts.length} total
+                  </span>
+                </div>
+                <div className="divide-y divide-white/[0.06] overflow-y-auto max-h-44 pr-1 text-[11px]">
+                  {alertBreakdown.map((row) => (
+                    <div key={row.label} className="py-1.5 flex items-center justify-between">
+                      <span className="text-slate-300 truncate pr-2">{row.label}</span>
+                      <span
+                        className={`font-mono font-extrabold ${
+                          row.count > 0 ? 'text-rose-300' : 'text-slate-500'
+                        }`}
+                      >
+                        {row.count}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Card 3: Appareils (Statut détaillé) */}
+              <div className="sftm-bento-card rounded-3xl p-4 flex flex-col">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
+                    <Car className="w-3.5 h-3.5 text-cyan-400" /> Appareils
+                  </span>
+                  <span className="text-[10px] text-cyan-300 font-bold">{vehiclesList.length} GPS</span>
+                </div>
+                <div className="divide-y divide-white/[0.06] text-[11px]">
+                  {[
+                    { label: 'Compter (Total)', val: vehiclesList.length, color: 'text-white' },
+                    { label: 'En ligne', val: onlineCount, color: 'text-emerald-400' },
+                    { label: 'En mouvement', val: moving, color: 'text-cyan-300' },
+                    { label: 'Ralenti moteur', val: idle, color: 'text-amber-300' },
+                    { label: 'Hors ligne', val: offlineCount, color: 'text-rose-400' },
+                    { label: 'Jamais connecté', val: neverConnected, color: 'text-slate-400' },
+                    { label: 'Expiré', val: 0, color: 'text-slate-500' },
+                  ].map((item) => (
+                    <div key={item.label} className="py-1.5 flex items-center justify-between">
+                      <span className="text-slate-300">{item.label}</span>
+                      <span className={`font-mono font-extrabold underline decoration-white/20 ${item.color}`}>
+                        {item.val}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Card 4: Tâches & Missions */}
+              <div className="sftm-bento-card rounded-3xl p-4 flex flex-col">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
+                    <ClipboardList className="w-3.5 h-3.5 text-amber-400" /> Tâches &amp; Missions
+                  </span>
+                  <span className="text-[10px] text-amber-300 font-bold">
+                    {tasksSummary.pending + tasksSummary.inProgress + tasksSummary.completed + tasksSummary.failed} total
+                  </span>
+                </div>
+                <div className="divide-y divide-white/[0.06] text-[11px]">
+                  {[
+                    { label: 'Nouvelle tâche', val: tasksSummary.pending, color: 'text-cyan-300' },
+                    { label: 'Tâche en cours', val: tasksSummary.inProgress, color: 'text-amber-300' },
+                    { label: 'Tâche terminée', val: tasksSummary.completed, color: 'text-emerald-400' },
+                    { label: 'La tâche a échoué', val: tasksSummary.failed, color: 'text-rose-400' },
+                  ].map((t) => (
+                    <div key={t.label} className="py-2 flex items-center justify-between">
+                      <span className="text-slate-300">{t.label}</span>
+                      <span className={`font-mono font-extrabold ${t.color}`}>{t.val}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-auto pt-3 border-t border-white/[0.06] flex items-center justify-between text-[10px] text-slate-400">
+                  <span>Zones: <strong className="text-slate-200">{overview?.counts?.geofences ?? 0}</strong></span>
+                  <span>POI: <strong className="text-slate-200">{overview?.counts?.pois ?? 0}</strong></span>
+                  <span>Chauffeurs: <strong className="text-slate-200">{overview?.counts?.drivers ?? 0}</strong></span>
+                </div>
+              </div>
+            </div>
+
+            {/* ── ROW 2: DISTANCE PARCOURUE (5 DERNIERS JOURS PAR VÉHICULE) ── */}
+            <div className="sftm-bento-card rounded-3xl p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-emerald-400" />
+                  <span className="text-xs font-extrabold text-white">Distance parcourue (5 derniers jours — km)</span>
+                </div>
+                {hoveredBar ? (
+                  <span className="text-[11px] px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 font-bold">
+                    {hoveredBar.name} • {hoveredBar.day} : <strong>{hoveredBar.km.toFixed(2)} km</strong>
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-3 flex-wrap">
+                    {distVehicles.slice(0, 8).map((v, idx) => (
+                      <button
+                        key={v.vehicleId}
+                        type="button"
+                        onClick={() => {
+                          onSelectVehicle(v.vehicleId);
+                          onClose();
+                        }}
+                        className="flex items-center gap-1.5 text-[10px] font-bold text-slate-300 hover:text-white cursor-pointer"
+                      >
+                        <span
+                          className="w-3 h-2 rounded-sm inline-block"
+                          style={{ backgroundColor: VEHICLE_BAR_PALETTE[idx % VEHICLE_BAR_PALETTE.length] }}
+                        />
+                        {v.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="w-full overflow-x-auto">
+                <div className="min-w-[540px] h-52 flex flex-col justify-end relative pt-4 pb-6 pl-10 pr-2">
+                  {/* Horizontal Y-Axis Gridlines */}
+                  {[1, 0.75, 0.5, 0.25, 0].map((frac) => (
+                    <div
+                      key={frac}
+                      className="absolute left-10 right-2 border-t border-white/[0.06] flex items-center"
+                      style={{ bottom: `${24 + frac * 155}px` }}
+                    >
+                      <span className="absolute -left-10 text-[9px] font-mono text-slate-500 w-9 text-right pr-1.5">
+                        {(maxDayKm * frac).toFixed(0)}
+                      </span>
+                    </div>
+                  ))}
+
+                  {/* Grouped Bars per Day */}
+                  <div className="grid grid-cols-5 gap-3 h-[155px] items-end relative z-10">
+                    {distDays.map((dayIso, dIdx) => (
+                      <div key={dayIso} className="h-full flex flex-col justify-end items-center">
+                        <div className="w-full h-full flex items-end justify-center gap-1 px-1">
+                          {distVehicles.slice(0, 8).map((v, vIdx) => {
+                            const km = Number(v.distances?.[dIdx] || 0);
+                            const barPct = Math.max(km > 0 ? 4 : 1.5, (km / maxDayKm) * 100);
+                            const barColor = VEHICLE_BAR_PALETTE[vIdx % VEHICLE_BAR_PALETTE.length];
+                            return (
+                              <div
+                                key={`${dayIso}-${v.vehicleId}`}
+                                onMouseEnter={() =>
+                                  setHoveredBar({ day: formatDayLabel(dayIso), name: v.name, km })
+                                }
+                                onMouseLeave={() => setHoveredBar(null)}
+                                onClick={() => {
+                                  onSelectVehicle(v.vehicleId);
+                                  onClose();
+                                }}
+                                title={`${v.name} (${formatDayLabel(dayIso)}): ${km.toFixed(2)} km`}
+                                className="flex-1 max-w-[28px] rounded-t-md cursor-pointer transition-all hover:brightness-125"
+                                style={{
+                                  height: `${barPct}%`,
+                                  backgroundColor: barColor,
+                                  opacity: km > 0 ? 0.92 : 0.22,
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                        <span className="text-[10px] text-slate-400 font-semibold mt-1.5">
+                          {formatDayLabel(dayIso)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* ── ROW 3: 2027 HYPERION INTELLIGENCE BENTO GRID ── */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
               {/* Bento 1: Utilization Radial Ring (4 cols) */}
               <div className="md:col-span-4 sftm-bento-card rounded-3xl p-5 flex items-center justify-between">
@@ -412,7 +742,7 @@ export function SftmBentoCockpit({
                           className="p-3 rounded-2xl bg-rose-950/20 border border-rose-500/25 flex items-center justify-between gap-2"
                         >
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-rose-200 truncate">{al.message}</p>
+                            <p className="text-xs font-bold text-rose-200 truncate">{cleanAlertMessage(al.message)}</p>
                             <p className="text-[10px] text-slate-400">
                               {al.vehicles?.name || 'Véhicule'} • {new Date(al.timestamp).toLocaleTimeString()}
                             </p>

@@ -478,7 +478,13 @@ export default function MapView() {
     followOnlyVehicleIdRef.current = followOnlyVehicleId;
   }, [followOnlyVehicleId]);
 
+  useEffect(() => {
+    const turbo = loadMasterSettings().turboPerformanceMode !== false;
+    document.body.classList.toggle('sftm-turbo', turbo);
+  }, []);
+
   const applyMasterSettings = (s: SftmMasterSettings) => {
+    document.body.classList.toggle('sftm-turbo', s.turboPerformanceMode !== false);
     followIsolateEnabledRef.current = s.isolateFollowedVehicle !== false;
     liveRefreshSecondsRef.current = Math.max(2, Number(s.liveRefreshSeconds || 3));
     setCameraMode(s.defaultCameraMode);

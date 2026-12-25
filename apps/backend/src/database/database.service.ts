@@ -303,6 +303,10 @@ CREATE INDEX IF NOT EXISTS idx_fleet_tasks_tenant ON public.fleet_tasks(tenant_i
 CREATE INDEX IF NOT EXISTS idx_fleet_expenses_tenant ON public.fleet_expenses(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_share_links_token ON public.share_links(token);
 CREATE INDEX IF NOT EXISTS idx_command_logs_vehicle ON public.command_logs(vehicle_id);
+CREATE INDEX IF NOT EXISTS idx_gps_telemetry_vehicle_ts ON public.gps_telemetry(vehicle_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_tenant_resolved_ts ON public.alerts(tenant_id, resolved, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_vehicle_ts ON public.alerts(vehicle_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_vehicles_tenant_deleted ON public.vehicles(tenant_id) WHERE deleted_at IS NULL;
 `;
 
 @Injectable()
@@ -316,9 +320,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     if (databaseUrl) {
       this.pool = new Pool({
         connectionString: databaseUrl,
-        max: 20,
+        max: 30,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 5000,
+        statement_timeout: 15000,
       });
     } else {
       this.pool = new Pool({
@@ -327,9 +332,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         user: this.configService.get<string>('POSTGRES_USER') || 'fleet_user',
         password: this.configService.get<string>('POSTGRES_PASSWORD') || 'fleet_password',
         database: this.configService.get<string>('POSTGRES_DB') || 'fleet_db',
-        max: 20,
+        max: 30,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 5000,
+        statement_timeout: 15000,
       });
     }
 
@@ -381,6 +387,14 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
 
   async getClient(): Promise<PoolClient> {
     return this.pool.connect();
+  }
+
+  getPoolStats() {
+    return {
+      totalCount: this.pool.totalCount,
+      idleCount: this.pool.idleCount,
+      waitingCount: this.pool.waitingCount,
+    };
   }
 
   async transaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {

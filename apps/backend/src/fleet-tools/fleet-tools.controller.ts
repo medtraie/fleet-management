@@ -304,4 +304,19 @@ export class FleetToolsController {
   async getAnalyticsOverview(@Req() req: any) {
     return this.service.getAnalyticsOverview(req.user.tenant_id);
   }
+
+  // ─── Real-Time Server Monitoring (CPU / RAM / Disk / DB) & Optimization ────
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('system-health')
+  async getSystemHealth() {
+    return this.service.getSystemHealth();
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('system-optimize')
+  async optimizeSystem() {
+    return this.service.optimizeSystem();
+  }
 }

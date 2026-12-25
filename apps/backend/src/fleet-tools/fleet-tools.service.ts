@@ -5,11 +5,18 @@ import {
   Optional,
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
+import * as os from 'os';
+import * as fs from 'fs';
 import { DatabaseService } from '../database/database.service';
 import { TelemetryGateway } from '../telemetry/telemetry.gateway';
 
 @Injectable()
 export class FleetToolsService {
+  private readonly analyticsCache = new Map<string, { data: any; expiresAt: number }>();
+  private readonly ecoCache = new Map<string, { data: any; expiresAt: number }>();
+  private cacheHits = 0;
+  private cacheMisses = 0;
+
   constructor(
     private readonly db: DatabaseService,
     @Optional() private readonly telemetryGateway?: TelemetryGateway,
@@ -428,6 +435,12 @@ export class FleetToolsService {
 
   // ─── 9. Eco-Driving & Fleet Analytics Scorecard (Wialon/Samsara Style) ─────
   async getEcoDrivingScores(tenantId: string) {
+    const cached = this.ecoCache.get(tenantId);
+    if (cached && cached.expiresAt > Date.now()) {
+      this.cacheHits += 1;
+      return cached.data;
+    }
+    this.cacheMisses += 1;
     const { rows: vehicles } = await this.db.query(
       `SELECT id, name, license_plate, type FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL`,
       [tenantId],
@@ -488,7 +501,9 @@ export class FleetToolsService {
       });
     }
 
-    return results.sort((a, b) => b.score - a.score);
+    const sorted = results.sort((a, b) => b.score - a.score);
+    this.ecoCache.set(tenantId, { data: sorted, expiresAt: Date.now() + 35000 });
+    return sorted;
   }
 
   // ─── 10. Object Groups (GPSWOX Groups) ─────────────────────────────────────
@@ -639,8 +654,14 @@ export class FleetToolsService {
     return { deleted: true, id };
   }
 
-  // ─── 13. 2026 Executive Bento Analytics Overview ───────────────────────────
+  // ─── 13. 2026 Executive Bento Analytics Overview (TTL Cached for Instant Load) ─
   async getAnalyticsOverview(tenantId: string) {
+    const cached = this.analyticsCache.get(tenantId);
+    if (cached && cached.expiresAt > Date.now()) {
+      this.cacheHits += 1;
+      return cached.data;
+    }
+    this.cacheMisses += 1;
     const [counts, fuelSum, maintSum, expSum, dailyTrend, taskBreakdown, vehicleDailyDist] = await Promise.all([
       this.db.queryOne(
         `SELECT
@@ -770,7 +791,7 @@ export class FleetToolsService {
       })),
     };
 
-    return {
+    const payload = {
       counts: counts || {},
       tasksSummary,
       distanceByVehicle5d,
@@ -782,6 +803,126 @@ export class FleetToolsService {
         totalTco: parseFloat((fuelCost + maintCost + otherCost).toFixed(2)),
       },
       dailyTrend: dailyTrend.rows,
+    };
+    this.analyticsCache.set(tenantId, { data: payload, expiresAt: Date.now() + 35000 });
+    return payload;
+  }
+
+  // ─── 14. Real-Time Server Monitoring (CPU, RAM, Storage, PostgreSQL) ───────
+  async getSystemHealth() {
+    const cpus = os.cpus() || [];
+    const cpuCount = Math.max(1, cpus.length);
+    const loadAvg = os.loadavg();
+    // Estimate CPU % from CPU times or 1-min load average
+    let cpuUsagePct = Math.min(100, Math.round((loadAvg[0] / cpuCount) * 100));
+    if (cpuUsagePct === 0 && cpus.length > 0) {
+      let idle = 0;
+      let total = 0;
+      for (const c of cpus) {
+        idle += c.times.idle;
+        total += c.times.user + c.times.nice + c.times.sys + c.times.idle + c.times.irq;
+      }
+      if (total > 0) cpuUsagePct = Math.min(100, Math.max(1, Math.round(((total - idle) / total) * 100)));
+    }
+
+    const totalMemBytes = os.totalmem();
+    const freeMemBytes = os.freemem();
+    const usedMemBytes = Math.max(0, totalMemBytes - freeMemBytes);
+    const memPct = totalMemBytes > 0 ? Math.round((usedMemBytes / totalMemBytes) * 100) : 0;
+    const procMem = process.memoryUsage();
+
+    // Disk / Storage stats via Node 18+/20+ fs.statfsSync
+    let disk = { totalGb: 0, usedGb: 0, freeGb: 0, usagePct: 0, mount: '/' };
+    try {
+      const targetPath = process.platform === 'win32' ? 'C:\\' : '/';
+      const st = (fs as any).statfsSync?.(targetPath);
+      if (st && st.blocks > 0) {
+        const totalB = st.blocks * st.bsize;
+        const freeB = st.bavail * st.bsize;
+        const usedB = Math.max(0, totalB - freeB);
+        disk = {
+          totalGb: parseFloat((totalB / 1024 ** 3).toFixed(1)),
+          usedGb: parseFloat((usedB / 1024 ** 3).toFixed(1)),
+          freeGb: parseFloat((freeB / 1024 ** 3).toFixed(1)),
+          usagePct: Math.round((usedB / totalB) * 100),
+          mount: targetPath,
+        };
+      }
+    } catch {}
+
+    // PostgreSQL size & table counts
+    let dbMetrics = { dbSizeMb: 0, telemetryRows: 0, alertsRows: 0, vehiclesRows: 0 };
+    try {
+      const row = await this.db.queryOne<any>(
+        `SELECT
+           ROUND((pg_database_size(current_database()) / 1048576.0)::numeric, 1)::float AS db_size_mb,
+           (SELECT reltuples::bigint FROM pg_class WHERE relname = 'gps_telemetry' LIMIT 1) AS telemetry_est,
+           (SELECT COUNT(*)::int FROM public.alerts) AS alerts_rows,
+           (SELECT COUNT(*)::int FROM public.vehicles WHERE deleted_at IS NULL) AS vehicles_rows`,
+      );
+      if (row) {
+        dbMetrics = {
+          dbSizeMb: Number(row.db_size_mb || 0),
+          telemetryRows: Math.max(0, Number(row.telemetry_est || 0)),
+          alertsRows: Number(row.alerts_rows || 0),
+          vehiclesRows: Number(row.vehicles_rows || 0),
+        };
+      }
+    } catch {}
+
+    return {
+      timestamp: new Date().toISOString(),
+      hostname: os.hostname(),
+      platform: `${os.type()} ${os.release()} (${os.arch()})`,
+      nodeVersion: process.version,
+      uptimeSeconds: Math.round(os.uptime()),
+      processUptimeSeconds: Math.round(process.uptime()),
+      cpu: {
+        model: cpus[0]?.model || 'Server CPU',
+        cores: cpuCount,
+        usagePct: cpuUsagePct,
+        load1m: parseFloat(loadAvg[0].toFixed(2)),
+        load5m: parseFloat(loadAvg[1].toFixed(2)),
+        load15m: parseFloat(loadAvg[2].toFixed(2)),
+      },
+      ram: {
+        totalGb: parseFloat((totalMemBytes / 1024 ** 3).toFixed(2)),
+        usedGb: parseFloat((usedMemBytes / 1024 ** 3).toFixed(2)),
+        freeGb: parseFloat((freeMemBytes / 1024 ** 3).toFixed(2)),
+        usagePct: memPct,
+        nodeRssMb: Math.round(procMem.rss / 1048576),
+        nodeHeapUsedMb: Math.round(procMem.heapUsed / 1048576),
+        nodeHeapTotalMb: Math.round(procMem.heapTotal / 1048576),
+      },
+      disk,
+      database: {
+        ...dbMetrics,
+        pool: this.db.getPoolStats(),
+      },
+      cache: {
+        entries: this.analyticsCache.size + this.ecoCache.size,
+        hits: this.cacheHits,
+        misses: this.cacheMisses,
+      },
+    };
+  }
+
+  async optimizeSystem() {
+    const t0 = Date.now();
+    this.analyticsCache.clear();
+    this.ecoCache.clear();
+    const analyzed: string[] = [];
+    for (const tbl of ['public.gps_telemetry', 'public.alerts', 'public.vehicles']) {
+      try {
+        await this.db.query(`ANALYZE ${tbl}`);
+        analyzed.push(tbl);
+      } catch {}
+    }
+    return {
+      optimized: true,
+      durationMs: Date.now() - t0,
+      cachesCleared: true,
+      tablesAnalyzed: analyzed,
     };
   }
 }

@@ -149,7 +149,7 @@ function cleanAlertMessage(msg: string): string {
   return String(msg || '').replace(/(\d+\.\d{1,2})\d+/g, '$1');
 }
 
-export function SftmBentoCockpit({
+export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
   open,
   onClose,
   apiUrl,
@@ -171,9 +171,12 @@ export function SftmBentoCockpit({
   const [safetyAvg, setSafetyAvg] = useState<number>(96);
   const [diagIssues, setDiagIssues] = useState<number>(0);
   const [hoveredBar, setHoveredBar] = useState<{ day: string; name: string; km: number } | null>(null);
+  const lastFetchedRef = useRef<number>(0);
 
   useEffect(() => {
     if (!open) return;
+    if (Date.now() - lastFetchedRef.current < 25000 && overview) return;
+    lastFetchedRef.current = Date.now();
     const token = localStorage.getItem('access_token');
     const headers = { Authorization: `Bearer ${token}` };
     Promise.all([
@@ -199,7 +202,7 @@ export function SftmBentoCockpit({
         }
       })
       .catch(() => {});
-  }, [open, apiUrl]);
+  }, [open, apiUrl, overview]);
 
   const moving = vehiclesList.filter((v) => v.speed > 2 && v.ignition).length;
   const idle = vehiclesList.filter((v) => v.speed <= 2 && v.ignition).length;
@@ -290,15 +293,10 @@ export function SftmBentoCockpit({
   const onlineArc = (activePct / 100) * donutCirc;
   const offlineArc = donutCirc - onlineArc;
 
+  if (!open) return null;
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[2500] bg-[#050811]/88 backdrop-blur-2xl overflow-y-auto p-4 sm:p-6"
-        >
+    <div className="fixed inset-0 z-[2500] bg-[#050811] overflow-y-auto p-4 sm:p-6">
           <div className="max-w-7xl mx-auto space-y-5">
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -329,7 +327,7 @@ export function SftmBentoCockpit({
                       onClose();
                       onOpenSettings();
                     }}
-                    className="px-3.5 py-2 rounded-2xl sftm-bento-card text-xs font-bold text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-2 rounded-2xl sftm-fast-card text-xs font-bold text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 cursor-pointer"
                     title="Ouvrir Paramètres SFTMGPS"
                   >
                     <Settings className="w-3.5 h-3.5" /> Paramètres
@@ -337,7 +335,7 @@ export function SftmBentoCockpit({
                 )}
                 <button
                   onClick={() => window.print()}
-                  className="px-3.5 py-2 rounded-2xl sftm-bento-card text-xs font-bold text-cyan-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 rounded-2xl sftm-fast-card text-xs font-bold text-cyan-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" /> Imprimer / PDF
                 </button>
@@ -353,7 +351,7 @@ export function SftmBentoCockpit({
             {/* ── ROW 1: GPSWOX-STYLE 4 EXECUTIVE OVERVIEW CARDS ── */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Card 1: Appareils (pourcentages) Donut */}
-              <div className="sftm-bento-card rounded-3xl p-4 flex flex-col justify-between">
+              <div className="sftm-fast-card rounded-3xl p-4 flex flex-col justify-between">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
                     <Radio className="w-3.5 h-3.5 text-emerald-400" /> Appareils (pourcentages)
@@ -402,7 +400,7 @@ export function SftmBentoCockpit({
               </div>
 
               {/* Card 2: Nombre d'alertes par type */}
-              <div className="sftm-bento-card rounded-3xl p-4 flex flex-col">
+              <div className="sftm-fast-card rounded-3xl p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
                     <Bell className="w-3.5 h-3.5 text-rose-400" /> Nombre d&apos;alertes
@@ -428,7 +426,7 @@ export function SftmBentoCockpit({
               </div>
 
               {/* Card 3: Appareils (Statut détaillé) */}
-              <div className="sftm-bento-card rounded-3xl p-4 flex flex-col">
+              <div className="sftm-fast-card rounded-3xl p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
                     <Car className="w-3.5 h-3.5 text-cyan-400" /> Appareils
@@ -456,7 +454,7 @@ export function SftmBentoCockpit({
               </div>
 
               {/* Card 4: Tâches & Missions */}
-              <div className="sftm-bento-card rounded-3xl p-4 flex flex-col">
+              <div className="sftm-fast-card rounded-3xl p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
                     <ClipboardList className="w-3.5 h-3.5 text-amber-400" /> Tâches &amp; Missions
@@ -487,7 +485,7 @@ export function SftmBentoCockpit({
             </div>
 
             {/* ── ROW 2: DISTANCE PARCOURUE (5 DERNIERS JOURS PAR VÉHICULE) ── */}
-            <div className="sftm-bento-card rounded-3xl p-5 space-y-3">
+            <div className="sftm-fast-card rounded-3xl p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-emerald-400" />
@@ -579,7 +577,7 @@ export function SftmBentoCockpit({
             {/* ── ROW 3: 2027 HYPERION INTELLIGENCE BENTO GRID ── */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
               {/* Bento 1: Utilization Radial Ring (4 cols) */}
-              <div className="md:col-span-4 sftm-bento-card rounded-3xl p-5 flex items-center justify-between">
+              <div className="md:col-span-4 sftm-fast-card rounded-3xl p-5 flex items-center justify-between">
                 <div className="space-y-2">
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5 text-emerald-400" /> Taux d&apos;Activité
@@ -614,7 +612,7 @@ export function SftmBentoCockpit({
               </div>
 
               {/* Bento 2: 7-Day Telemetry Trend Graph (5 cols) */}
-              <div className="md:col-span-5 sftm-bento-card rounded-3xl p-5 space-y-3">
+              <div className="md:col-span-5 sftm-fast-card rounded-3xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                     <TrendingUp className="w-3.5 h-3.5 text-cyan-400" /> Courbe Vélocité & Carburant
@@ -634,7 +632,7 @@ export function SftmBentoCockpit({
               </div>
 
               {/* Bento 3: TCO Financial Breakdown (3 cols) */}
-              <div className="md:col-span-3 sftm-bento-card rounded-3xl p-5 flex flex-col justify-between space-y-3">
+              <div className="md:col-span-3 sftm-fast-card rounded-3xl p-5 flex flex-col justify-between space-y-3">
                 <div>
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                     <Wallet className="w-3.5 h-3.5 text-amber-400" /> Coût Total (TCO)
@@ -667,7 +665,7 @@ export function SftmBentoCockpit({
               </div>
 
               {/* Bento 4: Eco-Driving Safety Leaderboard (6 cols) */}
-              <div className="md:col-span-6 sftm-bento-card rounded-3xl p-5 space-y-3">
+              <div className="md:col-span-6 sftm-fast-card rounded-3xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                     <Award className="w-4 h-4 text-emerald-400" /> Classement Eco-Driving & Sécurité
@@ -717,7 +715,7 @@ export function SftmBentoCockpit({
               </div>
 
               {/* Bento 5: Exception-First Action Center (6 cols) */}
-              <div className="md:col-span-6 sftm-bento-card rounded-3xl p-5 space-y-3">
+              <div className="md:col-span-6 sftm-fast-card rounded-3xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                     <Bell className="w-4 h-4 text-rose-400" /> Exceptions Critiques & Alertes Actives
@@ -765,11 +763,9 @@ export function SftmBentoCockpit({
               </div>
             </div>
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    </div>
   );
-}
+});
 
 // ─── 3. AI DUAL DASHCAM VIDEO TELEMATICS WIDGET (SAMSARA / GPSWOX MEDIA) ─────
 function resolvePlayableStreamUrl(rawUrl: string): string {

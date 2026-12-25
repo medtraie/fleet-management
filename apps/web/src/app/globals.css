@@ -181,6 +181,22 @@ body {
   color: rgba(52, 211, 153, 0.85) !important;
 }
 
+/* High-performance zero-blur card for Cockpit & Settings overlays */
+.sftm-fast-card {
+  background: linear-gradient(160deg, #0d1629 0%, #070d1b 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.6);
+  contain: layout style paint;
+}
+
+body.sftm-turbo .sftm-glass,
+body.sftm-turbo .sftm-glass-subtle,
+body.sftm-turbo .sftm-bento-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(8, 14, 28, 0.96) !important;
+}
+
 /* 2027 Smart Radar Map Icon & Glowing Pulsing Violation Discs */
 @keyframes sftm-disc-expand {
   0% {

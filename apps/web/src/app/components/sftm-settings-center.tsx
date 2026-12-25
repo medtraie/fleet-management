@@ -28,11 +28,75 @@ import {
   RefreshCw,
   Activity,
   Database,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  Search,
+  Sparkles,
 } from 'lucide-react';
+
+export interface SftmModuleDef {
+  id: string;
+  label: string;
+  category: string;
+}
+
+export const ALL_SFTM_MODULES: SftmModuleDef[] = [
+  // 1. Supervision & Carte
+  { id: 'objects', label: 'Objets & Flotte', category: 'Supervision & Carte' },
+  { id: 'events', label: 'Alertes & Règles', category: 'Supervision & Carte' },
+  { id: 'radar', label: 'Radars Fixes', category: 'Supervision & Carte' },
+  { id: 'history', label: 'Trajets & Replay', category: 'Supervision & Carte' },
+  { id: 'geofences', label: 'Zones, POI & Routes', category: 'Supervision & Carte' },
+  { id: 'traceur', label: 'Traceur Studio 3D', category: 'Supervision & Carte' },
+  // 2. Intelligence & Rapports
+  { id: 'intel', label: 'Analyse & Eco-Driving', category: 'Intelligence & Rapports' },
+  { id: 'reports', label: 'Rapports PDF / Auto', category: 'Intelligence & Rapports' },
+  { id: 'carburant', label: 'Estimation Carburant', category: 'Intelligence & Rapports' },
+  { id: 'trip_pnl', label: 'Rentabilité P&L Jawaz', category: 'Intelligence & Rapports' },
+  { id: 'cold_chain', label: 'Chaîne du Froid', category: 'Intelligence & Rapports' },
+  // 3. Maintenance & Conformité
+  { id: 'revision', label: 'Révision & Rappels', category: 'Maintenance & Conformité' },
+  { id: 'service', label: 'Entretien & Interventions', category: 'Maintenance & Conformité' },
+  { id: 'dvir', label: 'Inspections DVIR', category: 'Maintenance & Conformité' },
+  { id: 'docs', label: 'Documents Légaux', category: 'Maintenance & Conformité' },
+  { id: 'diagnostic', label: 'Diagnostic OBD / GPS', category: 'Maintenance & Conformité' },
+  // 4. Logistique & Chauffeurs
+  { id: 'assignments', label: 'Missions & Dispatch', category: 'Logistique & Chauffeurs' },
+  { id: 'epod', label: 'Livraison e-POD / ETA', category: 'Logistique & Chauffeurs' },
+  { id: 'drivers', label: 'Chauffeurs & RFID', category: 'Logistique & Chauffeurs' },
+  { id: 'users', label: 'Accès & Utilisateurs', category: 'Logistique & Chauffeurs' },
+  { id: 'archive', label: 'App PWA & Archive Cloud', category: 'Logistique & Chauffeurs' },
+  { id: 'chat', label: 'Chat Chauffeurs Live', category: 'Logistique & Chauffeurs' },
+  { id: 'media', label: 'Caméras Dashcam HD', category: 'Logistique & Chauffeurs' },
+  // 5. Sécurité & Matériel
+  { id: 'security', label: 'Anti-Vol & Tow Alert', category: 'Sécurité & Matériel' },
+  { id: 'commands', label: 'Commandes GPRS TCP', category: 'Sécurité & Matériel' },
+  { id: 'activation', label: 'Activation Boîtiers', category: 'Sécurité & Matériel' },
+  { id: 'vehicles', label: 'Gestion Véhicules', category: 'Sécurité & Matériel' },
+  { id: 'devices', label: 'Boîtiers GPS & Sim.', category: 'Sécurité & Matériel' },
+  { id: 'sensors', label: 'Capteurs IO', category: 'Sécurité & Matériel' },
+  { id: 'fuel', label: 'Coûts & TCO', category: 'Sécurité & Matériel' },
+  // 6. Communication & Admin
+  { id: 'whatsapp', label: 'WhatsApp & SMS / SaaS', category: 'Communication & Admin' },
+  { id: 'sharing', label: 'Partage & Portail Client', category: 'Communication & Admin' },
+];
+
+export interface UiVisibilityConfig {
+  cockpitBtn: boolean;
+  searchBar: boolean;
+  cameraBar: boolean;
+  rightToolbar: boolean;
+  bottomDock: boolean;
+  dockGraph: boolean;
+  dockGprs: boolean;
+  dockSensors: boolean;
+}
 
 export interface SftmMasterSettings {
   // 1. Général & Interface
   companyName: string;
+  brandSubtitle: string;
   language: string;
   timezone: string;
   speedUnit: 'kmh' | 'mph';
@@ -41,6 +105,9 @@ export interface SftmMasterSettings {
   openCockpitOnLogin: boolean;
   turboPerformanceMode: boolean;
   defaultMapLayer: string;
+  // 1b. Visibilité Modules & Interface
+  hiddenModules: string[];
+  uiVisibility: UiVisibilityConfig;
   // 2. Carte, Suivi Live & Caméra
   defaultCameraMode: 'smart' | 'lock' | 'nav' | 'overview' | 'free';
   isolateFollowedVehicle: boolean;
@@ -91,6 +158,7 @@ export interface SftmMasterSettings {
 
 export const DEFAULT_MASTER_SETTINGS: SftmMasterSettings = {
   companyName: 'SFTMGPS Fleet Enterprise',
+  brandSubtitle: 'Hyperion Spatial OS',
   language: 'fr',
   timezone: 'Africa/Casablanca',
   speedUnit: 'kmh',
@@ -99,6 +167,17 @@ export const DEFAULT_MASTER_SETTINGS: SftmMasterSettings = {
   openCockpitOnLogin: true,
   turboPerformanceMode: true,
   defaultMapLayer: 'google_roadmap',
+  hiddenModules: [],
+  uiVisibility: {
+    cockpitBtn: true,
+    searchBar: true,
+    cameraBar: true,
+    rightToolbar: true,
+    bottomDock: true,
+    dockGraph: true,
+    dockGprs: true,
+    dockSensors: true,
+  },
   defaultCameraMode: 'smart',
   isolateFollowedVehicle: true,
   liveRefreshSeconds: 3,
@@ -149,13 +228,23 @@ export function loadMasterSettings(): SftmMasterSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      return { ...DEFAULT_MASTER_SETTINGS, ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      return {
+        ...DEFAULT_MASTER_SETTINGS,
+        ...parsed,
+        hiddenModules: Array.isArray(parsed.hiddenModules) ? parsed.hiddenModules : [],
+        uiVisibility: {
+          ...DEFAULT_MASTER_SETTINGS.uiVisibility,
+          ...(parsed.uiVisibility || {}),
+        },
+      };
     }
   } catch {}
   return DEFAULT_MASTER_SETTINGS;
 }
 
 type SettingsSection =
+  | 'modules'
   | 'monitor'
   | 'general'
   | 'map'
@@ -189,7 +278,8 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
   onApplySettings: (next: SftmMasterSettings) => void;
   onJumpToTab?: (tabId: string) => void;
 }) {
-  const [section, setSection] = useState<SettingsSection>('monitor');
+  const [section, setSection] = useState<SettingsSection>('modules');
+  const [moduleSearch, setModuleSearch] = useState('');
   const [form, setForm] = useState<SftmMasterSettings>(() => loadMasterSettings());
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -325,7 +415,53 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
     reader.readAsText(file);
   };
 
+  const visibleCount = ALL_SFTM_MODULES.length - (form.hiddenModules?.length || 0);
+
+  const toggleModuleVisibility = (moduleId: string) => {
+    const cur = new Set(form.hiddenModules || []);
+    if (cur.has(moduleId)) cur.delete(moduleId);
+    else cur.add(moduleId);
+    const next = { ...form, hiddenModules: Array.from(cur) };
+    setForm(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    onApplySettings(next);
+  };
+
+  const applyModulePreset = (keepIds: string[] | 'all', label: string) => {
+    const hidden =
+      keepIds === 'all'
+        ? []
+        : ALL_SFTM_MODULES.map((m) => m.id).filter((id) => !keepIds.includes(id));
+    const next = { ...form, hiddenModules: hidden };
+    setForm(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    onApplySettings(next);
+    notify(`Profil « ${label} » appliqué immédiatement !`);
+  };
+
+  const toggleUiElement = (key: keyof UiVisibilityConfig) => {
+    const next = {
+      ...form,
+      uiVisibility: { ...form.uiVisibility, [key]: !form.uiVisibility[key] },
+    };
+    setForm(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+    onApplySettings(next);
+  };
+
   const navItems: { id: SettingsSection; label: string; desc: string; icon: any }[] = [
+    {
+      id: 'modules',
+      label: `Modules & Visibilité (${visibleCount}/${ALL_SFTM_MODULES.length})`,
+      desc: 'Afficher / Masquer chaque fonction',
+      icon: LayoutGrid,
+    },
     { id: 'monitor', label: 'Serveur (CPU/RAM/Disque)', desc: 'Santé Contabo & Accélération', icon: Activity },
     { id: 'general', label: 'Général & Performance', desc: 'Turbo GPU, langue, unités, Cockpit', icon: Globe },
     { id: 'map', label: 'Carte, Suivi & Caméra', desc: 'Suivi isolé, OSRM, 5 caméras', icon: MapIcon },
@@ -445,6 +581,196 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
 
           {/* Right Content Panel */}
           <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+            {section === 'modules' && (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-emerald-300 uppercase tracking-wider flex items-center gap-2">
+                      <LayoutGrid className="w-4 h-4" /> Contrôle Total des Modules &amp; Interface
+                    </h3>
+                    <p className="text-[11px] text-slate-400">
+                      Activez ou masquez instantanément n&apos;importe quelle fonctionnalité dans la barre latérale et sur la carte.
+                    </p>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-extrabold">
+                    {visibleCount} / {ALL_SFTM_MODULES.length} modules actifs
+                  </span>
+                </div>
+
+                {/* One-Click Industry Presets */}
+                <div className="p-4 rounded-2xl bg-[#0a1222] border border-white/[0.08] space-y-2.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" /> Profils Métiers Rapides (1 clic)
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => applyModulePreset('all', 'Complet (32 modules)')}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 text-[11px] font-extrabold cursor-pointer"
+                    >
+                      Tout Afficher (Complet)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        applyModulePreset(
+                          ['objects', 'events', 'radar', 'history', 'geofences', 'traceur', 'reports', 'carburant', 'vehicles', 'devices'],
+                          'Essentiel GPS',
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold cursor-pointer"
+                    >
+                      Essentiel GPS (Léger)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        applyModulePreset(
+                          ['objects', 'events', 'history', 'geofences', 'assignments', 'epod', 'drivers', 'trip_pnl', 'carburant', 'docs', 'revision', 'chat', 'whatsapp', 'reports'],
+                          'Transport & Logistique',
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 text-amber-200 text-[11px] font-bold cursor-pointer"
+                    >
+                      Transport &amp; Logistique
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        applyModulePreset(
+                          ['objects', 'events', 'history', 'cold_chain', 'sensors', 'diagnostic', 'reports', 'whatsapp', 'vehicles'],
+                          'Chaîne du Froid',
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 text-[11px] font-bold cursor-pointer"
+                    >
+                      Flotte Frigorifique
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        applyModulePreset(
+                          ['objects', 'events', 'radar', 'history', 'geofences', 'security', 'commands', 'docs', 'revision', 'whatsapp', 'sharing'],
+                          'Location & Anti-Vol',
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/35 text-rose-200 text-[11px] font-bold cursor-pointer"
+                    >
+                      Location &amp; Anti-Vol
+                    </button>
+                  </div>
+                </div>
+
+                {/* HUD & Top/Bottom Map Interface Elements */}
+                <div className="p-4 rounded-2xl bg-[#0a1222] border border-white/[0.08] space-y-3">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">
+                    Éléments d&apos;Interface Carte &amp; HUD (Afficher / Masquer)
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    {([
+                      ['cockpitBtn', 'Bouton Cockpit (Haut)'],
+                      ['searchBar', 'Barre Recherche (Ctrl+K)'],
+                      ['cameraBar', 'Barre 5 Modes Caméra'],
+                      ['rightToolbar', 'Outils Carte (Droite)'],
+                      ['bottomDock', 'Dock Télémétrie (Bas)'],
+                      ['dockGraph', 'Graphe Vitesse (Bas)'],
+                      ['dockGprs', 'Commandes GPRS (Bas)'],
+                      ['dockSensors', 'Capteurs IO (Bas)'],
+                    ] as [keyof UiVisibilityConfig, string][]).map(([k, lbl]) => {
+                      const on = form.uiVisibility[k] !== false;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => toggleUiElement(k)}
+                          className={`px-3 py-2 rounded-xl border text-left text-[11px] font-bold flex items-center justify-between gap-2 cursor-pointer ${
+                            on
+                              ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200'
+                              : 'bg-slate-950/80 border-white/[0.07] text-slate-500'
+                          }`}
+                        >
+                          <span className="truncate">{lbl}</span>
+                          {on ? <Eye className="w-3.5 h-3.5 shrink-0 text-emerald-400" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Search Filter for Modules */}
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    value={moduleSearch}
+                    onChange={(e) => setModuleSearch(e.target.value)}
+                    placeholder="Filtrer un module (ex: Radars, Carburant, WhatsApp, Chaîne Froid...)"
+                    className="w-full bg-[#0a1222] border border-white/[0.1] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500"
+                  />
+                </div>
+
+                {/* Grouped Module Toggles */}
+                {Array.from(new Set(ALL_SFTM_MODULES.map((m) => m.category))).map((cat) => {
+                  const items = ALL_SFTM_MODULES.filter(
+                    (m) =>
+                      m.category === cat &&
+                      (!moduleSearch.trim() ||
+                        m.label.toLowerCase().includes(moduleSearch.trim().toLowerCase()) ||
+                        m.id.toLowerCase().includes(moduleSearch.trim().toLowerCase())),
+                  );
+                  if (items.length === 0) return null;
+                  const allOn = items.every((m) => !form.hiddenModules.includes(m.id));
+                  return (
+                    <div key={cat} className="p-4 rounded-2xl bg-[#0a1222] border border-white/[0.08] space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-cyan-300">{cat}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = new Set(form.hiddenModules || []);
+                            if (allOn) items.forEach((m) => cur.add(m.id));
+                            else items.forEach((m) => cur.delete(m.id));
+                            const next = { ...form, hiddenModules: Array.from(cur) };
+                            setForm(next);
+                            try {
+                              localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+                            } catch {}
+                            onApplySettings(next);
+                          }}
+                          className="text-[10px] font-bold text-slate-300 hover:text-emerald-300 cursor-pointer"
+                        >
+                          {allOn ? 'Tout masquer' : 'Tout afficher'}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {items.map((m) => {
+                          const visible = !form.hiddenModules.includes(m.id);
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              onClick={() => toggleModuleVisibility(m.id)}
+                              className={`px-3 py-2.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between gap-2 cursor-pointer ${
+                                visible
+                                  ? 'bg-emerald-500/15 border-emerald-400/40 text-white'
+                                  : 'bg-slate-950/70 border-white/[0.06] text-slate-500 line-through'
+                              }`}
+                            >
+                              <span className="truncate">{m.label}</span>
+                              {visible ? (
+                                <Eye className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              ) : (
+                                <EyeOff className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {section === 'monitor' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

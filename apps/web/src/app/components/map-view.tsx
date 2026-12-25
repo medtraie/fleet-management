@@ -368,6 +368,8 @@ export default function MapView() {
     return true;
   });
   const [showSettingsCenter, setShowSettingsCenter] = useState(false);
+  const [hiddenModules, setHiddenModules] = useState<string[]>(() => loadMasterSettings().hiddenModules || []);
+  const [uiVisibility, setUiVisibility] = useState(() => loadMasterSettings().uiVisibility);
   const [followOnlyVehicleId, setFollowOnlyVehicleId] = useState<string | null>(null);
   const followOnlyVehicleIdRef = useRef<string | null>(null);
   const followIsolateEnabledRef = useRef<boolean>(loadMasterSettings().isolateFollowedVehicle !== false);
@@ -485,6 +487,19 @@ export default function MapView() {
 
   const applyMasterSettings = (s: SftmMasterSettings) => {
     document.body.classList.toggle('sftm-turbo', s.turboPerformanceMode !== false);
+    const nextHidden = Array.isArray(s.hiddenModules) ? s.hiddenModules : [];
+    setHiddenModules(nextHidden);
+    if (s.uiVisibility) {
+      setUiVisibility(s.uiVisibility);
+      setHudWidgets({
+        graph: s.uiVisibility.dockGraph !== false,
+        gprs: s.uiVisibility.dockGprs !== false,
+        sensors: s.uiVisibility.dockSensors !== false,
+      });
+    }
+    if (activeTab && activeTab !== 'settings' && nextHidden.includes(activeTab)) {
+      setActiveTab(null);
+    }
     followIsolateEnabledRef.current = s.isolateFollowedVehicle !== false;
     liveRefreshSecondsRef.current = Math.max(2, Number(s.liveRefreshSeconds || 3));
     setCameraMode(s.defaultCameraMode);
@@ -2429,7 +2444,7 @@ export default function MapView() {
     }
   };
 
-  const railItems: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number; dividerBefore?: boolean }[] = [
+  const allRailItems: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number; dividerBefore?: boolean }[] = [
     // ── 1. Supervision & Carte ──
     { id: 'objects', label: 'Objets', icon: Car, badge: vehicleList.length },
     { id: 'events', label: 'Alertes', icon: Bell, badge: alerts.filter((a) => !a.resolved).length },
@@ -2470,6 +2485,7 @@ export default function MapView() {
     { id: 'sharing', label: 'Partage', icon: Share2 },
     { id: 'settings', label: 'Réglages', icon: Settings },
   ];
+  const railItems = allRailItems.filter((item) => item.id === 'settings' || !hiddenModules.includes(item.id));
 
   const tabTitles: Record<TabId, string> = {
     objects: `Flotte & Objets (${filteredVehicles.length})`,
@@ -2704,28 +2720,32 @@ export default function MapView() {
 
         {/* Center Global Search Omnibar (Ctrl+K) + Executive Bento Trigger */}
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowCommandPalette(true)}
-            className="hidden md:flex items-center justify-between gap-4 px-3.5 py-1.5 rounded-2xl bg-slate-950/60 hover:bg-slate-900/80 border border-white/[0.1] hover:border-emerald-400/45 text-xs text-slate-300 w-56 lg:w-72 transition-all cursor-pointer shadow-inner"
-          >
-            <span className="flex items-center gap-2 truncate">
-              <Search className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="text-slate-400">{t.searchPlaceholder}</span>
-            </span>
-            <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded-lg bg-white/[0.06] text-slate-300 border border-white/[0.08]">
-              ⌘K
-            </kbd>
-          </button>
+          {uiVisibility.searchBar !== false && (
+            <button
+              onClick={() => setShowCommandPalette(true)}
+              className="hidden md:flex items-center justify-between gap-4 px-3.5 py-1.5 rounded-2xl bg-slate-950/60 hover:bg-slate-900/80 border border-white/[0.1] hover:border-emerald-400/45 text-xs text-slate-300 w-56 lg:w-72 transition-all cursor-pointer shadow-inner"
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Search className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="text-slate-400">{t.searchPlaceholder}</span>
+              </span>
+              <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded-lg bg-white/[0.06] text-slate-300 border border-white/[0.08]">
+                ⌘K
+              </kbd>
+            </button>
+          )}
 
-          <motion.button
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
-            onClick={() => setShowBentoCockpit(true)}
-            className="px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 hover:from-cyan-500/30 hover:to-emerald-500/30 border border-cyan-400/40 text-cyan-100 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-cyan-950/40"
-          >
-            <LayoutGrid className="w-3.5 h-3.5 text-cyan-300" />
-            <span className="hidden sm:inline">{t.cockpit}</span>
-          </motion.button>
+          {uiVisibility.cockpitBtn !== false && (
+            <motion.button
+              whileHover={{ scale: 1.04 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={() => setShowBentoCockpit(true)}
+              className="px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 hover:from-cyan-500/30 hover:to-emerald-500/30 border border-cyan-400/40 text-cyan-100 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-cyan-950/40"
+            >
+              <LayoutGrid className="w-3.5 h-3.5 text-cyan-300" />
+              <span className="hidden sm:inline">{t.cockpit}</span>
+            </motion.button>
+          )}
         </div>
 
         {/* Right Organized Utility Capsule */}
@@ -3846,49 +3866,53 @@ export default function MapView() {
           {/* ─── RIGHT-SIDE FLOATING 2027 SPATIAL MAP TOOLBAR + MULTI-CAMERA HUD ── */}
           <div className="absolute top-[76px] right-3 z-[1000] flex flex-col items-end gap-1.5">
             <div className="flex items-center gap-1.5">
-              <div
-                className="hidden sm:flex items-center gap-0.5 sftm-glass h-8 px-1.5 rounded-2xl border border-white/[0.12] shadow-lg"
-                title="Mode Caméra (Suivre & Replay)"
-              >
-                <Camera className="w-3.5 h-3.5 text-emerald-400 mx-1 shrink-0" />
-                {CAMERA_MODES.map((cm) => (
-                  <button
-                    key={cm.id}
-                    type="button"
-                    title={cm.desc}
-                    onClick={() => switchCameraMode(cm.id)}
-                    className={`px-2 py-1 rounded-xl text-[10px] font-extrabold cursor-pointer transition-all ${
-                      cameraMode === cm.id
-                        ? 'bg-emerald-500 text-slate-950 shadow'
-                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    {cm.short}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => setRightToolbarOpen((v) => !v)}
-                className="sftm-glass h-8 px-2.5 rounded-2xl flex items-center gap-1.5 text-[10px] font-extrabold text-cyan-200 hover:text-white border border-white/[0.12] shadow-lg cursor-pointer transition-all"
-                title={rightToolbarOpen ? 'Masquer les outils carte' : 'Afficher les outils carte'}
-              >
-              {rightToolbarOpen ? (
-                <>
-                  <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="hidden sm:inline">Outils</span>
-                </>
-              ) : (
-                <>
-                  <ChevronLeft className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Outils</span>
-                </>
+              {uiVisibility.cameraBar !== false && (
+                <div
+                  className="hidden sm:flex items-center gap-0.5 sftm-glass h-8 px-1.5 rounded-2xl border border-white/[0.12] shadow-lg"
+                  title="Mode Caméra (Suivre & Replay)"
+                >
+                  <Camera className="w-3.5 h-3.5 text-emerald-400 mx-1 shrink-0" />
+                  {CAMERA_MODES.map((cm) => (
+                    <button
+                      key={cm.id}
+                      type="button"
+                      title={cm.desc}
+                      onClick={() => switchCameraMode(cm.id)}
+                      className={`px-2 py-1 rounded-xl text-[10px] font-extrabold cursor-pointer transition-all ${
+                        cameraMode === cm.id
+                          ? 'bg-emerald-500 text-slate-950 shadow'
+                          : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
+                      }`}
+                    >
+                      {cm.short}
+                    </button>
+                  ))}
+                </div>
               )}
-              </button>
+              {uiVisibility.rightToolbar !== false && (
+                <button
+                  type="button"
+                  onClick={() => setRightToolbarOpen((v) => !v)}
+                  className="sftm-glass h-8 px-2.5 rounded-2xl flex items-center gap-1.5 text-[10px] font-extrabold text-cyan-200 hover:text-white border border-white/[0.12] shadow-lg cursor-pointer transition-all"
+                  title={rightToolbarOpen ? 'Masquer les outils carte' : 'Afficher les outils carte'}
+                >
+                  {rightToolbarOpen ? (
+                    <>
+                      <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="hidden sm:inline">Outils</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronLeft className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Outils</span>
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
             <AnimatePresence>
-              {rightToolbarOpen && (
+              {uiVisibility.rightToolbar !== false && rightToolbarOpen && (
                 <motion.div
                   initial={{ opacity: 0, x: 24, scale: 0.96 }}
                   animate={{ opacity: 1, x: 0, scale: 1 }}
@@ -4063,7 +4087,7 @@ export default function MapView() {
 
           {/* ─── 3. 2027 SPATIAL BOTTOM TELEMETRY HUD ────────────────────────── */}
           <AnimatePresence>
-            {selectedVehicle && (
+            {selectedVehicle && uiVisibility.bottomDock !== false && (
               <motion.div
                 layout
                 initial={{ y: 40, opacity: 0 }}

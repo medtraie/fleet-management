@@ -4096,32 +4096,9 @@ export default function MapView() {
             )}
           </AnimatePresence>
 
-          {/* ─── RIGHT-SIDE FLOATING 2027 SPATIAL MAP TOOLBAR + MULTI-CAMERA HUD ── */}
+          {/* ─── RIGHT-SIDE FLOATING 2027 SPATIAL MAP TOOLBAR ── */}
           <div className="absolute top-[76px] right-3 z-[1000] flex flex-col items-end gap-1.5">
             <div className="flex items-center gap-1.5">
-              {uiVisibility.cameraBar !== false && (
-                <div
-                  className="hidden sm:flex items-center gap-0.5 sftm-glass h-8 px-1.5 rounded-2xl border border-white/[0.12] shadow-lg"
-                  title="Mode Caméra (Suivre & Replay)"
-                >
-                  <Camera className="w-3.5 h-3.5 text-emerald-400 mx-1 shrink-0" />
-                  {CAMERA_MODES.map((cm) => (
-                    <button
-                      key={cm.id}
-                      type="button"
-                      title={cm.desc}
-                      onClick={() => switchCameraMode(cm.id)}
-                      className={`px-2 py-1 rounded-xl text-[10px] font-extrabold cursor-pointer transition-all ${
-                        cameraMode === cm.id
-                          ? 'bg-emerald-500 text-slate-950 shadow'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      {cm.short}
-                    </button>
-                  ))}
-                </div>
-              )}
               {uiVisibility.rightToolbar !== false && (
                 <button
                   type="button"
@@ -4605,22 +4582,25 @@ export default function MapView() {
                       </div>
                     )}
 
-                    {/* Col 6: Compact Localisation & Navigation */}
+                    {/* Col 6: Full-Width Localisation & Navigation */}
                     {hudWidgets.location && (
-                      <div className="min-w-[168px] max-w-[195px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1 text-[10px]">
+                      <div className="min-w-[200px] flex-1 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1 text-[10px]">
                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
                           <MapPin className="w-3 h-3 text-emerald-400" /> Position • {Math.round(selectedVehicle.course || 0)}°
                         </span>
-                        <div className="bg-slate-950/70 px-2 py-1 rounded-xl border border-white/[0.06] space-y-1">
-                          <p className="text-[9.5px] text-slate-200 truncate" title={selectedAddress}>
-                            {selectedAddress || `${selectedVehicle.latitude.toFixed(4)}, ${selectedVehicle.longitude.toFixed(4)}`}
+                        <div className="bg-slate-950/70 px-2.5 py-1.5 rounded-xl border border-white/[0.06] flex-1 flex flex-col justify-between gap-1">
+                          <p className="text-[10px] text-slate-100 font-medium leading-tight line-clamp-2" title={selectedAddress}>
+                            {selectedAddress || `${selectedVehicle.latitude.toFixed(5)}, ${selectedVehicle.longitude.toFixed(5)}`}
                           </p>
-                          <div className="flex gap-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[9px] font-mono text-cyan-300 truncate hidden xl:inline">
+                              {selectedVehicle.latitude.toFixed(4)}, {selectedVehicle.longitude.toFixed(4)}
+                            </span>
                             <a
                               href={`https://www.google.com/maps/search/?api=1&query=${selectedVehicle.latitude},${selectedVehicle.longitude}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="flex-1 text-center py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[8.5px] font-bold"
+                              className="flex-1 text-center py-0.5 px-2 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[8.5px] font-bold hover:bg-emerald-500/25"
                             >
                               Maps
                             </a>
@@ -4628,7 +4608,7 @@ export default function MapView() {
                               href={`https://waze.com/ul?ll=${selectedVehicle.latitude},${selectedVehicle.longitude}&navigate=yes`}
                               target="_blank"
                               rel="noreferrer"
-                              className="flex-1 text-center py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[8.5px] font-bold"
+                              className="flex-1 text-center py-0.5 px-2 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[8.5px] font-bold hover:bg-cyan-500/25"
                             >
                               Waze
                             </a>
@@ -4677,37 +4657,35 @@ export default function MapView() {
         </main>
       </div>
 
-      {/* ─── FLOATING LIVE FOLLOW ISOLATION HUD BANNER ────────────────────────── */}
+      {/* ─── FLOATING LIVE FOLLOW ISOLATION HUD BANNER (ULTRA-SLIM) ────────────── */}
       <AnimatePresence>
         {followOnlyVehicleId && activeVehicles[followOnlyVehicleId] && (
           <motion.div
-            initial={{ opacity: 0, y: -12 }}
+            initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="fixed top-[76px] left-1/2 -translate-x-1/2 z-[1150] sftm-glass border border-emerald-400/50 rounded-2xl px-4 py-2 flex items-center gap-3 shadow-2xl shadow-emerald-950/60"
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed top-[72px] left-1/2 -translate-x-1/2 z-[1150] sftm-glass border border-emerald-400/45 rounded-full px-3 py-1 flex items-center gap-2 shadow-xl"
           >
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
-            <div className="text-xs">
-              <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 block">
-                Suivi Live Instantané (Véhicule Isolé)
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
+            <span className="text-[10px] font-black text-emerald-300 uppercase tracking-wide hidden sm:inline">
+              Suivi Live
+            </span>
+            <span className="text-[11px] font-extrabold text-white whitespace-nowrap">
+              {activeVehicles[followOnlyVehicleId].name} •{' '}
+              <span className="text-emerald-300 font-mono">
+                {activeVehicles[followOnlyVehicleId].speed.toFixed(1)} km/h
+              </span>{' '}
+              •{' '}
+              <span className="text-cyan-300 font-mono">
+                {Math.round(activeVehicles[followOnlyVehicleId].course || 0)}°
               </span>
-              <span className="font-extrabold text-white">
-                {activeVehicles[followOnlyVehicleId].name} •{' '}
-                <span className="text-emerald-300 font-mono">
-                  {activeVehicles[followOnlyVehicleId].speed.toFixed(1)} km/h
-                </span>{' '}
-                •{' '}
-                <span className="text-cyan-300 font-mono">
-                  {Math.round(activeVehicles[followOnlyVehicleId].course || 0)}°
-                </span>
-              </span>
-            </div>
+            </span>
             <button
               type="button"
               onClick={stopLiveFollow}
-              className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 text-rose-200 text-[11px] font-extrabold cursor-pointer transition-all"
+              className="px-2.5 py-0.5 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 text-rose-200 text-[10px] font-extrabold cursor-pointer transition-all whitespace-nowrap"
             >
-              Quitter (Voir Flotte)
+              Quitter
             </button>
           </motion.div>
         )}

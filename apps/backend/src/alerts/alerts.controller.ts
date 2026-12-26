@@ -2,8 +2,10 @@ import {
   Controller,
   Get,
   Put,
+  Delete,
   Body,
   Param,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -40,17 +42,38 @@ export class AlertsController {
     return this.alertsService.findAll(req.user.tenant_id);
   }
 
+  @Put('resolve-all')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER)
+  @ApiOperation({ summary: 'Mark all unresolved alerts as resolved' })
+  async resolveAll(@Req() req: any) {
+    return this.alertsService.resolveAll(req.user.tenant_id, req.user.id);
+  }
+
   @Put(':id/resolve')
-  @Roles(UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER)
   @ApiOperation({ summary: 'Mark an alert as resolved and save notes' })
   @ApiResponse({ status: 200, description: 'Alert resolved successfully' })
   async resolve(@Req() req: any, @Param('id') id: string, @Body() body: any) {
-    const parsed = ResolveAlertSchema.parse(body);
+    const parsed = ResolveAlertSchema.parse(body || {});
     return this.alertsService.resolve(
       req.user.tenant_id,
       req.user.id,
       id,
       parsed,
     );
+  }
+
+  @Delete(':id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER)
+  @ApiOperation({ summary: 'Delete a specific alert' })
+  async remove(@Req() req: any, @Param('id') id: string) {
+    return this.alertsService.remove(req.user.tenant_id, id);
+  }
+
+  @Delete()
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Delete all alerts (or only resolved alerts)' })
+  async removeAll(@Req() req: any, @Query('resolvedOnly') resolvedOnly?: string) {
+    return this.alertsService.removeAll(req.user.tenant_id, resolvedOnly === 'true');
   }
 }

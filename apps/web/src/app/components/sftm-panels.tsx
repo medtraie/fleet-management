@@ -704,18 +704,38 @@ export function SftmModulePanel({
   const totalFuelCost = items.reduce((acc, f) => acc + (Number(f.cost) || 0), 0);
 
   const handleResolveAllAlerts = async () => {
-    const unresolved = alerts.filter((a: any) => !a.resolved);
-    if (unresolved.length === 0) return showToast('Toutes les alertes sont déjà acquittées.');
-    await Promise.all(
-      unresolved.slice(0, 40).map((a: any) =>
-        fetch(`${apiUrl}/api/v1/alerts/${a.id}/resolve`, {
-          method: 'PUT',
-          headers: authHeaders(),
-        }).catch(() => null),
-      ),
-    );
-    showToast(`${Math.min(40, unresolved.length)} alerte(s) acquittée(s) !`);
-    onRefreshAll();
+    const res = await fetch(`${apiUrl}/api/v1/alerts/resolve-all`, {
+      method: 'PUT',
+      headers: authHeaders(),
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      showToast(`${data.resolvedCount ?? ''} alerte(s) marquée(s) comme résolues !`);
+      onRefreshAll();
+    }
+  };
+
+  const handleDeleteAlert = async (alertId: string) => {
+    const res = await fetch(`${apiUrl}/api/v1/alerts/${alertId}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    if (res.ok) {
+      showToast('Alerte supprimée.');
+      onRefreshAll();
+    }
+  };
+
+  const handleDeleteAllAlerts = async () => {
+    if (!confirm('Supprimer toutes les alertes affichées de la base de données ?')) return;
+    const res = await fetch(`${apiUrl}/api/v1/alerts`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    if (res.ok) {
+      showToast('Toutes les alertes ont été supprimées.');
+      onRefreshAll();
+    }
   };
 
   const filteredLiveAlerts = alerts.filter((a: any) => {
@@ -787,13 +807,24 @@ export function SftmModulePanel({
                       </button>
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleResolveAllAlerts}
-                    className="px-2 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 cursor-pointer"
-                  >
-                    ✓ Tout acquitter
-                  </button>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={handleResolveAllAlerts}
+                      className="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 cursor-pointer"
+                      title="Marquer toutes les alertes comme résolues"
+                    >
+                      ✓ Tout résolu
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteAllAlerts}
+                      className="px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-200 cursor-pointer"
+                      title="Supprimer toutes les alertes"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -823,14 +854,28 @@ export function SftmModulePanel({
                         </p>
                       </div>
                     </div>
-                    {!alert.resolved && (
+                    <div className="flex items-center gap-1.5">
+                      {!alert.resolved ? (
+                        <button
+                          onClick={() => handleResolveAlert(alert.id)}
+                          className="flex-1 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold cursor-pointer"
+                        >
+                          ✓ Marquer comme résolu
+                        </button>
+                      ) : (
+                        <span className="flex-1 py-1.5 text-center rounded-lg bg-slate-900 border border-white/[0.06] text-slate-400 text-[10px] font-bold">
+                          Résolue
+                        </span>
+                      )}
                       <button
-                        onClick={() => handleResolveAlert(alert.id)}
-                        className="w-full py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold cursor-pointer"
+                        type="button"
+                        onClick={() => handleDeleteAlert(alert.id)}
+                        className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        title="Supprimer cette alerte"
                       >
-                        Marquer comme résolu
+                        <Trash2 className="w-3.5 h-3.5" /> Supprimer
                       </button>
-                    )}
+                    </div>
                   </div>
                 ))
               )}

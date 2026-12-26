@@ -109,6 +109,7 @@ import {
   SftmMasterSettings,
   loadMasterSettings,
 } from './sftm-settings-center';
+import { SftmReportsCenter } from './sftm-reports-center';
 
 interface TelemetryUpdate {
   vehicleId: string;
@@ -370,6 +371,7 @@ export default function MapView() {
     return true;
   });
   const [showSettingsCenter, setShowSettingsCenter] = useState(false);
+  const [showReportsCenter, setShowReportsCenter] = useState(false);
   const [meContext, setMeContext] = useState<{
     accountType: 'super_admin' | 'reseller' | 'sub_reseller' | 'client';
     isSuperAdmin: boolean;
@@ -2562,6 +2564,10 @@ export default function MapView() {
       setShowSettingsCenter(true);
       return;
     }
+    if (rawId === 'reports' || rawId === 'scheduled') {
+      setShowReportsCenter(true);
+      return;
+    }
     const parent = CHILD_TO_PARENT_HUB[rawId];
     if (parent) {
       setActiveTab(parent);
@@ -2968,6 +2974,10 @@ export default function MapView() {
                       setShowSettingsCenter(true);
                       return;
                     }
+                    if (item.id === 'reports') {
+                      setShowReportsCenter(true);
+                      return;
+                    }
                     setActiveTab(active ? null : item.id);
                   }}
                   className={`relative w-[54px] py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[9px] font-bold transition-colors cursor-pointer shrink-0 ${
@@ -3006,6 +3016,10 @@ export default function MapView() {
                 onClick={() => {
                   if (item.id === 'settings') {
                     setShowSettingsCenter(true);
+                    return;
+                  }
+                  if (item.id === 'reports') {
+                    setShowReportsCenter(true);
                     return;
                   }
                   setActiveTab(active ? null : item.id);
@@ -4569,6 +4583,16 @@ export default function MapView() {
         accountType={meContext?.accountType || 'client'}
         onApplySettings={applyMasterSettings}
         onJumpToTab={(tabId) => openSmartTab(tabId)}
+      />
+
+      {/* ─── 2027 CENTRE DE RAPPORTS MULTI-SÉLECTION & PDF EXÉCUTIF ──────────── */}
+      <SftmReportsCenter
+        open={showReportsCenter}
+        onClose={() => setShowReportsCenter(false)}
+        apiUrl={getApiUrl()}
+        vehiclesList={vehicleList}
+        alerts={alerts}
+        radarAlerts={radarAlerts}
       />
 
       {/* ─── 2026 COMMAND PALETTE CTRL+K ──────────────────────────────────────── */}

@@ -38,15 +38,44 @@ export class AlertsService {
        SET resolved = true,
            resolved_at = now(),
            resolved_by = $1,
-           notes = $2
+           notes = COALESCE($2, notes)
        WHERE id = $3 AND tenant_id = $4
        RETURNING *`,
-      [userId, dto.notes, id, tenantId],
+      [userId, dto?.notes ?? null, id, tenantId],
     );
 
     if (!data) {
       throw new NotFoundException('Alerte introuvable ou déjà supprimée.');
     }
     return data;
+  }
+
+  async resolveAll(tenantId: string, userId: string) {
+    const res = await this.db.query(
+      `UPDATE public.alerts
+       SET resolved = true, resolved_at = now(), resolved_by = $1
+       WHERE tenant_id = $2 AND resolved = false`,
+      [userId, tenantId],
+    );
+    return { resolvedCount: res.rowCount || 0 };
+  }
+
+  async remove(tenantId: string, id: string) {
+    const res = await this.db.query(
+      `DELETE FROM public.alerts WHERE id = $1 AND tenant_id = $2`,
+      [id, tenantId],
+    );
+    if (!res.rowCount) {
+      throw new NotFoundException('Alerte introuvable.');
+    }
+    return { deleted: true, id };
+  }
+
+  async removeAll(tenantId: string, resolvedOnly = false) {
+    const sql = resolvedOnly
+      ? `DELETE FROM public.alerts WHERE tenant_id = $1 AND resolved = true`
+      : `DELETE FROM public.alerts WHERE tenant_id = $1`;
+    const res = await this.db.query(sql, [tenantId]);
+    return { deletedCount: res.rowCount || 0 };
   }
 }

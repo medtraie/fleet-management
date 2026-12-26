@@ -24,6 +24,13 @@ import {
   CheckCircle2,
   Sparkles,
   Mail,
+  Search,
+  MapPin,
+  Clock,
+  Terminal,
+  Compass,
+  ShieldAlert,
+  TrendingUp,
 } from 'lucide-react';
 
 interface ReportDef {
@@ -33,17 +40,22 @@ interface ReportDef {
   category: string;
   icon: any;
   color: string;
+  isNew?: boolean;
+  backendType?: string;
 }
 
+const REPORT_CATEGORIES = [
+  'Tous',
+  'Sécurité & Radars',
+  'Général',
+  'Trajets & Arrêts',
+  'Carburant & Finance',
+  'Zones & Alertes',
+  'Odomètre & Flotte',
+];
+
 const REPORT_CATALOG: ReportDef[] = [
-  {
-    id: 'general',
-    title: 'Synthèse Générale & Activité',
-    subtitle: 'Distance totale, vitesses, conduite & arrêts',
-    category: 'Exploitation',
-    icon: Activity,
-    color: 'text-emerald-400',
-  },
+  // ── 1. Sécurité & Radars ──
   {
     id: 'radars',
     title: 'Radars Fixes & Infractions Vitesse',
@@ -51,78 +63,314 @@ const REPORT_CATALOG: ReportDef[] = [
     category: 'Sécurité & Radars',
     icon: Radar,
     color: 'text-rose-400',
+    isNew: true,
   },
   {
-    id: 'trips',
-    title: 'Trajets, Arrêts & Stationnements',
-    subtitle: 'Historique détaillé des déplacements et arrêts',
-    category: 'Exploitation',
-    icon: Route,
-    color: 'text-cyan-400',
-  },
-  {
-    id: 'overspeed',
-    title: 'Excès de Vitesse (Hors Radars)',
-    subtitle: 'Pics de vitesse au-dessus du seuil configuré',
+    id: 'overspeeds',
+    title: 'Excès de Vitesse',
+    subtitle: 'Tous les pics de vitesse au-dessus du seuil configuré',
     category: 'Sécurité & Radars',
     icon: Gauge,
     color: 'text-amber-400',
+    backendType: 'overspeeds',
   },
+  {
+    id: 'underspeeds',
+    title: 'Vitesse insuffisante',
+    subtitle: 'Segments roulés sous la vitesse minimale attendue',
+    category: 'Sécurité & Radars',
+    icon: Gauge,
+    color: 'text-amber-300',
+    backendType: 'underspeeds',
+  },
+  {
+    id: 'speed_report',
+    title: 'Rapport vitesse détaillé',
+    subtitle: 'Historique chronologique complet des vitesses',
+    category: 'Sécurité & Radars',
+    icon: TrendingUp,
+    color: 'text-cyan-400',
+    backendType: 'speed_report',
+  },
+  {
+    id: 'rag_driver',
+    title: 'RAG Éco-Conduite',
+    subtitle: 'Évaluation conducteur, accélérations & freinages brusques',
+    category: 'Sécurité & Radars',
+    icon: Leaf,
+    color: 'text-emerald-400',
+    backendType: 'rag_driver',
+  },
+
+  // ── 2. Général ──
+  {
+    id: 'general',
+    title: 'Synthèse Générale & Activité',
+    subtitle: 'Informations générales : distance, vitesses, conduite & arrêts',
+    category: 'Général',
+    icon: Activity,
+    color: 'text-emerald-400',
+    backendType: 'general',
+  },
+  {
+    id: 'general_merged',
+    title: 'Général (Fusionné)',
+    subtitle: 'Synthèse consolidée multi-trajets sur toute la période',
+    category: 'Général',
+    icon: Activity,
+    color: 'text-cyan-400',
+    backendType: 'general_merged',
+  },
+  {
+    id: 'general_shift',
+    title: 'Général (Par poste)',
+    subtitle: 'Activité et kilométrage ventilés par poste de travail',
+    category: 'Général',
+    icon: Clock,
+    color: 'text-sky-400',
+    backendType: 'general_shift',
+  },
+
+  // ── 3. Trajets & Arrêts ──
+  {
+    id: 'travel_sheet',
+    title: 'Feuille de route',
+    subtitle: 'Feuille de route officielle : départ, arrivée, km & durées',
+    category: 'Trajets & Arrêts',
+    icon: FileText,
+    color: 'text-cyan-400',
+    backendType: 'travel_sheet',
+  },
+  {
+    id: 'drives_stops',
+    title: 'Trajets & Arrêts',
+    subtitle: 'Historique détaillé des déplacements et stationnements',
+    category: 'Trajets & Arrêts',
+    icon: Route,
+    color: 'text-emerald-400',
+    backendType: 'drives_stops',
+  },
+  {
+    id: 'drive_time',
+    title: 'Temps de conduite',
+    subtitle: 'Durée cumulée de conduite active par jour / trajet',
+    category: 'Trajets & Arrêts',
+    icon: Clock,
+    color: 'text-sky-400',
+    backendType: 'drive_time',
+  },
+  {
+    id: 'stops_only',
+    title: 'Arrêts uniquement',
+    subtitle: 'Liste complète des arrêts, durées et positions',
+    category: 'Trajets & Arrêts',
+    icon: MapPin,
+    color: 'text-amber-400',
+    backendType: 'stops_only',
+  },
+  {
+    id: 'business_trips',
+    title: 'Trajets Professionnels',
+    subtitle: 'Déplacements classés professionnels (Logbook)',
+    category: 'Trajets & Arrêts',
+    icon: Route,
+    color: 'text-indigo-400',
+    backendType: 'business_trips',
+  },
+  {
+    id: 'private_trips',
+    title: 'Trajets Privés',
+    subtitle: 'Déplacements classés privés hors service',
+    category: 'Trajets & Arrêts',
+    icon: Route,
+    color: 'text-violet-400',
+    backendType: 'private_trips',
+  },
+
+  // ── 4. Carburant & Finance ──
   {
     id: 'fuel',
     title: 'Carburant, Coût Estimé & Audit IA',
-    subtitle: 'Consommation L/100km, coût MAD, ralenti & vol IA',
-    category: 'Finance & Carburant',
+    subtitle: 'Consommation L/100km, coût MAD, ralenti & tous événements',
+    category: 'Carburant & Finance',
     icon: Fuel,
     color: 'text-amber-300',
+    backendType: 'fuel',
+  },
+  {
+    id: 'fuel_fillings',
+    title: 'Remplissages carburant',
+    subtitle: 'Détection détaillée des pleins en litres, date et lieu',
+    category: 'Carburant & Finance',
+    icon: Fuel,
+    color: 'text-emerald-400',
+    backendType: 'fuel_fillings',
+  },
+  {
+    id: 'fuel_thefts',
+    title: 'Vols / Chutes carburant',
+    subtitle: 'Alertes de siphonnage et baisses anormales de réservoir',
+    category: 'Carburant & Finance',
+    icon: Fuel,
+    color: 'text-rose-400',
+    backendType: 'fuel_thefts',
   },
   {
     id: 'pnl',
     title: 'Rentabilité P&L & Péages Jawaz',
-    subtitle: 'Revenus, carburant, péages autoroute & marge nette',
-    category: 'Finance & Carburant',
+    subtitle: 'Revenus, carburant, péages autoroute & marge nette MAD',
+    category: 'Carburant & Finance',
     icon: CreditCard,
     color: 'text-emerald-300',
+    isNew: true,
   },
   {
     id: 'cold_chain',
     title: 'Chaîne du Froid & Température',
-    subtitle: 'Relevés frigorifiques & alertes dépassement',
-    category: 'Conformité & Flotte',
+    subtitle: 'Relevés frigorifiques, min/max & alertes dépassement',
+    category: 'Carburant & Finance',
     icon: Thermometer,
     color: 'text-sky-400',
+    isNew: true,
   },
   {
-    id: 'alerts',
+    id: 'temperature',
+    title: 'Température (Historique détaillé)',
+    subtitle: 'Relevés chronologiques complets des sondes température',
+    category: 'Carburant & Finance',
+    icon: Thermometer,
+    color: 'text-cyan-400',
+    backendType: 'temperature',
+  },
+  {
+    id: 'expenses_report',
+    title: 'Dépenses véhicule',
+    subtitle: 'Récapitulatif détaillé des dépenses et frais engagés',
+    category: 'Carburant & Finance',
+    icon: CreditCard,
+    color: 'text-amber-400',
+    backendType: 'expenses_report',
+  },
+
+  // ── 5. Zones & Alertes ──
+  {
+    id: 'geofences',
+    title: 'Geofences (Zones)',
+    subtitle: 'Synthèse d’activité par zone géographique',
+    category: 'Zones & Alertes',
+    icon: ShieldAlert,
+    color: 'text-indigo-400',
+    backendType: 'geofences',
+  },
+  {
+    id: 'geofence_in_out',
+    title: 'Geofence Entrée / Sortie',
+    subtitle: 'Horodatage précis des entrées, sorties et temps sur site',
+    category: 'Zones & Alertes',
+    icon: ShieldAlert,
+    color: 'text-cyan-400',
+    backendType: 'geofence_in_out',
+  },
+  {
+    id: 'events',
     title: 'Alertes & Événements Critiques',
     subtitle: 'Journal complet des alertes, statuts & véhicules',
-    category: 'Sécurité & Radars',
+    category: 'Zones & Alertes',
     icon: Bell,
     color: 'text-rose-300',
+    backendType: 'events',
+  },
+  {
+    id: 'sent_commands',
+    title: 'Commandes envoyées (GPRS)',
+    subtitle: 'Journal des commandes coupure moteur, reboot & statuts',
+    category: 'Zones & Alertes',
+    icon: Terminal,
+    color: 'text-emerald-400',
+    backendType: 'sent_commands',
+  },
+
+  // ── 6. Odomètre & Flotte ──
+  {
+    id: 'odometer',
+    title: 'Odomètre journalier',
+    subtitle: 'Kilométrage parcouru jour par jour',
+    category: 'Odomètre & Flotte',
+    icon: Compass,
+    color: 'text-cyan-400',
+    backendType: 'odometer',
+  },
+  {
+    id: 'engine_hours',
+    title: 'Heures moteur / jour',
+    subtitle: 'Compteur horaire moteur journalier',
+    category: 'Odomètre & Flotte',
+    icon: Clock,
+    color: 'text-amber-400',
+    backendType: 'engine_hours',
+  },
+  {
+    id: 'work_hours',
+    title: 'Heures de travail',
+    subtitle: 'Plages horaires de travail effectives de la flotte',
+    category: 'Odomètre & Flotte',
+    icon: Clock,
+    color: 'text-emerald-400',
+    backendType: 'work_hours',
+  },
+  {
+    id: 'ignition_on_off',
+    title: 'Contact ON / OFF',
+    subtitle: 'Historique détaillé allumage et coupure contact (ACC)',
+    category: 'Odomètre & Flotte',
+    icon: Activity,
+    color: 'text-sky-400',
+    backendType: 'ignition_on_off',
+  },
+  {
+    id: 'last_location',
+    title: 'Dernière position',
+    subtitle: 'Dernières coordonnées GPS et état de chaque véhicule',
+    category: 'Odomètre & Flotte',
+    icon: MapPin,
+    color: 'text-emerald-400',
+    backendType: 'last_location',
+  },
+  {
+    id: 'offline_objects',
+    title: 'Objets hors ligne',
+    subtitle: 'Liste des boîtiers GPS sans signal récent',
+    category: 'Odomètre & Flotte',
+    icon: ShieldAlert,
+    color: 'text-rose-400',
+    backendType: 'offline_objects',
   },
   {
     id: 'maintenance',
     title: 'Entretien, Révisions & DVIR',
     subtitle: 'Interventions atelier, échéances km & défauts DVIR',
-    category: 'Conformité & Flotte',
+    category: 'Odomètre & Flotte',
     icon: Wrench,
     color: 'text-cyan-300',
+    isNew: true,
   },
   {
     id: 'documents',
     title: 'Documents Légaux & Échéances',
     subtitle: 'Assurance, Visite Technique, Vignette & Permis',
-    category: 'Conformité & Flotte',
+    category: 'Odomètre & Flotte',
     icon: FileText,
     color: 'text-purple-300',
+    isNew: true,
   },
   {
     id: 'eco_co2',
     title: 'Éco-Conduite IA, HOS & Bilan CO₂',
     subtitle: 'Score sécurité, heures de conduite & émissions CO₂',
-    category: 'Finance & Carburant',
+    category: 'Odomètre & Flotte',
     icon: Leaf,
     color: 'text-emerald-400',
+    isNew: true,
   },
 ];
 
@@ -132,6 +380,62 @@ interface GeneratedSection {
   kpis: { label: string; value: string; tone?: string }[];
   columns: string[];
   rows: string[][];
+  chart?: {
+    colLabel: string;
+    items: { label: string; value: number }[];
+  };
+}
+
+function buildBackendRowsSection(id: string, title: string, data: any): GeneratedSection {
+  const rawRows: any[] = Array.isArray(data?.rows) ? data.rows : [];
+  const cols = rawRows.length > 0 ? Object.keys(rawRows[0]) : ['Information'];
+  const numericCols = cols.filter((c) =>
+    rawRows.some(
+      (r) =>
+        (typeof r[c] === 'number' || (!Number.isNaN(Number(r[c])) && r[c] !== '' && r[c] !== null)) &&
+        !String(c).toLowerCase().includes('id') &&
+        !String(c).toLowerCase().includes('lat') &&
+        !String(c).toLowerCase().includes('lng'),
+    ),
+  );
+  const chartCol = numericCols[0] || null;
+  const labelCol = cols.find((c) => !numericCols.includes(c)) || cols[0] || null;
+
+  const kpis: { label: string; value: string; tone?: string }[] = [
+    { label: 'Enregistrements', value: `${rawRows.length}`, tone: '#10b981' },
+    ...numericCols.slice(0, 3).map((nc, idx) => {
+      const sum = Math.round(rawRows.reduce((s, r) => s + (Number(r[nc]) || 0), 0) * 100) / 100;
+      const tones = ['#06b6d4', '#f59e0b', '#f43f5e'];
+      return {
+        label: `Total ${nc.replace(/_/g, ' ')}`,
+        value: sum.toLocaleString('fr-FR'),
+        tone: tones[idx % tones.length],
+      };
+    }),
+  ];
+
+  const chart =
+    chartCol && rawRows.length > 0
+      ? {
+          colLabel: chartCol.replace(/_/g, ' '),
+          items: rawRows.slice(0, 10).map((r, i) => ({
+            label: String((labelCol ? r[labelCol] : `#${i + 1}`) || `#${i + 1}`).slice(0, 22),
+            value: Number(r[chartCol] || 0),
+          })),
+        }
+      : undefined;
+
+  return {
+    id,
+    title,
+    kpis,
+    columns: cols.map((c) => c.replace(/_/g, ' ')),
+    rows:
+      rawRows.length > 0
+        ? rawRows.slice(0, 80).map((r) => cols.map((c) => cleanNumText(r[c] ?? '—')))
+        : [['Aucune donnée enregistrée pour cette période']],
+    chart,
+  };
 }
 
 function escapeHtml(str: any): string {
@@ -162,11 +466,17 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
   radarAlerts: any[];
 }) {
   const [viewMode, setViewMode] = useState<'builder' | 'scheduled'>('builder');
-  const [selectedReports, setSelectedReports] = useState<string[]>(['general', 'radars', 'fuel', 'alerts']);
+  const [selectedReports, setSelectedReports] = useState<string[]>(['general', 'radars', 'fuel', 'events']);
+  const [categoryFilter, setCategoryFilter] = useState<string>('Tous');
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [vehicleId, setVehicleId] = useState<string>('all');
   const [days, setDays] = useState<string>('7');
+  const [reportFrom, setReportFrom] = useState<string>(() => new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10));
+  const [reportTo, setReportTo] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [speedLimit, setSpeedLimit] = useState<number>(90);
+  const [minStop, setMinStop] = useState<number>(5);
   const [generating, setGenerating] = useState(false);
+  const [sendingEmail, setSendingEmail] = useState(false);
   const [sections, setSections] = useState<GeneratedSection[]>([]);
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -228,11 +538,15 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
     };
 
     try {
-      // Fetch shared data in parallel for selected reports
-      const needGeneralOrTrips =
-        selectedReports.includes('general') ||
-        selectedReports.includes('trips') ||
-        selectedReports.includes('overspeed');
+      const effectiveDays = Math.max(
+        1,
+        Math.min(
+          365,
+          Math.round((new Date(reportTo).getTime() - new Date(reportFrom).getTime()) / 86400000) || Number(days) || 7,
+        ),
+      );
+
+      // Specialized custom modules (new executive reports)
       const [
         genData,
         fuelEst,
@@ -245,47 +559,67 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
         co2Data,
         radarFresh,
       ] = await Promise.all([
-        needGeneralOrTrips && firstVid
-          ? safeGet(`/api/v1/fleet-intel/report/${firstVid}?type=general&days=${days}&speed_limit=${speedLimit}`)
+        selectedReports.includes('general') && firstVid
+          ? safeGet(`/api/v1/fleet-intel/report/${firstVid}?type=general&days=${effectiveDays}&speed_limit=${speedLimit}&min_stop=${minStop}`)
           : Promise.resolve(null),
         selectedReports.includes('fuel') && firstVid
-          ? safeGet(`/api/v1/fleet-intel/carburant/estimate/${firstVid}?days=${days}`)
+          ? safeGet(`/api/v1/fleet-intel/carburant/estimate/${firstVid}?days=${effectiveDays}`)
           : Promise.resolve(null),
-        selectedReports.includes('pnl') ? safeGet(`/api/v1/fleet-intel/trip-pnl?days=${days}`) : Promise.resolve(null),
+        selectedReports.includes('pnl') ? safeGet(`/api/v1/fleet-intel/trip-pnl?days=${effectiveDays}`) : Promise.resolve(null),
         selectedReports.includes('cold_chain') && firstVid
-          ? safeGet(`/api/v1/fleet-intel/cold-chain/${firstVid}?days=${days}`)
+          ? safeGet(`/api/v1/fleet-intel/cold-chain/${firstVid}?days=${effectiveDays}`)
           : Promise.resolve(null),
         selectedReports.includes('documents') ? safeGet(`/api/v1/fleet-intel/documents`) : Promise.resolve(null),
         selectedReports.includes('maintenance') ? safeGet(`/api/v1/fleet-intel/service-intervals`) : Promise.resolve(null),
         selectedReports.includes('maintenance') ? safeGet(`/api/v1/fleet-intel/inspections`) : Promise.resolve(null),
         selectedReports.includes('eco_co2') ? safeGet(`/api/v1/fleet-tools/eco-driving`) : Promise.resolve(null),
-        selectedReports.includes('eco_co2') ? safeGet(`/api/v1/fleet-intel/sustainability?days=${days}`) : Promise.resolve(null),
+        selectedReports.includes('eco_co2') ? safeGet(`/api/v1/fleet-intel/sustainability?days=${effectiveDays}`) : Promise.resolve(null),
         selectedReports.includes('radars') ? safeGet(`/api/v1/fleet-intel/radar-alerts`) : Promise.resolve(null),
       ]);
 
+      // Fetch ALL classic detailed backend reports in parallel
+      const CUSTOM_IDS = new Set(['general', 'radars', 'fuel', 'pnl', 'cold_chain', 'events', 'maintenance', 'documents', 'eco_co2']);
+      const classicSelected = selectedReports.filter((id) => !CUSTOM_IDS.has(id));
+      const classicResults = await Promise.all(
+        classicSelected.map(async (id) => {
+          const def = REPORT_CATALOG.find((r) => r.id === id);
+          const data = firstVid
+            ? await safeGet(
+                `/api/v1/fleet-intel/report/${firstVid}?type=${def?.backendType || id}&days=${effectiveDays}&speed_limit=${speedLimit}&min_stop=${minStop}`,
+              )
+            : null;
+          return { id, title: def?.title || id, data };
+        }),
+      );
+
       // 1. General
       if (selectedReports.includes('general')) {
-        const sum = genData?.summary || {};
-        const fleetRows = (targetVehicle ? [targetVehicle] : vehiclesList).map((v) => [
-          v.name || '—',
-          v.license_plate || '—',
-          v.speed > 2 && v.ignition ? 'En mouvement' : v.ignition ? 'Ralenti' : 'Arrêt/Off',
-          `${Number(v.speed || 0).toFixed(1)} km/h`,
-          `${Number(v.fuel_level ?? 0).toFixed(1)} L`,
-          v.timestamp ? new Date(v.timestamp).toLocaleString('fr-FR') : '—',
-        ]);
-        built.push({
-          id: 'general',
-          title: 'Synthèse Générale & Activité Flotte',
-          kpis: [
-            { label: 'Véhicules', value: `${targetVehicle ? 1 : vehiclesList.length}` },
-            { label: 'Distance Période', value: `${Number(sum.totalDistanceKm || 0).toFixed(1)} km`, tone: '#10b981' },
-            { label: 'Vitesse Max', value: `${Number(sum.maxSpeed || 0).toFixed(1)} km/h`, tone: '#f43f5e' },
-            { label: 'Trajets / Arrêts', value: `${sum.tripsCount ?? 0} / ${sum.stopsCount ?? 0}`, tone: '#06b6d4' },
-          ],
-          columns: ['Véhicule', 'Matricule', 'Statut Live', 'Vitesse', 'Carburant', 'Dernier Signal'],
-          rows: fleetRows,
-        });
+        const backendRows: any[] = Array.isArray(genData?.rows) ? genData.rows : [];
+        if (backendRows.length > 0) {
+          built.push(buildBackendRowsSection('general', 'Synthèse Générale & Activité Flotte', genData));
+        } else {
+          const sum = genData?.summary || {};
+          const fleetRows = (targetVehicle ? [targetVehicle] : vehiclesList).map((v) => [
+            v.name || '—',
+            v.license_plate || '—',
+            v.speed > 2 && v.ignition ? 'En mouvement' : v.ignition ? 'Ralenti' : 'Arrêt/Off',
+            `${Number(v.speed || 0).toFixed(1)} km/h`,
+            `${Number(v.fuel_level ?? 0).toFixed(1)} L`,
+            v.timestamp ? new Date(v.timestamp).toLocaleString('fr-FR') : '—',
+          ]);
+          built.push({
+            id: 'general',
+            title: 'Synthèse Générale & Activité Flotte',
+            kpis: [
+              { label: 'Véhicules', value: `${targetVehicle ? 1 : vehiclesList.length}` },
+              { label: 'Distance Période', value: `${Number(sum.totalDistanceKm || 0).toFixed(1)} km`, tone: '#10b981' },
+              { label: 'Vitesse Max', value: `${Number(sum.maxSpeed || 0).toFixed(1)} km/h`, tone: '#f43f5e' },
+              { label: 'Trajets / Arrêts', value: `${sum.tripsCount ?? 0} / ${sum.stopsCount ?? 0}`, tone: '#06b6d4' },
+            ],
+            columns: ['Véhicule', 'Matricule', 'Statut Live', 'Vitesse', 'Carburant', 'Dernier Signal'],
+            rows: fleetRows,
+          });
+        }
       }
 
       // 2. Radars Fixes & Infractions
@@ -322,74 +656,12 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
         });
       }
 
-      // 3. Trips & Stops
-      if (selectedReports.includes('trips')) {
-        const tripsArr: any[] = Array.isArray(genData?.trips) ? genData.trips : [];
-        const stopsArr: any[] = Array.isArray(genData?.stops) ? genData.stops : [];
-        built.push({
-          id: 'trips',
-          title: 'Trajets, Arrêts & Stationnements',
-          kpis: [
-            { label: 'Nombre de Trajets', value: `${tripsArr.length}`, tone: '#10b981' },
-            { label: "Nombre d'Arrêts", value: `${stopsArr.length}`, tone: '#f59e0b' },
-            {
-              label: 'Distance Cumulée',
-              value: `${tripsArr.reduce((s, t) => s + Number(t.distanceKm || 0), 0).toFixed(1)} km`,
-              tone: '#06b6d4',
-            },
-          ],
-          columns: ['Début', 'Fin', 'Distance', 'Vitesse Max', 'Durée', 'Type'],
-          rows:
-            tripsArr.length > 0
-              ? tripsArr.slice(0, 40).map((t) => [
-                  t.startTime ? new Date(t.startTime).toLocaleString('fr-FR') : '—',
-                  t.endTime ? new Date(t.endTime).toLocaleString('fr-FR') : '—',
-                  `${Number(t.distanceKm || 0).toFixed(2)} km`,
-                  `${Number(t.maxSpeed || 0).toFixed(1)} km/h`,
-                  `${t.durationMin ?? 0} min`,
-                  'Trajet',
-                ])
-              : [['—', 'Aucun trajet détaillé sur cette période', '0 km', '0 km/h', '0 min', '—']],
-        });
+      // 3. All Classic Detailed Backend Reports (25 types: travel_sheet, drives_stops, overspeeds, underspeeds, fuel_fillings, geofences, odometer, engine_hours, etc.)
+      for (const item of classicResults) {
+        built.push(buildBackendRowsSection(item.id, item.title, item.data));
       }
 
-      // 4. Overspeed
-      if (selectedReports.includes('overspeed')) {
-        const ovs: any[] = Array.isArray(genData?.overspeeds) ? genData.overspeeds : [];
-        const alertOvs = alerts.filter(
-          (a) =>
-            (!targetVehicle || a.vehicle_id === targetVehicle.vehicleId) &&
-            `${a.type || ''} ${a.message || ''}`.toLowerCase().match(/vitesse|speed|roule/),
-        );
-        const rows =
-          ovs.length > 0
-            ? ovs.slice(0, 40).map((o) => [
-                o.timestamp ? new Date(o.timestamp).toLocaleString('fr-FR') : '—',
-                targetVehicle?.name || 'Véhicule',
-                `${Number(o.speed || 0).toFixed(1)} km/h`,
-                `${speedLimit} km/h`,
-                `+${Math.max(0, Number(o.speed || 0) - speedLimit).toFixed(1)} km/h`,
-              ])
-            : alertOvs.slice(0, 40).map((a) => [
-                a.timestamp ? new Date(a.timestamp).toLocaleString('fr-FR') : '—',
-                a.vehicles?.name || 'Véhicule',
-                cleanNumText(a.message),
-                `${speedLimit} km/h`,
-                a.resolved ? 'Résolue' : 'Active',
-              ]);
-        built.push({
-          id: 'overspeed',
-          title: `Excès de Vitesse (> ${speedLimit} km/h)`,
-          kpis: [
-            { label: 'Incidents Vitesse', value: `${rows.length}`, tone: '#f43f5e' },
-            { label: 'Seuil Configuré', value: `${speedLimit} km/h`, tone: '#f59e0b' },
-          ],
-          columns: ['Date / Heure', 'Véhicule', 'Vitesse / Détail', 'Seuil', 'Statut / Excès'],
-          rows: rows.length > 0 ? rows : [['—', 'Aucun excès de vitesse détecté', '—', `${speedLimit} km/h`, 'Conforme']],
-        });
-      }
-
-      // 5. Fuel & AI Audit
+      // 4. Fuel & AI Audit
       if (selectedReports.includes('fuel')) {
         const f = fuelEst || {};
         built.push({
@@ -414,7 +686,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
         });
       }
 
-      // 6. Trip P&L & Jawaz
+      // 5. Trip P&L & Jawaz
       if (selectedReports.includes('pnl')) {
         const rowsList: any[] = Array.isArray(pnlData?.trips) ? pnlData.trips : Array.isArray(pnlData) ? pnlData : [];
         built.push({
@@ -447,7 +719,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
         });
       }
 
-      // 7. Cold Chain
+      // 6. Cold Chain
       if (selectedReports.includes('cold_chain')) {
         const pts: any[] = Array.isArray(coldData?.points) ? coldData.points : [];
         const st = coldData?.stats || {};
@@ -467,13 +739,13 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
         });
       }
 
-      // 8. Alerts
-      if (selectedReports.includes('alerts')) {
+      // 7. Alerts & Events
+      if (selectedReports.includes('events')) {
         const filteredAlerts = targetVehicle
           ? alerts.filter((a) => a.vehicle_id === targetVehicle.vehicleId)
           : alerts;
         built.push({
-          id: 'alerts',
+          id: 'events',
           title: 'Alertes & Événements Critiques',
           kpis: [
             { label: 'Total Alertes', value: `${filteredAlerts.length}` },
@@ -597,8 +869,24 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
     const vehLabel = targetVehicle ? `${targetVehicle.name} (${targetVehicle.license_plate || ''})` : `Toute la Flotte (${vehiclesList.length} véhicules)`;
 
     const sectionsHtml = sections
-      .map(
-        (sec, idx) => `
+      .map((sec, idx) => {
+        const chartHtml = sec.chart && sec.chart.items.length > 0
+          ? (() => {
+              const maxV = Math.max(1, ...sec.chart.items.map((x) => Math.abs(x.value)));
+              const svgH = sec.chart.items.length * 22 + 12;
+              const bars = sec.chart.items
+                .map((it, i) => {
+                  const y = i * 22 + 6;
+                  const bw = Math.max(4, Math.round((Math.abs(it.value) / maxV) * 280));
+                  return `<text x="4" y="${y + 11}" font-size="9.5" fill="#334155" font-weight="700">${escapeHtml(it.label)}</text>
+                          <rect x="145" y="${y + 1}" width="${bw}" height="12" rx="4" fill="#0ea5e9"/>
+                          <text x="${151 + bw}" y="${y + 11}" font-size="9.5" fill="#0f172a" font-weight="800">${escapeHtml(it.value)}</text>`;
+                })
+                .join('');
+              return `<div class="chart-box"><div class="chart-title">Graphique : ${escapeHtml(sec.chart.colLabel)}</div><svg width="100%" height="${svgH}" viewBox="0 0 520 ${svgH}">${bars}</svg></div>`;
+            })()
+          : '';
+        return `
       <section class="rpt-section">
         <div class="sec-head">
           <span class="sec-num">${String(idx + 1).padStart(2, '0')}</span>
@@ -615,6 +903,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
             )
             .join('')}
         </div>
+        ${chartHtml}
         <table>
           <thead>
             <tr>${sec.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr>
@@ -629,8 +918,8 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
           </tbody>
         </table>
       </section>
-    `,
-      )
+    `;
+      })
       .join('');
 
     w.document.write(`<!DOCTYPE html>
@@ -656,6 +945,8 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
   .kpi-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; }
   .kpi-lbl { font-size: 9px; text-transform: uppercase; font-weight: 700; color: #64748b; }
   .kpi-val { font-size: 15px; font-weight: 900; margin-top: 2px; }
+  .chart-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: #fff; }
+  .chart-title { font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #0e7490; margin-bottom: 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 10px; }
   thead th { background: #0f172a; color: #f8fafc; text-align: left; padding: 7px 8px; font-weight: 700; text-transform: uppercase; font-size: 9px; letter-spacing: 0.4px; }
   tbody td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; color: #1e293b; }
@@ -787,37 +1078,76 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase">Période</label>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase">Période rapide</label>
                     <select
                       value={days}
-                      onChange={(e) => setDays(e.target.value)}
+                      onChange={(e) => {
+                        const d = e.target.value;
+                        setDays(d);
+                        setReportTo(new Date().toISOString().slice(0, 10));
+                        setReportFrom(new Date(Date.now() - Number(d) * 86400000).toISOString().slice(0, 10));
+                      }}
                       className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-2 text-white"
                     >
                       <option value="1">Aujourd&apos;hui (24h)</option>
                       <option value="7">7 derniers jours</option>
                       <option value="15">15 derniers jours</option>
                       <option value="30">30 derniers jours</option>
+                      <option value="90">90 derniers jours</option>
                     </select>
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase">Seuil Survitesse (km/h)</label>
-                  <input
-                    type="number"
-                    min={30}
-                    max={200}
-                    value={speedLimit}
-                    onChange={(e) => setSpeedLimit(Number(e.target.value))}
-                    className="w-24 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-white font-mono text-right"
-                  />
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase">Du</label>
+                    <input
+                      type="date"
+                      value={reportFrom}
+                      onChange={(e) => setReportFrom(e.target.value)}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-white text-[11px]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold text-slate-400 uppercase">Au</label>
+                    <input
+                      type="date"
+                      value={reportTo}
+                      onChange={(e) => setReportTo(e.target.value)}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-white text-[11px]"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center justify-between gap-1.5 bg-slate-950/60 px-2.5 py-1.5 rounded-xl border border-white/[0.06]">
+                    <label className="text-[10px] font-bold text-slate-400">Seuil km/h</label>
+                    <input
+                      type="number"
+                      min={30}
+                      max={200}
+                      value={speedLimit}
+                      onChange={(e) => setSpeedLimit(Number(e.target.value))}
+                      className="w-14 bg-slate-900 border border-white/[0.1] rounded-lg px-1.5 py-0.5 text-white font-mono text-right"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5 bg-slate-950/60 px-2.5 py-1.5 rounded-xl border border-white/[0.06]">
+                    <label className="text-[10px] font-bold text-slate-400">Arrêt min</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={minStop}
+                      onChange={(e) => setMinStop(Number(e.target.value))}
+                      className="w-14 bg-slate-900 border border-white/[0.1] rounded-lg px-1.5 py-0.5 text-white font-mono text-right"
+                    />
+                  </div>
                 </div>
               </div>
 
-              {/* Multi-Select Header + Quick Packs */}
-              <div className="space-y-2">
+              {/* Multi-Select Header + Search + Category Pills */}
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-black uppercase text-emerald-300 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" /> Sélectionner les rapports ({selectedReports.length}/{REPORT_CATALOG.length})
+                    <Sparkles className="w-3.5 h-3.5" /> Rapports ({selectedReports.length}/{REPORT_CATALOG.length})
                   </span>
                   <div className="flex gap-2 text-[10px] font-bold">
                     <button
@@ -837,9 +1167,47 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                   </div>
                 </div>
 
+                {/* Search Box */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Rechercher un rapport (radar, trajet, carburant...)"
+                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl pl-8 pr-3 py-1.5 text-[11px] text-white placeholder:text-slate-500"
+                  />
+                </div>
+
+                {/* Category Filter Chips */}
+                <div className="flex flex-wrap gap-1">
+                  {REPORT_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                        categoryFilter === cat
+                          ? 'bg-emerald-500 text-slate-950 font-black'
+                          : 'bg-slate-900 text-slate-400 hover:text-white border border-white/[0.06]'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
                 {/* Report Checkboxes */}
                 <div className="space-y-1.5">
-                  {REPORT_CATALOG.map((rpt) => {
+                  {REPORT_CATALOG.filter((rpt) => {
+                    const matchCat = categoryFilter === 'Tous' || rpt.category === categoryFilter;
+                    const q = searchQuery.trim().toLowerCase();
+                    const matchSearch =
+                      !q ||
+                      rpt.title.toLowerCase().includes(q) ||
+                      rpt.subtitle.toLowerCase().includes(q) ||
+                      rpt.category.toLowerCase().includes(q);
+                    return matchCat && matchSearch;
+                  }).map((rpt) => {
                     const Icon = rpt.icon;
                     const checked = selectedReports.includes(rpt.id);
                     return (
@@ -859,8 +1227,15 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                           <Square className="w-4 h-4 text-slate-600 shrink-0 mt-0.5" />
                         )}
                         <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${rpt.color}`} />
-                        <div className="min-w-0">
-                          <p className="text-xs font-extrabold truncate">{rpt.title}</p>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-extrabold truncate">{rpt.title}</p>
+                            {rpt.isNew && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[8px] font-black uppercase shrink-0">
+                                New
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[10px] text-slate-400 truncate">{rpt.subtitle}</p>
                         </div>
                       </button>
@@ -899,7 +1274,38 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     <span>Cochez les rapports souhaités à gauche puis cliquez sur <strong>Générer</strong>.</span>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={sendingEmail || selectedReports.length === 0 || !firstVid}
+                    onClick={async () => {
+                      setSendingEmail(true);
+                      try {
+                        const token = localStorage.getItem('access_token');
+                        const r = await fetch(`${apiUrl}/api/v1/fleet-intel/send-report-email`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token || ''}` },
+                          body: JSON.stringify({
+                            vehicle_id: firstVid,
+                            report_type: selectedReports[0] || 'general',
+                            days,
+                            speed_limit: speedLimit,
+                          }),
+                        });
+                        const d = await r.json().catch(() => ({}));
+                        notify(
+                          r.ok && d.sent
+                            ? `Rapport envoyé par Gmail à ${d.to} !`
+                            : d.message || d.error || 'Configurez Gmail dans WhatsApp & Email',
+                        );
+                      } finally {
+                        setSendingEmail(false);
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 disabled:opacity-40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Mail className="w-3.5 h-3.5" /> {sendingEmail ? 'Envoi...' : 'Gmail'}
+                  </button>
                   <button
                     type="button"
                     onClick={handleExportCsvAll}
@@ -954,6 +1360,32 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                             </div>
                           ))}
                         </div>
+
+                        {sec.chart && sec.chart.items.length > 0 && (
+                          <div className="p-3 rounded-xl bg-slate-950/70 border border-white/[0.06] space-y-1.5">
+                            <span className="text-[10px] font-bold uppercase text-cyan-300 block">
+                              Graphique • {sec.chart.colLabel}
+                            </span>
+                            <div className="space-y-1">
+                              {sec.chart.items.slice(0, 6).map((it, cIdx) => {
+                                const maxV = Math.max(1, ...sec.chart!.items.map((x) => Math.abs(x.value)));
+                                const pct = Math.min(100, Math.max(4, Math.round((Math.abs(it.value) / maxV) * 100)));
+                                return (
+                                  <div key={cIdx} className="flex items-center gap-2 text-[10px]">
+                                    <span className="w-28 truncate text-slate-300">{it.label}</span>
+                                    <div className="flex-1 h-2 bg-slate-900 rounded-full overflow-hidden">
+                                      <div
+                                        className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full"
+                                        style={{ width: `${pct}%` }}
+                                      />
+                                    </div>
+                                    <span className="w-14 text-right font-mono text-white font-bold">{it.value}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
 
                         <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
                           <table className="w-full text-left text-[11px]">

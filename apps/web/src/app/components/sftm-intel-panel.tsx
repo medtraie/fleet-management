@@ -262,9 +262,13 @@ export function SftmIntelPanel({
     status: 'scheduled',
   });
   const [activationBrand, setActivationBrand] = useState('coban');
+  const [activationSearch, setActivationSearch] = useState('');
   const [activationApn, setActivationApn] = useState('internet.iam.ma');
   const [activationPass, setActivationPass] = useState('123456');
   const [activationSimPhone, setActivationSimPhone] = useState('');
+  const [activationInterval, setActivationInterval] = useState('20');
+  const [activationChecked, setActivationChecked] = useState<Record<string, boolean>>({});
+  const [sendingBatchSms, setSendingBatchSms] = useState(false);
   const [aiFuelData, setAiFuelData] = useState<any>(null);
   const [tripPnlData, setTripPnlData] = useState<any>({ totalRevenue: 0, totalNetProfit: 0, totalJawaz: 0, avgMarginPct: 0, trips: [] });
   const [pnlForm, setPnlForm] = useState({
@@ -1954,6 +1958,72 @@ export function SftmIntelPanel({
           };
 
           const cur = protocols[activationBrand] || protocols.coban;
+          const filteredBrands = Object.entries(protocols).filter(([k, info]) => {
+            const q = activationSearch.trim().toLowerCase();
+            if (!q) return true;
+            return (
+              k.toLowerCase().includes(q) ||
+              info.brand.toLowerCase().includes(q) ||
+              info.protocol.toLowerCase().includes(q) ||
+              info.models.toLowerCase().includes(q)
+            );
+          });
+          const doneCount = cur.commands.filter((_, i) => activationChecked[`${activationBrand}_${i}`]).length;
+          const progressPct = cur.commands.length ? Math.round((doneCount / cur.commands.length) * 100) : 0;
+
+          const sendAllSmsSequence = async () => {
+            if (!activationSimPhone.trim()) return say('Saisissez d’abord le numéro SIM du boîtier.');
+            setSendingBatchSms(true);
+            let okCount = 0;
+            try {
+              for (let i = 0; i < cur.commands.length; i++) {
+                const c = cur.commands[i];
+                const r = await fetch(`${base}/test-sms`, {
+                  method: 'POST',
+                  headers: headers(),
+                  body: JSON.stringify({ phone: activationSimPhone.trim(), message: c.cmd }),
+                });
+                const d = await r.json().catch(() => ({}));
+                if (r.ok && d.sent) {
+                  okCount++;
+                  setActivationChecked((prev) => ({ ...prev, [`${activationBrand}_${i}`]: true }));
+                }
+                if (i < cur.commands.length - 1) {
+                  await new Promise((res) => setTimeout(res, 1200));
+                }
+              }
+              say(`Séquence terminée : ${okCount}/${cur.commands.length} SMS envoyés !`);
+            } finally {
+              setSendingBatchSms(false);
+            }
+          };
+
+          const printActivationSheet = () => {
+            const w = window.open('', '_blank', 'width=820,height=740');
+            if (!w) return;
+            w.document.write(`<!doctype html><html><head><meta charset="utf-8"/><title>Fiche Activation ${cur.brand} • SFTMGPS</title>
+              <style>
+                body{font-family:Inter,Arial,sans-serif;padding:24px;color:#0f172a}
+                .hdr{background:#0f172a;color:#fff;padding:16px 20px;border-radius:12px;margin-bottom:16px}
+                .hdr h1{margin:0;font-size:18px}
+                .hdr p{margin:4px 0 0;font-size:11px;color:#94a3b8}
+                table{width:100%;border-collapse:collapse;font-size:11px}
+                th{background:#f1f5f9;text-align:left;padding:8px;border:1px solid #cbd5e1}
+                td{padding:8px;border:1px solid #cbd5e1}
+                code{font-family:monospace;font-weight:700;color:#0e7490}
+              </style></head><body>
+              <div class="hdr">
+                <h1>SFTMGPS • Fiche d'Activation SMS — ${cur.brand}</h1>
+                <p>Serveur : ${serverIp}:${serverPort} • Protocole : ${cur.protocol} • APN : ${apn} • Intervalle : ${activationInterval}s</p>
+              </div>
+              <p style="font-size:11px"><strong>Modèles compatibles :</strong> ${cur.models}</p>
+              <table>
+                <thead><tr><th>#</th><th>Commande SMS à envoyer</th><th>Explication</th></tr></thead>
+                <tbody>${cur.commands.map((c, i) => `<tr><td>${i + 1}</td><td><code>${c.cmd}</code></td><td>${c.desc}</td></tr>`).join('')}</tbody>
+              </table>
+              <script>setTimeout(()=>window.print(),300);</script></body></html>`);
+            w.document.close();
+          };
 
           return (
             <div className="space-y-3">
@@ -1965,18 +2035,35 @@ export function SftmIntelPanel({
                     ✓ Actif • Auto-Détection
                   </span>
                 </div>
-                <p className="text-xs font-mono text-white">
-                  IP : <strong>{serverIp}</strong> • Port TCP : <strong className="text-cyan-300">{serverPort}</strong>
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-mono text-white">
+                    IP : <strong>{serverIp}</strong> • Port : <strong className="text-cyan-300">{serverPort}</strong>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={printActivationSheet}
+                    className="px-2 py-0.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[9px] font-bold cursor-pointer"
+                  >
+                    🖨 Fiche Tech
+                  </button>
+                </div>
               </div>
 
-              {/* Manufacturer Selector */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase text-slate-400">
-                  Fabricant de l&apos;appareil ({Object.keys(protocols).length} protocoles)
-                </label>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {Object.entries(protocols).map(([k, info]) => (
+              {/* Search + Manufacturer Selector */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-black uppercase text-slate-400">
+                    Fabricant / Modèle ({filteredBrands.length}/{Object.keys(protocols).length})
+                  </label>
+                </div>
+                <input
+                  value={activationSearch}
+                  onChange={(e) => setActivationSearch(e.target.value)}
+                  placeholder="Rechercher modèle (ex: FMB920, TK303, GT06, Sinotrack...)"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[10px] text-slate-100"
+                />
+                <div className="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
+                  {filteredBrands.map(([k, info]) => (
                     <button
                       key={k}
                       type="button"
@@ -1994,14 +2081,14 @@ export function SftmIntelPanel({
                 </div>
               </div>
 
-              {/* Models & SIM APN Config */}
+              {/* Models & SIM APN + Interval Config */}
               <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-xs">
                 <div>
                   <span className="text-[10px] text-cyan-300 font-black uppercase">Modèles compatibles :</span>
                   <p className="text-[11px] text-slate-200 font-semibold mt-0.5">{cur.models}</p>
                 </div>
 
-                <div className="space-y-1 pt-1 border-t border-white/[0.06]">
+                <div className="space-y-1.5 pt-1 border-t border-white/[0.06]">
                   <span className="text-[10px] text-slate-400 font-bold">Opérateur SIM Maroc (APN) :</span>
                   <div className="grid grid-cols-3 gap-1">
                     {[
@@ -2023,7 +2110,7 @@ export function SftmIntelPanel({
                       </button>
                     ))}
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <div className="grid grid-cols-3 gap-1.5 pt-0.5">
                     <input
                       value={activationApn}
                       onChange={(e) => setActivationApn(e.target.value)}
@@ -2033,24 +2120,47 @@ export function SftmIntelPanel({
                     <input
                       value={activationPass}
                       onChange={(e) => setActivationPass(e.target.value)}
-                      placeholder="Mot de passe (123456)"
+                      placeholder="Pass (123456)"
                       className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[10px] text-slate-100 font-mono"
                     />
+                    <select
+                      value={activationInterval}
+                      onChange={(e) => setActivationInterval(e.target.value)}
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-1.5 py-1 text-[10px] text-cyan-300 font-bold"
+                      title="Intervalle d'envoi GPS"
+                    >
+                      <option value="10">⏱ 10s</option>
+                      <option value="20">⏱ 20s</option>
+                      <option value="30">⏱ 30s</option>
+                      <option value="60">⏱ 60s</option>
+                    </select>
                   </div>
-                  <input
-                    value={activationSimPhone}
-                    onChange={(e) => setActivationSimPhone(e.target.value)}
-                    placeholder="N° SIM du boîtier (opt. pour envoi SMS direct)"
-                    className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[10px] text-slate-100"
-                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      value={activationSimPhone}
+                      onChange={(e) => setActivationSimPhone(e.target.value)}
+                      placeholder="N° SIM du boîtier (ex: +2126XXXXXXXX)"
+                      className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[10px] text-slate-100 font-mono"
+                    />
+                    {activationSimPhone.trim() && (
+                      <button
+                        type="button"
+                        disabled={sendingBatchSms}
+                        onClick={sendAllSmsSequence}
+                        className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-[9.5px] font-black cursor-pointer shrink-0 disabled:opacity-50"
+                      >
+                        {sendingBatchSms ? 'Envoi...' : '⚡ Tout SMS'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Commands List + Explanation */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase text-emerald-300">
-                    Commandes d&apos;activation ({cur.commands.length})
+              {/* Activation Progress Bar */}
+              <div className="p-2.5 rounded-2xl bg-slate-950/75 border border-white/[0.08] space-y-1.5">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-black uppercase text-emerald-300">
+                    Commandes d&apos;activation ({doneCount}/{cur.commands.length})
                   </span>
                   <button
                     type="button"
@@ -2058,57 +2168,105 @@ export function SftmIntelPanel({
                       navigator.clipboard?.writeText(cur.commands.map((c) => c.cmd).join('\n'));
                       say('Toutes les commandes copiées !');
                     }}
-                    className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-[9px] font-black cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[9px] font-black cursor-pointer"
                   >
                     📋 Tout copier
                   </button>
                 </div>
-
-                {cur.commands.map((item, idx) => (
+                <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
                   <div
-                    key={idx}
-                    className="p-2.5 rounded-2xl bg-slate-950/75 border border-white/[0.08] space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <code className="text-[11px] font-mono text-cyan-300 break-all select-all">
-                        {item.cmd}
-                      </code>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(item.cmd);
-                            say(`Commande copiée : ${item.cmd}`);
-                          }}
-                          className="px-2 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[9px] font-bold cursor-pointer"
-                        >
-                          📋
-                        </button>
-                        {activationSimPhone.trim() && (
+                    className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Commands List + Checklist + Native SMS App + Gateway SMS */}
+              <div className="space-y-2">
+                {cur.commands.map((item, idx) => {
+                  const key = `${activationBrand}_${idx}`;
+                  const checked = !!activationChecked[key];
+                  const cleanPhone = activationSimPhone.trim().replace(/\s+/g, '');
+                  return (
+                    <div
+                      key={idx}
+                      className={`p-2.5 rounded-2xl border space-y-1.5 transition-colors ${
+                        checked
+                          ? 'bg-emerald-500/10 border-emerald-400/40'
+                          : 'bg-slate-950/75 border-white/[0.08]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setActivationChecked((prev) => ({ ...prev, [key]: !prev[key] }))
+                            }
+                            className="mt-0.5 accent-emerald-500 cursor-pointer shrink-0"
+                            title="Marquer comme envoyée"
+                          />
+                          <div className="min-w-0">
+                            <span className="text-[9px] font-black text-slate-500 uppercase mr-1.5">#{idx + 1}</span>
+                            <code className="text-[11px] font-mono text-cyan-300 break-all select-all">
+                              {item.cmd}
+                            </code>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={async () => {
-                              const r = await fetch(`${base}/test-sms`, {
-                                method: 'POST',
-                                headers: headers(),
-                                body: JSON.stringify({
-                                  phone: activationSimPhone.trim(),
-                                  message: item.cmd,
-                                }),
-                              });
-                              const d = await r.json().catch(() => ({}));
-                              say(d.sent ? `SMS envoyé au boîtier !` : d.detail || d.error || 'SMS échoué');
+                            onClick={() => {
+                              navigator.clipboard?.writeText(item.cmd);
+                              setActivationChecked((prev) => ({ ...prev, [key]: true }));
+                              say(`Commande #${idx + 1} copiée !`);
                             }}
-                            className="px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-[9px] font-bold cursor-pointer"
+                            className="px-1.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[9px] font-bold cursor-pointer"
+                            title="Copier la commande"
                           >
-                            📲 SMS
+                            📋
                           </button>
-                        )}
+                          <a
+                            href={`sms:${cleanPhone}?body=${encodeURIComponent(item.cmd)}`}
+                            onClick={() => setActivationChecked((prev) => ({ ...prev, [key]: true }))}
+                            className="px-1.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-[9px] font-bold"
+                            title="Ouvrir dans l'app SMS du téléphone"
+                          >
+                            📱
+                          </a>
+                          {cleanPhone && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const r = await fetch(`${base}/test-sms`, {
+                                  method: 'POST',
+                                  headers: headers(),
+                                  body: JSON.stringify({
+                                    phone: cleanPhone,
+                                    message: item.cmd,
+                                  }),
+                                });
+                                const d = await r.json().catch(() => ({}));
+                                if (r.ok && d.sent) {
+                                  setActivationChecked((prev) => ({ ...prev, [key]: true }));
+                                  say(`SMS #${idx + 1} envoyé au boîtier !`);
+                                } else {
+                                  say(d.detail || d.error || 'SMS échoué');
+                                }
+                              }}
+                              className="px-1.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[9px] font-bold cursor-pointer"
+                              title="Envoyer via Passerelle SMS"
+                            >
+                              📲
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      <p className="text-[10px] text-slate-400 leading-relaxed pl-5">{item.desc}</p>
                     </div>
-                    <p className="text-[10px] text-slate-400 leading-relaxed">{item.desc}</p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );

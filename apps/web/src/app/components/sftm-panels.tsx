@@ -1618,56 +1618,138 @@ export function SftmModulePanel({
       )}
 
       {/* ─── 5. GPS DEVICES + LIVE SIMULATOR ─────────────────────────────── */}
-      {tab === 'devices' && (
+      {tab === 'devices' && (() => {
+        const onlineCount = items.filter((d) => String(d.status || '').toLowerCase() === 'active' || String(d.status || '').toLowerCase() === 'online').length;
+        const offlineCount = Math.max(0, items.length - onlineCount);
+        return (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <button
-            onClick={onOpenWizard}
-            className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Configurer Nouveau Boîtier
-          </button>
-
-          <button
-            onClick={() => onTriggerDemoSimulation()}
-            className={`w-full py-2 rounded-xl border font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer ${
-              simulatingDemo
-                ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-emerald-400'
-            }`}
-          >
-            <PlayCircle className="w-4 h-4" />
-            {simulatingDemo ? 'Arrêter Simulation GPS Live' : 'Tester Flux GPS Temps Réel (Démo)'}
-          </button>
-
-          <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 text-[11px] space-y-1.5">
-            <p className="font-bold text-cyan-400 flex items-center gap-1.5">
-              <Server className="w-3.5 h-3.5" /> Serveur Contabo SFTMGPS
-            </p>
-            <p className="text-slate-300 font-mono">IP: <strong className="text-emerald-400">212.56.41.133</strong></p>
-            <p className="text-slate-400 font-mono text-[10px]">
-              TK103: 5001 • GT06: 5002 • Queclink: 5004 • Teltonika: 5027
-            </p>
+          {/* KPI Strip */}
+          <div className="grid grid-cols-3 gap-1.5 text-center">
+            <div className="p-2 rounded-xl bg-slate-950/80 border border-white/[0.08]">
+              <span className="text-[9px] uppercase text-slate-400 font-bold block">Total</span>
+              <strong className="text-sm font-black text-white font-mono">{items.length}</strong>
+            </div>
+            <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-400/25">
+              <span className="text-[9px] uppercase text-emerald-300 font-bold block">Actifs</span>
+              <strong className="text-sm font-black text-emerald-400 font-mono">{onlineCount}</strong>
+            </div>
+            <div className="p-2 rounded-xl bg-slate-950/80 border border-white/[0.08]">
+              <span className="text-[9px] uppercase text-slate-400 font-bold block">Inactifs</span>
+              <strong className="text-sm font-black text-amber-300 font-mono">{offlineCount}</strong>
+            </div>
           </div>
 
-          {items.map((d) => (
-            <div key={d.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold font-mono text-slate-100 truncate">{d.imei}</p>
-                  <p className="text-[10px] text-slate-400 uppercase">{d.model || 'GPS'} • {d.status}</p>
-                </div>
-              </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={onOpenWizard}
+              className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Nouveau Boîtier
+            </button>
+            <button
+              onClick={() => onTriggerDemoSimulation()}
+              className={`py-2 px-2.5 rounded-xl border font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer ${
+                simulatingDemo
+                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-emerald-400'
+              }`}
+            >
+              <PlayCircle className="w-3.5 h-3.5" />
+              {simulatingDemo ? 'Arrêter Démo' : 'Démo Live'}
+            </button>
+          </div>
+
+          {/* Contabo Server + 1-click copy ports */}
+          <div className="p-3 rounded-2xl bg-gradient-to-br from-slate-950 via-[#071122] to-emerald-950/30 border border-cyan-500/25 text-[11px] space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="font-black text-cyan-300 flex items-center gap-1.5">
+                <Server className="w-3.5 h-3.5" /> Serveur Contabo SFTMGPS
+              </p>
               <button
-                onClick={() => handleDelete('/api/v1/gps-devices', d.id)}
-                className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText('212.56.41.133');
+                  setFeedback('IP 212.56.41.133 copiée !');
+                }}
+                className="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[9px] font-black cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                📋 212.56.41.133
               </button>
             </div>
-          ))}
+            <div className="grid grid-cols-2 gap-1 text-[9.5px] font-mono">
+              {[
+                { lbl: 'TK103 / Coban', port: '5001' },
+                { lbl: 'GT06 / Concox', port: '5002' },
+                { lbl: 'Queclink / GV', port: '5004' },
+                { lbl: 'Teltonika FMB', port: '5027' },
+              ].map((p) => (
+                <button
+                  key={p.port}
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(`212.56.41.133:${p.port}`);
+                    setFeedback(`${p.lbl} (212.56.41.133:${p.port}) copié !`);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] flex items-center justify-between text-slate-300 cursor-pointer"
+                >
+                  <span className="truncate">{p.lbl}</span>
+                  <strong className="text-cyan-300">:{p.port}</strong>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {items.length === 0 ? (
+            <p className="text-center text-xs text-slate-500 py-4">Aucun boîtier enregistré. Cliquez sur « Nouveau Boîtier ».</p>
+          ) : (
+            items.map((d) => {
+              const isAct = String(d.status || '').toLowerCase() === 'active' || String(d.status || '').toLowerCase() === 'online';
+              return (
+                <div key={d.id} className="p-3 bg-slate-950/75 border border-white/[0.08] hover:border-cyan-500/35 rounded-2xl space-y-1.5 transition-colors">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${isAct ? 'bg-emerald-400' : 'bg-slate-600'}`} />
+                      <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-black font-mono text-slate-100 truncate">{d.imei}</p>
+                        <p className="text-[10px] text-slate-400 uppercase flex items-center gap-1.5">
+                          <span>{d.model || 'GPS'}</span>
+                          <span>•</span>
+                          <span className={isAct ? 'text-emerald-400 font-bold' : 'text-amber-300'}>{d.status || 'actif'}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(d.imei);
+                          setFeedback(`IMEI ${d.imei} copié !`);
+                        }}
+                        className="px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-[9px] font-bold cursor-pointer"
+                        title="Copier IMEI"
+                      >
+                        📋
+                      </button>
+                      <button
+                        onClick={() => handleDelete('/api/v1/gps-devices', d.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer"
+                        title="Supprimer ce boîtier"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  {d.sim_number && (
+                    <p className="text-[10px] text-cyan-300 font-mono pl-6">SIM : {d.sim_number}</p>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* ─── 6. SENSORS IO / CAN TELEMETRY ───────────────────────────────── */}
       {tab === 'sensors' && (

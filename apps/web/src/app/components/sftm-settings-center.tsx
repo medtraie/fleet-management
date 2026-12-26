@@ -86,6 +86,9 @@ export interface UiVisibilityConfig {
   dockGraph: boolean;
   dockGprs: boolean;
   dockSensors: boolean;
+  dockStreetView: boolean;
+  dockLocation: boolean;
+  dockDriver: boolean;
 }
 
 export interface SftmMasterSettings {
@@ -172,6 +175,9 @@ export const DEFAULT_MASTER_SETTINGS: SftmMasterSettings = {
     dockGraph: true,
     dockGprs: true,
     dockSensors: true,
+    dockStreetView: true,
+    dockLocation: true,
+    dockDriver: false,
   },
   defaultCameraMode: 'smart',
   isolateFollowedVehicle: true,
@@ -736,16 +742,13 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">
                     Éléments d&apos;Interface Carte &amp; HUD (Afficher / Masquer)
                   </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
                     {([
                       ['cockpitBtn', 'Bouton Cockpit (Haut)'],
                       ['searchBar', 'Barre Recherche (Ctrl+K)'],
                       ['cameraBar', 'Barre 5 Modes Caméra'],
                       ['rightToolbar', 'Outils Carte (Droite)'],
-                      ['bottomDock', 'Dock Télémétrie (Bas)'],
-                      ['dockGraph', 'Graphe Vitesse (Bas)'],
-                      ['dockGprs', 'Commandes GPRS (Bas)'],
-                      ['dockSensors', 'Capteurs IO (Bas)'],
+                      ['bottomDock', 'Barre Widgets (Bas)'],
                     ] as [keyof UiVisibilityConfig, string][]).map(([k, lbl]) => {
                       const on = form.uiVisibility[k] !== false;
                       return (
@@ -761,6 +764,84 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         >
                           <span className="truncate">{lbl}</span>
                           {on ? <Eye className="w-3.5 h-3.5 shrink-0 text-emerald-400" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Configurer les Widgets (Barre Télémétrie Basse) */}
+                <div className="p-4 rounded-2xl bg-[#0a1222] border border-emerald-500/25 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300 block">
+                        Configurer les Widgets (Barre Télémétrie Basse)
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        Activez uniquement les widgets souhaités pour garder la carte dégagée
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        {
+                          lbl: 'Complet (6/6)',
+                          cfg: { dockGraph: true, dockGprs: true, dockSensors: true, dockStreetView: true, dockLocation: true, dockDriver: true },
+                        },
+                        {
+                          lbl: 'Street View Pro',
+                          cfg: { dockGraph: true, dockGprs: true, dockSensors: true, dockStreetView: true, dockLocation: false, dockDriver: false },
+                        },
+                        {
+                          lbl: 'Essentiel',
+                          cfg: { dockGraph: true, dockGprs: true, dockSensors: true, dockStreetView: false, dockLocation: false, dockDriver: false },
+                        },
+                        {
+                          lbl: 'Minimal',
+                          cfg: { dockGraph: false, dockGprs: false, dockSensors: false, dockStreetView: false, dockLocation: false, dockDriver: false },
+                        },
+                      ].map((p) => (
+                        <button
+                          key={p.lbl}
+                          type="button"
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              uiVisibility: { ...prev.uiVisibility, bottomDock: true, ...p.cfg },
+                            }))
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-emerald-500/20 border border-white/[0.1] text-[10px] font-bold text-cyan-300 cursor-pointer"
+                        >
+                          {p.lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {([
+                      ['dockStreetView', 'Street View 360° Live', 'Vue rue panoramique orientée en direct'],
+                      ['dockGraph', 'Graphe Vitesse & Fuel', 'Courbe télémétrique interactive'],
+                      ['dockGprs', 'Commandes GPRS', 'Coupure moteur, alarme & reboot'],
+                      ['dockSensors', 'Capteurs Pro', 'Carburant, batterie, satellites & 4G'],
+                      ['dockLocation', 'Localisation & Cap GPS', 'Adresse, boussole, Google Maps & Waze'],
+                      ['dockDriver', 'Chauffeur & Actions IA', 'Alertes véhicule, Replay & Diagnostic'],
+                    ] as [keyof UiVisibilityConfig, string, string][]).map(([k, lbl, desc]) => {
+                      const on = form.uiVisibility[k] !== false;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => toggleUiElement(k)}
+                          className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                            on
+                              ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-100'
+                              : 'bg-slate-950/80 border-white/[0.07] text-slate-500'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="block text-[11px] font-extrabold truncate">{lbl}</span>
+                            <span className="block text-[9px] text-slate-400 truncate">{desc}</span>
+                          </div>
+                          {on ? <Eye className="w-4 h-4 shrink-0 text-emerald-400" /> : <EyeOff className="w-4 h-4 shrink-0" />}
                         </button>
                       );
                     })}

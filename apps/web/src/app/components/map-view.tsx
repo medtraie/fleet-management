@@ -409,7 +409,7 @@ export default function MapView() {
   const t = SFTM_DICT[lang];
   const langDir = SFTM_LANGUAGES.find((l) => l.code === lang)?.dir || 'ltr';
   const [showCameraMenu, setShowCameraMenu] = useState(false);
-  const [dockDensity, setDockDensity] = useState<'compact' | 'pro'>('pro');
+  const [dockMinimized, setDockMinimized] = useState(false);
   const [hudWidgets, setHudWidgets] = useState<{
     graph: boolean;
     gprs: boolean;
@@ -421,34 +421,23 @@ export default function MapView() {
     const defaults = { graph: true, gprs: true, sensors: true, streetView: true, location: true, driver: false };
     if (typeof window !== 'undefined') {
       try {
+        const master = loadMasterSettings();
+        if (master?.uiVisibility) {
+          return {
+            graph: master.uiVisibility.dockGraph !== false,
+            gprs: master.uiVisibility.dockGprs !== false,
+            sensors: master.uiVisibility.dockSensors !== false,
+            streetView: master.uiVisibility.dockStreetView !== false,
+            location: master.uiVisibility.dockLocation !== false,
+            driver: master.uiVisibility.dockDriver === true,
+          };
+        }
         const saved = localStorage.getItem('sftm_hud_widgets');
         if (saved) return { ...defaults, ...JSON.parse(saved) };
       } catch {}
     }
     return defaults;
   });
-  const toggleHudWidget = (key: 'graph' | 'gprs' | 'sensors' | 'streetView' | 'location' | 'driver') => {
-    setHudWidgets((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      try {
-        localStorage.setItem('sftm_hud_widgets', JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  };
-  const applyWidgetPreset = (preset: {
-    graph: boolean;
-    gprs: boolean;
-    sensors: boolean;
-    streetView: boolean;
-    location: boolean;
-    driver: boolean;
-  }) => {
-    setHudWidgets(preset);
-    try {
-      localStorage.setItem('sftm_hud_widgets', JSON.stringify(preset));
-    } catch {}
-  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -545,12 +534,18 @@ export default function MapView() {
     setHiddenModules(nextHidden);
     if (s.uiVisibility) {
       setUiVisibility(s.uiVisibility);
-      setHudWidgets((prev) => ({
-        ...prev,
+      const nextWidgets = {
         graph: s.uiVisibility.dockGraph !== false,
         gprs: s.uiVisibility.dockGprs !== false,
         sensors: s.uiVisibility.dockSensors !== false,
-      }));
+        streetView: s.uiVisibility.dockStreetView !== false,
+        location: s.uiVisibility.dockLocation !== false,
+        driver: s.uiVisibility.dockDriver === true,
+      };
+      setHudWidgets(nextWidgets);
+      try {
+        localStorage.setItem('sftm_hud_widgets', JSON.stringify(nextWidgets));
+      } catch {}
     }
     if (activeTab && activeTab !== 'settings' && nextHidden.includes(activeTab)) {
       setActiveTab(null);
@@ -4377,406 +4372,303 @@ export default function MapView() {
             )}
           </AnimatePresence>
 
-          {/* ─── 3. 2027 SPATIAL BOTTOM TELEMETRY HUD ────────────────────────── */}
+          {/* ─── 3. 2027 ULTRA-SLIM SINGLE-ROW BOTTOM TELEMETRY HUD ───────────── */}
           <AnimatePresence>
             {selectedVehicle && uiVisibility.bottomDock !== false && (
               <motion.div
                 layout
-                initial={{ y: 40, opacity: 0 }}
+                initial={{ y: 30, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
-                exit={{ y: 40, opacity: 0 }}
-                className={`absolute bottom-[74px] md:bottom-3 left-2.5 ${
+                exit={{ y: 30, opacity: 0 }}
+                className={`absolute bottom-[74px] md:bottom-2.5 left-2.5 ${
                   activeTab ? 'md:left-[472px]' : 'md:left-[88px]'
-                } right-14 z-[1000] sftm-glass rounded-[26px] ${
-                  dockDensity === 'compact' ? 'p-3 max-h-[250px]' : 'p-4 max-h-[380px]'
-                } flex flex-col lg:flex-row lg:flex-wrap gap-3.5 overflow-y-auto`}
+                } right-14 z-[1000] sftm-glass rounded-[20px] ${
+                  dockMinimized ? 'px-3 py-1.5' : 'px-3 py-2'
+                } shadow-2xl border border-white/[0.12]`}
               >
-                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-20">
+                {/* Top-right slim controls: Minimize, Paramètres Widgets, Close */}
+                <div className="absolute top-1.5 right-2 flex items-center gap-1 z-20">
                   <button
-                    onClick={() => setShowWidgetConfig((prev) => !prev)}
-                    className={`px-2 py-1 rounded-xl cursor-pointer transition-colors flex items-center gap-1 text-[10px] font-extrabold border ${
-                      showWidgetConfig
-                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                        : 'bg-slate-900/90 border-white/[0.1] text-slate-300 hover:text-white'
-                    }`}
-                    title="Configurer les Widgets SFTMGPS"
+                    type="button"
+                    onClick={() => setDockMinimized((v) => !v)}
+                    className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-slate-300 hover:text-cyan-300 cursor-pointer"
+                    title={dockMinimized ? 'Déplier la barre Widgets' : 'Réduire la barre Widgets'}
                   >
-                    <Settings className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Widgets</span>
+                    {dockMinimized ? <ChevronRight className="w-3.5 h-3.5 -rotate-90" /> : <ChevronRight className="w-3.5 h-3.5 rotate-90" />}
                   </button>
                   <button
+                    type="button"
+                    onClick={() => setShowSettingsCenter(true)}
+                    className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-slate-300 hover:text-emerald-300 cursor-pointer"
+                    title="Configurer les Widgets dans Paramètres"
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setSelectedVehicleId(null);
                       clearHistory();
                     }}
-                    className="text-slate-400 hover:text-rose-300 p-1 rounded-lg bg-slate-900/80 border border-white/[0.08] cursor-pointer"
+                    className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-slate-400 hover:text-rose-300 cursor-pointer"
+                    title="Fermer"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                {showWidgetConfig && (
-                  <div className="absolute top-12 right-3 z-30 bg-[#080f1e] border border-emerald-400/35 rounded-2xl p-3.5 w-[285px] space-y-3 text-xs shadow-2xl">
-                    <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-                      <div>
-                        <p className="text-[11px] font-black uppercase text-emerald-300">Configurer les Widgets</p>
-                        <p className="text-[9px] text-slate-400">Personnalisez votre cockpit télémétrique</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setDockDensity((d) => (d === 'pro' ? 'compact' : 'pro'))}
-                        className="px-2 py-1 rounded-lg bg-slate-900 border border-white/[0.1] text-[9px] font-bold text-cyan-300 cursor-pointer"
-                      >
-                        {dockDensity === 'pro' ? 'Mode Pro' : 'Compact'}
-                      </button>
-                    </div>
-
-                    {/* Quick Presets */}
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          applyWidgetPreset({ graph: true, gprs: true, sensors: true, streetView: true, location: true, driver: true })
-                        }
-                        className="px-2 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-extrabold cursor-pointer"
-                      >
-                        Complet (6/6)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          applyWidgetPreset({ graph: true, gprs: true, sensors: true, streetView: true, location: false, driver: false })
-                        }
-                        className="px-2 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[10px] font-extrabold cursor-pointer"
-                      >
-                        Street View Pro
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          applyWidgetPreset({ graph: true, gprs: true, sensors: true, streetView: false, location: true, driver: false })
-                        }
-                        className="px-2 py-1.5 rounded-xl bg-slate-900 border border-white/[0.08] text-slate-300 text-[10px] font-bold cursor-pointer"
-                      >
-                        Essentiel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          applyWidgetPreset({ graph: false, gprs: false, sensors: false, streetView: false, location: false, driver: false })
-                        }
-                        className="px-2 py-1.5 rounded-xl bg-slate-900 border border-white/[0.08] text-slate-400 text-[10px] font-bold cursor-pointer"
-                      >
-                        Minimal
-                      </button>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      {[
-                        { key: 'streetView' as const, label: 'Street View 360° Live', desc: 'Vue rue panoramique temps réel' },
-                        { key: 'graph' as const, label: 'Graphe Vitesse & Fuel', desc: 'Courbe télémétrique interactive' },
-                        { key: 'gprs' as const, label: 'Commandes GPRS', desc: 'Coupure moteur, alarme & reboot' },
-                        { key: 'sensors' as const, label: 'Capteurs & Diagnostic', desc: 'Fuel, batterie, GSM, satellites' },
-                        { key: 'location' as const, label: 'Localisation & Cap GPS', desc: 'Adresse, boussole, Waze / Maps' },
-                        { key: 'driver' as const, label: 'Chauffeur & Actions IA', desc: 'Score conduite & raccourcis' },
-                      ].map((w) => {
-                        const on = hudWidgets[w.key];
-                        return (
-                          <button
-                            key={w.key}
-                            type="button"
-                            onClick={() => toggleHudWidget(w.key)}
-                            className={`w-full flex items-center justify-between p-2 rounded-xl border text-left cursor-pointer transition-colors ${
-                              on
-                                ? 'bg-emerald-500/10 border-emerald-400/35 text-white'
-                                : 'bg-slate-950/70 border-white/[0.06] text-slate-400'
-                            }`}
-                          >
-                            <div>
-                              <span className="block text-[11px] font-extrabold">{w.label}</span>
-                              <span className="block text-[9px] text-slate-400">{w.desc}</span>
-                            </div>
-                            <span
-                              className={`w-8 h-4 rounded-full relative transition-colors shrink-0 ${
-                                on ? 'bg-emerald-500' : 'bg-slate-700'
-                              }`}
-                            >
-                              <span
-                                className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${
-                                  on ? 'left-4' : 'left-0.5'
-                                }`}
-                              />
+                {dockMinimized ? (
+                  <div className="flex items-center gap-3 pr-20 text-xs overflow-x-auto no-scrollbar">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                    <strong className="text-white font-black truncate">{selectedVehicle.name}</strong>
+                    <span className="text-emerald-400 font-mono font-bold shrink-0">{selectedVehicle.speed.toFixed(0)} km/h</span>
+                    <span className={`text-[10px] font-bold shrink-0 ${selectedVehicle.ignition ? 'text-emerald-300' : 'text-rose-400'}`}>
+                      ACC {selectedVehicle.ignition ? 'ON' : 'OFF'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 truncate hidden sm:inline">{selectedAddress}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pr-16">
+                    {/* Col 1: Compact Vehicle Card + Speed + ACC */}
+                    <div className="min-w-[178px] shrink-0 flex flex-col justify-between gap-1.5">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-500/25 to-cyan-500/15 border border-emerald-400/35 flex items-center justify-center text-emerald-400 shrink-0">
+                            <Car className="w-3.5 h-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="text-xs font-black text-white truncate leading-tight">{selectedVehicle.name}</h3>
+                            <span className="text-[9px] text-slate-400 font-mono block truncate">
+                              {selectedVehicle.license_plate || selectedVehicle.vehicleId.slice(0, 8)}
                             </span>
+                          </div>
+                        </div>
+                        <div className="flex gap-1 shrink-0">
+                          <button
+                            onClick={() => setDashcamVehicleId(selectedVehicle.vehicleId)}
+                            className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-emerald-300 hover:bg-slate-800 cursor-pointer"
+                            title="AI DualCam Live"
+                          >
+                            <Camera className="w-3 h-3" />
                           </button>
-                        );
-                      })}
+                          <button
+                            onClick={openStreetViewForSelection}
+                            className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-amber-300 hover:bg-slate-800 cursor-pointer"
+                            title="Street View"
+                          >
+                            <Compass className="w-3 h-3" />
+                          </button>
+                          <button
+                            onClick={() => setActiveTab('sharing')}
+                            className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-cyan-300 hover:bg-slate-800 cursor-pointer"
+                            title="Partager"
+                          >
+                            <Share2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                        <div className="bg-slate-950/75 px-2 py-1 rounded-xl border border-white/[0.06] flex items-center justify-between">
+                          <div>
+                            <span className="text-slate-500 block text-[8px] uppercase font-bold">Vitesse</span>
+                            <span className="text-emerald-400 font-black text-xs font-mono">
+                              {selectedVehicle.speed.toFixed(0)} <span className="text-[8px]">km/h</span>
+                            </span>
+                          </div>
+                        </div>
+                        <div className="bg-slate-950/75 px-2 py-1 rounded-xl border border-white/[0.06]">
+                          <span className="text-slate-500 block text-[8px] uppercase font-bold">Contact</span>
+                          <span className={`font-bold text-[10px] flex items-center gap-0.5 ${selectedVehicle.ignition ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            <Power className="w-2.5 h-2.5" />
+                            {selectedVehicle.ignition ? 'ON' : 'OFF'}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                )}
 
-                <div className="flex-1 space-y-2 min-w-[195px]">
-                  <div className="flex items-center justify-between pr-4">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/15 border border-emerald-400/35 flex items-center justify-center text-emerald-400">
-                        <Car className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-black text-white">{selectedVehicle.name}</h3>
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          {selectedVehicle.license_plate || selectedVehicle.vehicleId.slice(0, 8)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex gap-1">
-                      <button
-                        onClick={() => setDashcamVehicleId(selectedVehicle.vehicleId)}
-                        className="p-1.5 rounded-xl bg-slate-900/90 border border-white/[0.08] text-emerald-300 hover:bg-slate-800 cursor-pointer"
-                        title="AI DualCam Live"
-                      >
-                        <Camera className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={openStreetViewForSelection}
-                        className="p-1.5 rounded-xl bg-slate-900/90 border border-white/[0.08] text-amber-300 hover:bg-slate-800 cursor-pointer"
-                        title="Street View"
-                      >
-                        <Compass className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => setActiveTab('sharing')}
-                        className="p-1.5 rounded-xl bg-slate-900/90 border border-white/[0.08] text-cyan-300 hover:bg-slate-800 cursor-pointer"
-                        title="Partager la position en direct"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-slate-950/70 p-2 rounded-2xl border border-white/[0.06] flex items-center justify-between">
-                      <div>
-                        <span className="text-slate-500 block text-[9px] uppercase font-bold">Vitesse</span>
-                        <span className="text-emerald-400 font-black text-base font-mono">
-                          {selectedVehicle.speed.toFixed(0)} <span className="text-[10px]">km/h</span>
-                        </span>
-                      </div>
-                      <svg viewBox="0 0 44 28" className="w-11 h-7 shrink-0">
-                        <path d="M4,24 A18,18 0 0,1 40,24" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="4" strokeLinecap="round" />
-                        <path
-                          d="M4,24 A18,18 0 0,1 40,24"
-                          fill="none"
-                          stroke="#10b981"
-                          strokeWidth="4"
-                          strokeLinecap="round"
-                          strokeDasharray="56.5"
-                          strokeDashoffset={56.5 - (Math.min(180, selectedVehicle.speed) / 180) * 56.5}
+                    {/* Col 2: Compact Live Speed & Fuel Graph */}
+                    {hudWidgets.graph && (
+                      <div className="min-w-[185px] max-w-[230px] flex-1 shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between">
+                        <SftmTelemetryGraph
+                          points={telemetrySamples[selectedVehicle.vehicleId] || [{ speed: selectedVehicle.speed, fuel_level: selectedVehicle.fuel_level ?? 48 }]}
+                          height={46}
                         />
-                      </svg>
-                    </div>
-                    <div className="bg-slate-950/70 p-2.5 rounded-2xl border border-white/[0.06]">
-                      <span className="text-slate-500 block text-[9px] uppercase font-bold">Contact (ACC)</span>
-                      <span className={`font-bold text-xs mt-1.5 flex items-center gap-1 ${selectedVehicle.ignition ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        <Power className="w-3.5 h-3.5" />
-                        {selectedVehicle.ignition ? 'Allumé' : 'Éteint'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Col 2: Live Interactive Speed & Fuel Sparkline Graph */}
-                {hudWidgets.graph && (
-                  <div className="flex-1 min-w-[230px] space-y-1 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
-                    <SftmTelemetryGraph
-                      points={telemetrySamples[selectedVehicle.vehicleId] || [{ speed: selectedVehicle.speed, fuel_level: selectedVehicle.fuel_level ?? 48 }]}
-                      height={72}
-                    />
-                    <div className="flex justify-between text-[10px] text-slate-400 font-mono px-1">
-                      <span>Odo: {selectedVehicle.odometer !== undefined ? `${selectedVehicle.odometer} km` : '--'}</span>
-                      <span className="truncate max-w-[150px]" title={selectedAddress}>{selectedAddress}</span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Col 3: Commandes GPRS */}
-                {hudWidgets.gprs && (
-                  <div className="flex-1 min-w-[210px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <Zap className="w-3.5 h-3.5 text-emerald-400" /> Commandes GPRS
-                    </h4>
-                    {commandSentStatus ? (
-                      <div className="bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs p-2.5 rounded-2xl flex items-center justify-center text-center animate-pulse min-h-[54px]">
-                        {commandSentStatus}
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          onClick={() => handleSendCommand('Couper Moteur', 'engine_stop', 'RELAY,1#')}
-                          className="bg-rose-950/35 hover:bg-rose-900/55 border border-rose-500/35 text-rose-300 font-bold py-1.5 rounded-xl text-xs cursor-pointer"
-                        >
-                          Couper Moteur
-                        </button>
-                        <button
-                          onClick={() => handleSendCommand('Rétablir Moteur', 'engine_resume', 'RELAY,0#')}
-                          className="bg-emerald-950/35 hover:bg-emerald-900/55 border border-emerald-500/35 text-emerald-300 font-bold py-1.5 rounded-xl text-xs cursor-pointer"
-                        >
-                          Rétablir Moteur
-                        </button>
-                        <button
-                          onClick={() => handleSendCommand('Sirène / Alarme', 'alarm', 'ALARM,ON#')}
-                          className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1.5 rounded-xl text-[10px] cursor-pointer"
-                        >
-                          Alarme
-                        </button>
-                        <button
-                          onClick={() => handleSendCommand('Reboot Traceur', 'reboot', 'RESET#')}
-                          className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1.5 rounded-xl text-[10px] cursor-pointer"
-                        >
-                          Reboot
-                        </button>
+                        <div className="flex justify-between text-[9px] text-slate-400 font-mono">
+                          <span>Odo: {selectedVehicle.odometer !== undefined ? `${selectedVehicle.odometer} km` : '--'}</span>
+                          <span className="truncate max-w-[115px]" title={selectedAddress}>{selectedAddress}</span>
+                        </div>
                       </div>
                     )}
-                  </div>
-                )}
 
-                {/* Col 4: Capteurs Pro & Batterie */}
-                {hudWidgets.sensors && (
-                  <div className="min-w-[180px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0 text-[11px]">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <Cpu className="w-3.5 h-3.5 text-cyan-400" /> Capteurs Pro
-                    </h4>
-                    <div className="grid grid-cols-2 gap-1.5 bg-slate-950/60 p-2 rounded-2xl border border-white/[0.06]">
-                      <div>
-                        <span className="text-[9px] text-slate-500 block">Carburant</span>
-                        <strong className="text-cyan-300 font-mono">{selectedVehicle.fuel_level ?? '--'} L</strong>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-slate-500 block">Batterie</span>
-                        <strong className="text-emerald-300 font-mono">{(selectedVehicle as any).battery_level ?? '100'}%</strong>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-slate-500 block">Satellites</span>
-                        <strong className="text-slate-200 font-mono">12 GPS</strong>
-                      </div>
-                      <div>
-                        <span className="text-[9px] text-slate-500 block">Signal GSM</span>
-                        <strong className="text-emerald-400 font-mono">4G • 98%</strong>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Col 5: Street View 360° Live Embedded Widget */}
-                {hudWidgets.streetView && (
-                  <div className="min-w-[235px] max-w-[280px] flex-1 space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-                        <Compass className="w-3.5 h-3.5" /> Street View 360°
-                      </h4>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={openStreetViewForSelection}
-                          className="px-1.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-200 text-[9px] font-bold hover:bg-amber-500/30 cursor-pointer"
-                          title="Agrandir en fenêtre flottante"
-                        >
-                          Agrandir
-                        </button>
-                        <a
-                          href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${selectedVehicle.latitude},${selectedVehicle.longitude}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="px-1.5 py-0.5 rounded-lg bg-slate-800 text-slate-200 text-[9px] font-bold hover:text-white"
-                          title="Ouvrir Google Street View"
-                        >
-                          360° ↗
-                        </a>
-                      </div>
-                    </div>
-                    <div className="relative h-[96px] rounded-2xl overflow-hidden border border-amber-400/30 bg-slate-950">
-                      <iframe
-                        title={`Street View ${selectedVehicle.name}`}
-                        src={`https://maps.google.com/maps?q=${selectedVehicle.latitude},${selectedVehicle.longitude}&layer=c&cbll=${selectedVehicle.latitude},${selectedVehicle.longitude}&cbp=11,${Math.round(selectedVehicle.course || 0)},0,0,0&output=svembed`}
-                        className="w-full h-full border-0"
-                        loading="lazy"
-                        referrerPolicy="no-referrer-when-downgrade"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Col 6: Localisation, Cap & Navigation Widget */}
-                {hudWidgets.location && (
-                  <div className="min-w-[200px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0 text-[11px]">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-emerald-400" /> Localisation GPS
-                    </h4>
-                    <div className="bg-slate-950/60 p-2 rounded-2xl border border-white/[0.06] space-y-1.5">
-                      <p className="text-[10px] text-slate-200 line-clamp-2 leading-snug" title={selectedAddress}>
-                        {selectedAddress || 'Position en cours de géocodage...'}
-                      </p>
-                      <div className="flex items-center justify-between text-[10px] font-mono text-cyan-300">
-                        <span>
-                          {selectedVehicle.latitude.toFixed(5)}, {selectedVehicle.longitude.toFixed(5)}
+                    {/* Col 3: Compact Commandes GPRS */}
+                    {hudWidgets.gprs && (
+                      <div className="min-w-[175px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1">
+                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                          <Zap className="w-3 h-3 text-emerald-400" /> GPRS
                         </span>
-                        <span className="text-emerald-300 font-bold">
-                          {Math.round(selectedVehicle.course || 0)}°
-                        </span>
+                        {commandSentStatus ? (
+                          <div className="bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-[10px] p-1.5 rounded-xl text-center animate-pulse">
+                            {commandSentStatus}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-1">
+                            <button
+                              onClick={() => handleSendCommand('Couper Moteur', 'engine_stop', 'RELAY,1#')}
+                              className="bg-rose-950/45 hover:bg-rose-900/65 border border-rose-500/35 text-rose-300 font-bold py-1 px-1.5 rounded-lg text-[9.5px] cursor-pointer whitespace-nowrap"
+                            >
+                              Couper
+                            </button>
+                            <button
+                              onClick={() => handleSendCommand('Rétablir Moteur', 'engine_resume', 'RELAY,0#')}
+                              className="bg-emerald-950/45 hover:bg-emerald-900/65 border border-emerald-500/35 text-emerald-300 font-bold py-1 px-1.5 rounded-lg text-[9.5px] cursor-pointer whitespace-nowrap"
+                            >
+                              Rétablir
+                            </button>
+                            <button
+                              onClick={() => handleSendCommand('Sirène / Alarme', 'alarm', 'ALARM,ON#')}
+                              className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1 px-1.5 rounded-lg text-[9.5px] cursor-pointer"
+                            >
+                              Alarme
+                            </button>
+                            <button
+                              onClick={() => handleSendCommand('Reboot Traceur', 'reboot', 'RESET#')}
+                              className="bg-slate-900/90 hover:bg-slate-800 border border-white/[0.06] text-slate-300 font-bold py-1 px-1.5 rounded-lg text-[9.5px] cursor-pointer"
+                            >
+                              Reboot
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <div className="flex gap-1.5 pt-0.5">
-                        <a
-                          href={`https://www.google.com/maps/search/?api=1&query=${selectedVehicle.latitude},${selectedVehicle.longitude}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex-1 text-center py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[9px] font-bold hover:bg-emerald-500/25"
-                        >
-                          Google Maps
-                        </a>
-                        <a
-                          href={`https://waze.com/ul?ll=${selectedVehicle.latitude},${selectedVehicle.longitude}&navigate=yes`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex-1 text-center py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[9px] font-bold hover:bg-cyan-500/25"
-                        >
-                          Waze ↗
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                    )}
 
-                {/* Col 7: Chauffeur & Actions Rapides Widget */}
-                {hudWidgets.driver && (
-                  <div className="min-w-[185px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0 text-[11px]">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-purple-400" /> Chauffeur &amp; IA
-                    </h4>
-                    <div className="bg-slate-950/60 p-2 rounded-2xl border border-white/[0.06] space-y-1.5">
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-slate-400">Alertes actives</span>
-                        <strong className="text-rose-400 font-mono">
-                          {alerts.filter((a) => !a.resolved && a.vehicle_id === selectedVehicle.vehicleId).length}
-                        </strong>
+                    {/* Col 4: Compact Capteurs Pro */}
+                    {hudWidgets.sensors && (
+                      <div className="min-w-[148px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1 text-[10px]">
+                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                          <Cpu className="w-3 h-3 text-cyan-400" /> Capteurs
+                        </span>
+                        <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 bg-slate-950/70 px-2 py-1 rounded-xl border border-white/[0.06]">
+                          <div>
+                            <span className="text-[8px] text-slate-500 block">Fuel</span>
+                            <strong className="text-cyan-300 font-mono text-[10px]">{selectedVehicle.fuel_level ?? '--'} L</strong>
+                          </div>
+                          <div>
+                            <span className="text-[8px] text-slate-500 block">Bat.</span>
+                            <strong className="text-emerald-300 font-mono text-[10px]">{(selectedVehicle as any).battery_level ?? '100'}%</strong>
+                          </div>
+                          <div>
+                            <span className="text-[8px] text-slate-500 block">GPS</span>
+                            <strong className="text-slate-200 font-mono text-[10px]">12 Sat</strong>
+                          </div>
+                          <div>
+                            <span className="text-[8px] text-slate-500 block">GSM</span>
+                            <strong className="text-emerald-400 font-mono text-[10px]">4G</strong>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex justify-between text-[10px]">
-                        <span className="text-slate-400">Mode Caméra</span>
-                        <strong className="text-emerald-300 uppercase">{cameraMode}</strong>
+                    )}
+
+                    {/* Col 5: Compact Street View 360° Live */}
+                    {hudWidgets.streetView && (
+                      <div className="min-w-[190px] max-w-[215px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[9px] font-black text-amber-300 uppercase tracking-wider flex items-center gap-1">
+                            <Compass className="w-3 h-3" /> Street View
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={openStreetViewForSelection}
+                              className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[8.5px] font-bold hover:bg-amber-500/30 cursor-pointer"
+                            >
+                              PiP
+                            </button>
+                            <a
+                              href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${selectedVehicle.latitude},${selectedVehicle.longitude}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 text-[8.5px] font-bold hover:text-white"
+                            >
+                              360°↗
+                            </a>
+                          </div>
+                        </div>
+                        <div className="relative h-[62px] rounded-xl overflow-hidden border border-amber-400/30 bg-slate-950">
+                          <iframe
+                            title={`Street View ${selectedVehicle.name}`}
+                            src={`https://maps.google.com/maps?q=${selectedVehicle.latitude},${selectedVehicle.longitude}&layer=c&cbll=${selectedVehicle.latitude},${selectedVehicle.longitude}&cbp=11,${Math.round(selectedVehicle.course || 0)},0,0,0&output=svembed`}
+                            className="w-full h-full border-0"
+                            loading="lazy"
+                            referrerPolicy="no-referrer-when-downgrade"
+                          />
+                        </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-1 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => openSmartTab('history')}
-                          className="py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[9px] font-bold cursor-pointer"
-                        >
-                          Replay
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openSmartTab('diagnostic')}
-                          className="py-1 rounded-lg bg-purple-500/15 border border-purple-400/30 text-purple-300 text-[9px] font-bold cursor-pointer"
-                        >
-                          Diagnostic
-                        </button>
+                    )}
+
+                    {/* Col 6: Compact Localisation & Navigation */}
+                    {hudWidgets.location && (
+                      <div className="min-w-[168px] max-w-[195px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1 text-[10px]">
+                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-emerald-400" /> Position • {Math.round(selectedVehicle.course || 0)}°
+                        </span>
+                        <div className="bg-slate-950/70 px-2 py-1 rounded-xl border border-white/[0.06] space-y-1">
+                          <p className="text-[9.5px] text-slate-200 truncate" title={selectedAddress}>
+                            {selectedAddress || `${selectedVehicle.latitude.toFixed(4)}, ${selectedVehicle.longitude.toFixed(4)}`}
+                          </p>
+                          <div className="flex gap-1">
+                            <a
+                              href={`https://www.google.com/maps/search/?api=1&query=${selectedVehicle.latitude},${selectedVehicle.longitude}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex-1 text-center py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[8.5px] font-bold"
+                            >
+                              Maps
+                            </a>
+                            <a
+                              href={`https://waze.com/ul?ll=${selectedVehicle.latitude},${selectedVehicle.longitude}&navigate=yes`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex-1 text-center py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[8.5px] font-bold"
+                            >
+                              Waze
+                            </a>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                    )}
+
+                    {/* Col 7: Compact Chauffeur & Actions IA */}
+                    {hudWidgets.driver && (
+                      <div className="min-w-[145px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1 text-[10px]">
+                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                          <Users className="w-3 h-3 text-purple-400" /> Actions IA
+                        </span>
+                        <div className="bg-slate-950/70 px-2 py-1 rounded-xl border border-white/[0.06] space-y-1">
+                          <div className="flex justify-between text-[9px]">
+                            <span className="text-slate-400">Alertes</span>
+                            <strong className="text-rose-400 font-mono">
+                              {alerts.filter((a) => !a.resolved && a.vehicle_id === selectedVehicle.vehicleId).length}
+                            </strong>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openSmartTab('history')}
+                              className="py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[8.5px] font-bold cursor-pointer"
+                            >
+                              Replay
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openSmartTab('diagnostic')}
+                              className="py-0.5 rounded bg-purple-500/15 border border-purple-400/30 text-purple-300 text-[8.5px] font-bold cursor-pointer"
+                            >
+                              Diag
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </motion.div>

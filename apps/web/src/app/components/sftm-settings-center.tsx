@@ -263,6 +263,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
   apiUrl,
   socketConnected,
   vehiclesCount,
+  accountType = 'client',
   onApplySettings,
   onJumpToTab,
 }: {
@@ -271,10 +272,13 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
   apiUrl: string;
   socketConnected: boolean;
   vehiclesCount: number;
+  accountType?: 'super_admin' | 'reseller' | 'sub_reseller' | 'client';
   onApplySettings: (next: SftmMasterSettings) => void;
   onJumpToTab?: (tabId: string) => void;
 }) {
-  const [section, setSection] = useState<SettingsSection>('modules');
+  const isSuperAdmin = accountType === 'super_admin';
+  const isReseller = isSuperAdmin || accountType === 'reseller' || accountType === 'sub_reseller';
+  const [section, setSection] = useState<SettingsSection>(isReseller ? 'modules' : 'general');
   const [moduleSearch, setModuleSearch] = useState('');
   const [form, setForm] = useState<SftmMasterSettings>(() => loadMasterSettings());
   const [saving, setSaving] = useState(false);
@@ -334,8 +338,14 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
   useEffect(() => {
     if (!open) return;
     setForm(loadMasterSettings());
-    fetchHealth();
-    fetchResellerTree();
+    if (!isReseller && (section === 'modules' || section === 'resellers' || section === 'monitor' || section === 'gateways' || section === 'system')) {
+      setSection('general');
+    }
+    if (!isSuperAdmin && (section === 'monitor' || section === 'system')) {
+      setSection(isReseller ? 'resellers' : 'general');
+    }
+    if (isSuperAdmin) fetchHealth();
+    if (isReseller) fetchResellerTree();
     const token = localStorage.getItem('access_token');
     if (!token) return;
     fetch(`${apiUrl}/api/v1/tenants/settings`, {
@@ -486,28 +496,35 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
     onApplySettings(next);
   };
 
-  const navItems: { id: SettingsSection; label: string; desc: string; icon: any }[] = [
+  const allNavItems: { id: SettingsSection; label: string; desc: string; icon: any; minRole: 'client' | 'reseller' | 'super_admin' }[] = [
     {
       id: 'modules',
       label: `Modules & Visibilité (${visibleCount}/${ALL_SFTM_MODULES.length})`,
       desc: 'Afficher / Masquer chaque fonction',
       icon: LayoutGrid,
+      minRole: 'reseller',
     },
     {
       id: 'resellers',
       label: `Revendeurs SaaS (${resellerData?.stats?.totalAccounts ?? 0})`,
       desc: 'Revendeurs, Sous-revendeurs & Auto-suspension',
       icon: Users,
+      minRole: 'reseller',
     },
-    { id: 'monitor', label: 'Serveur (CPU/RAM/Disque)', desc: 'Santé Contabo & Accélération', icon: Activity },
-    { id: 'general', label: 'Général & Performance', desc: 'Turbo GPU, langue, unités, Cockpit', icon: Globe },
-    { id: 'map', label: 'Carte, Suivi & Caméra', desc: 'Suivi isolé, OSRM, 5 caméras', icon: MapIcon },
-    { id: 'alerts', label: 'Alertes & Canaux', desc: 'Seuils, radars, WhatsApp, Gmail', icon: Bell },
-    { id: 'fuel', label: 'Carburant & Eco-Driving', desc: 'Tarifs, CO₂, vol, score IA', icon: Fuel },
-    { id: 'security', label: 'Sécurité & Antivol', desc: 'Tow Alert, coupure, brouillage', icon: ShieldAlert },
-    { id: 'gateways', label: 'Passerelles & Modules', desc: 'WhatsApp, SMTP, SMS, Accès', icon: Sliders },
-    { id: 'system', label: 'Système, API & Backup', desc: 'Rétention, Webhook, JSON', icon: Server },
+    { id: 'monitor', label: 'Serveur (CPU/RAM/Disque)', desc: 'Santé Contabo & Accélération', icon: Activity, minRole: 'super_admin' },
+    { id: 'general', label: 'Général & Performance', desc: 'Turbo GPU, langue, unités, Cockpit', icon: Globe, minRole: 'client' },
+    { id: 'map', label: 'Carte, Suivi & Caméra', desc: 'Suivi isolé, OSRM, 5 caméras', icon: MapIcon, minRole: 'client' },
+    { id: 'alerts', label: 'Alertes & Canaux', desc: 'Seuils, radars, WhatsApp, Gmail', icon: Bell, minRole: 'client' },
+    { id: 'fuel', label: 'Carburant & Eco-Driving', desc: 'Tarifs, CO₂, vol, score IA', icon: Fuel, minRole: 'client' },
+    { id: 'security', label: 'Sécurité & Antivol', desc: 'Tow Alert, coupure, brouillage', icon: ShieldAlert, minRole: 'client' },
+    { id: 'gateways', label: 'Passerelles & Modules', desc: 'WhatsApp, SMTP, SMS, Accès', icon: Sliders, minRole: 'reseller' },
+    { id: 'system', label: 'Système, API & Backup', desc: 'Rétention, Webhook, JSON', icon: Server, minRole: 'super_admin' },
   ];
+  const navItems = allNavItems.filter((item) => {
+    if (item.minRole === 'super_admin') return isSuperAdmin;
+    if (item.minRole === 'reseller') return isReseller;
+    return true;
+  });
 
   const ToggleRow = ({
     label,
@@ -556,15 +573,31 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
             </div>
             <div>
               <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400">
-                SFTMGPS Enterprise Control Center
+                {isSuperAdmin
+                  ? 'SFTMGPS • Super Admin Control Center'
+                  : isReseller
+                    ? 'SFTMGPS • Espace Revendeur'
+                    : 'SFTMGPS • Préférences Client'}
               </span>
               <h2 className="text-base sm:text-lg font-black text-white">
-                Paramètres Globaux &amp; Monitoring Serveur
+                {isSuperAdmin
+                  ? 'Paramètres Globaux & Monitoring Serveur'
+                  : isReseller
+                    ? 'Paramètres Revendeur & Sous-Comptes'
+                    : 'Paramètres de Mon Espace Flotte'}
               </h2>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            {isReseller && (
+              <a
+                href="/dashboard/admin"
+                className="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-extrabold text-xs cursor-pointer"
+              >
+                Panel {isSuperAdmin ? 'Super Admin' : 'Revendeur'} ↗
+              </a>
+            )}
             {toast && (
               <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5" /> {toast}

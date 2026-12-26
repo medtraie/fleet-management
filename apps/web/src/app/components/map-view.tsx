@@ -370,6 +370,20 @@ export default function MapView() {
     return true;
   });
   const [showSettingsCenter, setShowSettingsCenter] = useState(false);
+  const [meContext, setMeContext] = useState<{
+    accountType: 'super_admin' | 'reseller' | 'sub_reseller' | 'client';
+    isSuperAdmin: boolean;
+    isReseller: boolean;
+    isClient: boolean;
+    enforcedHiddenModules: string[];
+    tenantName?: string;
+  } | null>(null);
+  const [impersonatingName, setImpersonatingName] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('sftm_impersonating_name');
+    }
+    return null;
+  });
   const [objectSort, setObjectSort] = useState<'status' | 'speed' | 'name'>('status');
   const [hubSubModes, setHubSubModes] = useState<Record<string, TabId>>({});
   const [hiddenModules, setHiddenModules] = useState<string[]>(() => loadMasterSettings().hiddenModules || []);
@@ -487,6 +501,17 @@ export default function MapView() {
   useEffect(() => {
     const turbo = loadMasterSettings().turboPerformanceMode !== false;
     document.body.classList.toggle('sftm-turbo', turbo);
+    const token = localStorage.getItem('access_token');
+    if (token) {
+      fetch(`${getApiUrl()}/api/v1/fleet-tools/me-context`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((ctx) => {
+          if (ctx) setMeContext(ctx);
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const applyMasterSettings = (s: SftmMasterSettings) => {
@@ -2580,7 +2605,12 @@ export default function MapView() {
     { id: 'sharing', label: 'Partage', icon: Share2 },
     { id: 'settings', label: 'Réglages', icon: Settings },
   ];
-  const railItems = allRailItems.filter((item) => item.id === 'settings' || !hiddenModules.includes(item.id));
+  const enforcedHidden = meContext?.enforcedHiddenModules || [];
+  const railItems = allRailItems.filter(
+    (item) =>
+      item.id === 'settings' ||
+      (!hiddenModules.includes(item.id) && !enforcedHidden.includes(item.id)),
+  );
 
   const tabTitles: Record<TabId, string> = {
     objects: `Flotte & Objets (${filteredVehicles.length})`,
@@ -2842,6 +2872,20 @@ export default function MapView() {
               <LayoutGrid className="w-3.5 h-3.5 text-cyan-300" />
               <span className="hidden sm:inline">{t.cockpit}</span>
             </motion.button>
+          )}
+
+          {meContext?.isReseller && (
+            <button
+              type="button"
+              onClick={() => router.push('/dashboard/admin')}
+              className="px-3 py-1.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              title="Ouvrir Console Administration SaaS (Style GPSWOX)"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+              <span className="hidden sm:inline">
+                {meContext.isSuperAdmin ? 'Admin Panel' : 'Revendeur'}
+              </span>
+            </button>
           )}
         </div>
 
@@ -4494,6 +4538,27 @@ export default function MapView() {
         }}
       />
 
+      {/* ─── IMPERSONATION RETURN BANNER (WHEN LOGGED IN AS CLIENT) ─────────── */}
+      {impersonatingName && (
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[2700] bg-amber-500 text-slate-950 px-4 py-2 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-black">
+          <span>👤 Connecté en tant que : {impersonatingName}</span>
+          <button
+            type="button"
+            onClick={() => {
+              const adminTok = localStorage.getItem('sftm_admin_return_token');
+              if (adminTok) localStorage.setItem('access_token', adminTok);
+              localStorage.removeItem('sftm_admin_return_token');
+              localStorage.removeItem('sftm_impersonating_name');
+              setImpersonatingName(null);
+              router.push('/dashboard/admin');
+            }}
+            className="px-3 py-1 rounded-xl bg-slate-950 text-amber-300 hover:bg-slate-900 cursor-pointer"
+          >
+            Revenir Admin Panel
+          </button>
+        </div>
+      )}
+
       {/* ─── 2027 ENTERPRISE PARAMÈTRES CONTROL CENTER ────────────────────────── */}
       <SftmSettingsCenter
         open={showSettingsCenter}
@@ -4501,6 +4566,7 @@ export default function MapView() {
         apiUrl={getApiUrl()}
         socketConnected={!!socket?.connected}
         vehiclesCount={vehicleList.length}
+        accountType={meContext?.accountType || 'client'}
         onApplySettings={applyMasterSettings}
         onJumpToTab={(tabId) => openSmartTab(tabId)}
       />

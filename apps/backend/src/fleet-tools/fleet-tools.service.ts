@@ -7,6 +7,7 @@ import {
 import { randomBytes, scryptSync } from 'crypto';
 import * as os from 'os';
 import * as fs from 'fs';
+import { JwtService } from '@nestjs/jwt';
 import { DatabaseService } from '../database/database.service';
 import { TelemetryGateway } from '../telemetry/telemetry.gateway';
 
@@ -20,6 +21,7 @@ export class FleetToolsService {
   constructor(
     private readonly db: DatabaseService,
     @Optional() private readonly telemetryGateway?: TelemetryGateway,
+    @Optional() private readonly jwtService?: JwtService,
   ) {}
 
   // ─── 1. POI (Points of Interest) ───────────────────────────────────────────
@@ -935,17 +937,48 @@ export class FleetToolsService {
 
   private extractSaasMeta(t: any) {
     const saas = (t?.settings && typeof t.settings === 'object' ? t.settings.saas : null) || {};
+    const parentId = saas.parent_tenant_id || null;
+    const rawType = saas.account_type || (parentId ? 'client' : 'super_admin');
     return {
-      parent_tenant_id: saas.parent_tenant_id || null,
-      account_type: saas.account_type || 'reseller',
-      plan_name: saas.plan_name || 'Enterprise',
-      max_devices: Number(saas.max_devices ?? 50),
-      max_sub_accounts: Number(saas.max_sub_accounts ?? 50),
+      parent_tenant_id: parentId,
+      account_type: rawType as 'super_admin' | 'reseller' | 'sub_reseller' | 'client',
+      plan_name: saas.plan_name || (parentId ? 'Standard' : 'Super Admin'),
+      max_devices: Number(saas.max_devices ?? (parentId ? 50 : 5000)),
+      max_sub_accounts: Number(saas.max_sub_accounts ?? (parentId ? 50 : 1000)),
       expires_at: saas.expires_at || null,
       billing_status: saas.billing_status || (t?.subscription_status === 'suspended' ? 'suspended' : 'active'),
       auto_suspend: saas.auto_suspend !== false,
       billing_notes: saas.billing_notes || null,
       contact_phone: saas.contact_phone || null,
+      enforced_hidden_modules: Array.isArray(saas.enforced_hidden_modules) ? saas.enforced_hidden_modules : [],
+    };
+  }
+
+  async getMeContext(tenantId: string, user: any) {
+    const t = await this.db.queryOne<any>(
+      `SELECT id, name, subdomain, subscription_status, settings FROM public.tenants WHERE id = $1 LIMIT 1`,
+      [tenantId],
+    );
+    const meta = this.extractSaasMeta(t);
+    const isSuperAdmin = !meta.parent_tenant_id || user?.role === 'super_admin' || meta.account_type === 'super_admin';
+    const accountType = isSuperAdmin ? 'super_admin' : meta.account_type;
+    const isReseller = isSuperAdmin || accountType === 'reseller' || accountType === 'sub_reseller';
+    const isClient = !isReseller;
+    return {
+      tenantId,
+      tenantName: t?.name || 'SFTMGPS',
+      email: user?.email || '',
+      role: user?.role || 'tenant_admin',
+      accountType,
+      isSuperAdmin,
+      isReseller,
+      isClient,
+      planName: meta.plan_name,
+      maxDevices: meta.max_devices,
+      maxSubAccounts: meta.max_sub_accounts,
+      expiresAt: meta.expires_at,
+      billingStatus: meta.billing_status,
+      enforcedHiddenModules: meta.enforced_hidden_modules,
     };
   }
 
@@ -954,6 +987,8 @@ export class FleetToolsService {
       `SELECT t.id, t.name, t.subdomain, t.subscription_status, t.settings, t.created_at,
               (SELECT u.email FROM public.profiles p JOIN public.users u ON u.id = p.id
                WHERE p.tenant_id = t.id AND p.deleted_at IS NULL ORDER BY p.created_at ASC LIMIT 1) AS admin_email,
+              (SELECT u.last_login_at FROM public.profiles p JOIN public.users u ON u.id = p.id
+               WHERE p.tenant_id = t.id AND p.deleted_at IS NULL ORDER BY u.last_login_at DESC NULLS LAST LIMIT 1) AS last_login_at,
               (SELECT COUNT(*)::int FROM public.vehicles v WHERE v.tenant_id = t.id AND v.deleted_at IS NULL) AS used_devices
        FROM public.tenants t
        WHERE t.deleted_at IS NULL
@@ -964,7 +999,6 @@ export class FleetToolsService {
     const byId = new Map<string, any>();
     for (const row of allTenants) {
       const meta = this.extractSaasMeta(row);
-      // Auto-suspend expired accounts if auto_suspend is enabled
       if (
         meta.auto_suspend &&
         meta.expires_at &&
@@ -986,6 +1020,7 @@ export class FleetToolsService {
         subdomain: row.subdomain,
         created_at: row.created_at,
         admin_email: row.admin_email,
+        last_login_at: row.last_login_at || null,
         used_devices: Number(row.used_devices || 0),
         ...meta,
       });
@@ -1187,6 +1222,9 @@ export class FleetToolsService {
       ...(dto?.auto_suspend !== undefined ? { auto_suspend: Boolean(dto.auto_suspend) } : {}),
       ...(dto?.billing_notes !== undefined ? { billing_notes: dto.billing_notes } : {}),
       ...(dto?.contact_phone !== undefined ? { contact_phone: dto.contact_phone } : {}),
+      ...(Array.isArray(dto?.enforced_hidden_modules)
+        ? { enforced_hidden_modules: dto.enforced_hidden_modules }
+        : {}),
     };
     const nextSettings = { ...(cur?.settings || {}), saas: nextSaas };
     return this.db.queryOne(
@@ -1239,5 +1277,146 @@ export class FleetToolsService {
       `UPDATE public.tenants SET subscription_status = $1, settings = $2::jsonb WHERE id = $3 RETURNING id, name, subscription_status, settings`,
       [nextStatus, JSON.stringify(nextSettings), targetTenantId],
     );
+  }
+
+  async deleteSubAccount(callerTenantId: string, targetTenantId: string) {
+    await this.assertDescendantTenant(callerTenantId, targetTenantId);
+    await this.db.query(`UPDATE public.tenants SET deleted_at = now(), subscription_status = 'suspended' WHERE id = $1`, [
+      targetTenantId,
+    ]);
+    return { deleted: true, id: targetTenantId };
+  }
+
+  async impersonateSubAccount(callerTenantId: string, targetTenantId: string) {
+    await this.assertDescendantTenant(callerTenantId, targetTenantId);
+    if (!this.jwtService) {
+      throw new BadRequestException('Service JWT indisponible pour impersonation.');
+    }
+    const adminUser = await this.db.queryOne<any>(
+      `SELECT u.id, u.email, p.tenant_id, p.role, t.name AS tenant_name
+       FROM public.profiles p
+       JOIN public.users u ON u.id = p.id
+       JOIN public.tenants t ON t.id = p.tenant_id
+       WHERE p.tenant_id = $1 AND p.deleted_at IS NULL AND u.is_active = true
+       ORDER BY p.created_at ASC
+       LIMIT 1`,
+      [targetTenantId],
+    );
+    if (!adminUser) {
+      throw new NotFoundException('Aucun utilisateur actif trouvé pour ce client.');
+    }
+    const payload = {
+      sub: adminUser.id,
+      email: adminUser.email,
+      tenant_id: adminUser.tenant_id,
+      role: adminUser.role,
+      user_metadata: { tenant_id: adminUser.tenant_id, role: adminUser.role },
+    };
+    const accessToken = await this.jwtService.signAsync(payload, { expiresIn: '24h' });
+    return {
+      accessToken,
+      email: adminUser.email,
+      tenantName: adminUser.tenant_name,
+      tenantId: adminUser.tenant_id,
+    };
+  }
+
+  async getAdminObjects(callerTenantId: string) {
+    const descendants = await this.getDescendantIds(callerTenantId);
+    const allowedIds = [callerTenantId, ...Array.from(descendants)];
+    const { rows } = await this.db.query<any>(
+      `SELECT v.id, v.name, v.license_plate, v.type, v.status, v.tenant_id, v.created_at,
+              t.name AS owner_name,
+              t.settings AS owner_settings,
+              d.id AS device_id, d.imei, d.model, d.sim_number, d.status AS device_status,
+              (SELECT u.email FROM public.profiles p JOIN public.users u ON u.id = p.id
+               WHERE p.tenant_id = v.tenant_id AND p.deleted_at IS NULL ORDER BY p.created_at ASC LIMIT 1) AS owner_email,
+              (SELECT MAX(gt.timestamp) FROM public.gps_telemetry gt WHERE gt.vehicle_id = v.id) AS last_signal_at
+       FROM public.vehicles v
+       JOIN public.tenants t ON t.id = v.tenant_id
+       LEFT JOIN public.gps_devices d ON d.vehicle_id = v.id AND d.deleted_at IS NULL
+       WHERE v.tenant_id = ANY($1::uuid[]) AND v.deleted_at IS NULL
+       ORDER BY v.created_at DESC`,
+      [allowedIds],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      license_plate: r.license_plate,
+      type: r.type,
+      status: r.status,
+      tenant_id: r.tenant_id,
+      owner_name: r.owner_name,
+      owner_email: r.owner_email || '—',
+      expires_at: r.owner_settings?.saas?.expires_at || null,
+      imei: r.imei || '—',
+      model: r.model || 'GPS',
+      sim_number: r.sim_number || '—',
+      device_status: r.device_status || 'offline',
+      last_signal_at: r.last_signal_at || null,
+      online: r.last_signal_at ? Date.now() - new Date(r.last_signal_at).getTime() < 30 * 60 * 1000 : false,
+    }));
+  }
+
+  async createAdminDevice(callerTenantId: string, dto: any) {
+    const targetTenantId = dto?.tenant_id || callerTenantId;
+    if (targetTenantId !== callerTenantId) {
+      await this.assertDescendantTenant(callerTenantId, targetTenantId);
+    }
+    const name = String(dto?.name || '').trim();
+    const imei = String(dto?.imei || '').trim();
+    if (!name || !imei) {
+      throw new BadRequestException('Nom du véhicule et IMEI requis.');
+    }
+
+    // Check target tenant device quota
+    const tRow = await this.db.queryOne<any>(`SELECT settings FROM public.tenants WHERE id = $1`, [targetTenantId]);
+    const meta = this.extractSaasMeta(tRow);
+    const countRow = await this.db.queryOne<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt FROM public.vehicles WHERE tenant_id = $1 AND deleted_at IS NULL`,
+      [targetTenantId],
+    );
+    if ((countRow?.cnt || 0) >= meta.max_devices) {
+      throw new BadRequestException(`Limite d'appareils atteinte (${meta.max_devices}) pour ce client.`);
+    }
+
+    return this.db.transaction(async (client) => {
+      const vRes = await client.query(
+        `INSERT INTO public.vehicles (tenant_id, name, license_plate, type, status)
+         VALUES ($1, $2, $3, $4, 'active')
+         RETURNING id, name, license_plate`,
+        [targetTenantId, name, String(dto?.license_plate || imei.slice(-6)), String(dto?.type || 'car')],
+      );
+      const veh = vRes.rows[0];
+      await client.query(
+        `INSERT INTO public.gps_devices (tenant_id, vehicle_id, imei, model, sim_number, status)
+         VALUES ($1, $2, $3, $4, $5, 'active')`,
+        [targetTenantId, veh.id, imei, String(dto?.model || 'Teltonika FMB920'), dto?.sim_number || null],
+      );
+      return { created: true, vehicle: veh, imei, tenant_id: targetTenantId };
+    });
+  }
+
+  async getAdminLogs(callerTenantId: string) {
+    const descendants = await this.getDescendantIds(callerTenantId);
+    const allowedIds = [callerTenantId, ...Array.from(descendants)];
+    const { rows } = await this.db.query<any>(
+      `SELECT u.email, u.last_login_at, u.created_at, p.role, t.name AS tenant_name, t.subscription_status, t.settings
+       FROM public.users u
+       JOIN public.profiles p ON p.id = u.id
+       JOIN public.tenants t ON t.id = p.tenant_id
+       WHERE p.tenant_id = ANY($1::uuid[]) AND p.deleted_at IS NULL
+       ORDER BY COALESCE(u.last_login_at, u.created_at) DESC
+       LIMIT 60`,
+      [allowedIds],
+    );
+    return rows.map((r) => ({
+      email: r.email,
+      tenant_name: r.tenant_name,
+      account_type: r.settings?.saas?.account_type || (r.settings?.saas?.parent_tenant_id ? 'client' : 'super_admin'),
+      status: r.settings?.saas?.billing_status || r.subscription_status || 'active',
+      last_login_at: r.last_login_at,
+      created_at: r.created_at,
+    }));
   }
 }

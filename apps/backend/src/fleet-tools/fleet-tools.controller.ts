@@ -320,7 +320,15 @@ export class FleetToolsController {
     return this.service.optimizeSystem();
   }
 
-  // ─── Multi-Tier SaaS Resellers & Sub-Resellers (Offline Billing + Auto-Suspend) ─
+  // ─── Role & Account Tier Context (Super Admin vs Reseller vs Client) ───────
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('me-context')
+  async getMeContext(@Req() req: any) {
+    return this.service.getMeContext(req.user.tenant_id, req.user);
+  }
+
+  // ─── Multi-Tier SaaS Resellers & Sub-Resellers (GPSWOX Admin Style) ────────
   @UseGuards(AuthGuard)
   @ApiBearerAuth('JWT-auth')
   @Get('resellers/tree')
@@ -358,5 +366,40 @@ export class FleetToolsController {
   @Post('resellers/:id/toggle-suspend')
   async toggleSuspendSubAccount(@Req() req: any, @Param('id') id: string) {
     return this.service.toggleSuspendSubAccount(req.user.tenant_id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Delete('resellers/:id')
+  async deleteSubAccount(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteSubAccount(req.user.tenant_id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('admin/impersonate/:id')
+  async impersonateSubAccount(@Req() req: any, @Param('id') id: string) {
+    return this.service.impersonateSubAccount(req.user.tenant_id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('admin/objects')
+  async getAdminObjects(@Req() req: any) {
+    return this.service.getAdminObjects(req.user.tenant_id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('admin/devices')
+  async createAdminDevice(@Req() req: any, @Body() body: any) {
+    return this.service.createAdminDevice(req.user.tenant_id, body);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('admin/logs')
+  async getAdminLogs(@Req() req: any) {
+    return this.service.getAdminLogs(req.user.tenant_id);
   }
 }

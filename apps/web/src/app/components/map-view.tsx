@@ -408,16 +408,26 @@ export default function MapView() {
   });
   const t = SFTM_DICT[lang];
   const langDir = SFTM_LANGUAGES.find((l) => l.code === lang)?.dir || 'ltr';
-  const [hudWidgets, setHudWidgets] = useState<{ graph: boolean; gprs: boolean; sensors: boolean }>(() => {
+  const [showCameraMenu, setShowCameraMenu] = useState(false);
+  const [dockDensity, setDockDensity] = useState<'compact' | 'pro'>('pro');
+  const [hudWidgets, setHudWidgets] = useState<{
+    graph: boolean;
+    gprs: boolean;
+    sensors: boolean;
+    streetView: boolean;
+    location: boolean;
+    driver: boolean;
+  }>(() => {
+    const defaults = { graph: true, gprs: true, sensors: true, streetView: true, location: true, driver: false };
     if (typeof window !== 'undefined') {
       try {
         const saved = localStorage.getItem('sftm_hud_widgets');
-        if (saved) return JSON.parse(saved);
+        if (saved) return { ...defaults, ...JSON.parse(saved) };
       } catch {}
     }
-    return { graph: true, gprs: true, sensors: true };
+    return defaults;
   });
-  const toggleHudWidget = (key: 'graph' | 'gprs' | 'sensors') => {
+  const toggleHudWidget = (key: 'graph' | 'gprs' | 'sensors' | 'streetView' | 'location' | 'driver') => {
     setHudWidgets((prev) => {
       const next = { ...prev, [key]: !prev[key] };
       try {
@@ -425,6 +435,19 @@ export default function MapView() {
       } catch {}
       return next;
     });
+  };
+  const applyWidgetPreset = (preset: {
+    graph: boolean;
+    gprs: boolean;
+    sensors: boolean;
+    streetView: boolean;
+    location: boolean;
+    driver: boolean;
+  }) => {
+    setHudWidgets(preset);
+    try {
+      localStorage.setItem('sftm_hud_widgets', JSON.stringify(preset));
+    } catch {}
   };
 
   useEffect(() => {
@@ -522,11 +545,12 @@ export default function MapView() {
     setHiddenModules(nextHidden);
     if (s.uiVisibility) {
       setUiVisibility(s.uiVisibility);
-      setHudWidgets({
+      setHudWidgets((prev) => ({
+        ...prev,
         graph: s.uiVisibility.dockGraph !== false,
         gprs: s.uiVisibility.dockGprs !== false,
         sensors: s.uiVisibility.dockSensors !== false,
-      });
+      }));
     }
     if (activeTab && activeTab !== 'settings' && nextHidden.includes(activeTab)) {
       setActiveTab(null);
@@ -4190,6 +4214,60 @@ export default function MapView() {
               <LocateFixed className="w-4 h-4" />
             </button>
 
+            {/* Mode Caméra Switcher inside Outils */}
+            <div className="relative">
+              <button
+                onClick={() => setShowCameraMenu((prev) => !prev)}
+                className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer relative ${
+                  showCameraMenu ? 'bg-emerald-500 text-slate-950' : 'text-cyan-300 hover:bg-slate-800'
+                }`}
+                title={`Mode Caméra (${CAMERA_MODES.find((c) => c.id === cameraMode)?.short || 'Smart'})`}
+              >
+                <Camera className="w-4 h-4" />
+                <span className="absolute -bottom-0.5 -right-0.5 px-1 rounded bg-emerald-500 text-slate-950 text-[7px] font-black uppercase leading-tight">
+                  {cameraMode.slice(0, 3)}
+                </span>
+              </button>
+
+              <AnimatePresence>
+                {showCameraMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 10 }}
+                    className="absolute top-0 right-11 bg-[#080f1e] border border-white/[0.12] rounded-2xl overflow-hidden shadow-2xl min-w-[230px] p-1.5 z-50"
+                  >
+                    <p className="px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-emerald-400 border-b border-white/[0.08] mb-1">
+                      Mode Caméra Carte
+                    </p>
+                    {CAMERA_MODES.map((cm) => (
+                      <button
+                        key={cm.id}
+                        type="button"
+                        onClick={() => {
+                          switchCameraMode(cm.id);
+                          setShowCameraMenu(false);
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          cameraMode === cm.id
+                            ? 'bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-400/35'
+                            : 'text-slate-300 hover:bg-slate-800/70'
+                        }`}
+                      >
+                        <div>
+                          <span className="block font-extrabold">{cm.label}</span>
+                          <span className="block text-[9px] text-slate-400">{cm.desc}</span>
+                        </div>
+                        {cameraMode === cm.id && (
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                        )}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
             <div className="h-px bg-slate-800 mx-1" />
 
             <button
@@ -4309,46 +4387,130 @@ export default function MapView() {
                 exit={{ y: 40, opacity: 0 }}
                 className={`absolute bottom-[74px] md:bottom-3 left-2.5 ${
                   activeTab ? 'md:left-[472px]' : 'md:left-[88px]'
-                } right-14 z-[1000] sftm-glass rounded-[26px] p-4 flex flex-col lg:flex-row gap-4 max-h-[320px] overflow-y-auto`}
+                } right-14 z-[1000] sftm-glass rounded-[26px] ${
+                  dockDensity === 'compact' ? 'p-3 max-h-[250px]' : 'p-4 max-h-[380px]'
+                } flex flex-col lg:flex-row lg:flex-wrap gap-3.5 overflow-y-auto`}
               >
-                <div className="absolute top-3 right-3 flex items-center gap-1 z-20">
+                <div className="absolute top-3 right-3 flex items-center gap-1.5 z-20">
                   <button
                     onClick={() => setShowWidgetConfig((prev) => !prev)}
-                    className={`p-1 rounded-lg cursor-pointer transition-colors ${
-                      showWidgetConfig ? 'bg-emerald-500/20 text-emerald-300' : 'text-slate-400 hover:text-slate-100'
+                    className={`px-2 py-1 rounded-xl cursor-pointer transition-colors flex items-center gap-1 text-[10px] font-extrabold border ${
+                      showWidgetConfig
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                        : 'bg-slate-900/90 border-white/[0.1] text-slate-300 hover:text-white'
                     }`}
-                    title="Configurer les Widgets (GPSWOX)"
+                    title="Configurer les Widgets SFTMGPS"
                   >
-                    <Settings className="w-4 h-4" />
+                    <Settings className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Widgets</span>
                   </button>
                   <button
                     onClick={() => {
                       setSelectedVehicleId(null);
                       clearHistory();
                     }}
-                    className="text-slate-400 hover:text-slate-100 p-1 cursor-pointer"
+                    className="text-slate-400 hover:text-rose-300 p-1 rounded-lg bg-slate-900/80 border border-white/[0.08] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 {showWidgetConfig && (
-                  <div className="absolute top-10 right-3 z-30 sftm-glass rounded-2xl p-3 w-52 space-y-1.5 text-xs">
-                    <p className="text-[10px] font-black uppercase text-emerald-300 mb-1">Widgets Actifs</p>
-                    {[
-                      { key: 'graph' as const, label: 'Graphe Vitesse & Fuel' },
-                      { key: 'gprs' as const, label: 'Commandes GPRS' },
-                      { key: 'sensors' as const, label: 'Capteurs & Batterie' },
-                    ].map((w) => (
-                      <label key={w.key} className="flex items-center justify-between cursor-pointer text-slate-200 py-0.5">
-                        <span>{w.label}</span>
-                        <input
-                          type="checkbox"
-                          checked={hudWidgets[w.key]}
-                          onChange={() => toggleHudWidget(w.key)}
-                        />
-                      </label>
-                    ))}
+                  <div className="absolute top-12 right-3 z-30 bg-[#080f1e] border border-emerald-400/35 rounded-2xl p-3.5 w-[285px] space-y-3 text-xs shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
+                      <div>
+                        <p className="text-[11px] font-black uppercase text-emerald-300">Configurer les Widgets</p>
+                        <p className="text-[9px] text-slate-400">Personnalisez votre cockpit télémétrique</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDockDensity((d) => (d === 'pro' ? 'compact' : 'pro'))}
+                        className="px-2 py-1 rounded-lg bg-slate-900 border border-white/[0.1] text-[9px] font-bold text-cyan-300 cursor-pointer"
+                      >
+                        {dockDensity === 'pro' ? 'Mode Pro' : 'Compact'}
+                      </button>
+                    </div>
+
+                    {/* Quick Presets */}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyWidgetPreset({ graph: true, gprs: true, sensors: true, streetView: true, location: true, driver: true })
+                        }
+                        className="px-2 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-extrabold cursor-pointer"
+                      >
+                        Complet (6/6)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyWidgetPreset({ graph: true, gprs: true, sensors: true, streetView: true, location: false, driver: false })
+                        }
+                        className="px-2 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[10px] font-extrabold cursor-pointer"
+                      >
+                        Street View Pro
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyWidgetPreset({ graph: true, gprs: true, sensors: true, streetView: false, location: true, driver: false })
+                        }
+                        className="px-2 py-1.5 rounded-xl bg-slate-900 border border-white/[0.08] text-slate-300 text-[10px] font-bold cursor-pointer"
+                      >
+                        Essentiel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyWidgetPreset({ graph: false, gprs: false, sensors: false, streetView: false, location: false, driver: false })
+                        }
+                        className="px-2 py-1.5 rounded-xl bg-slate-900 border border-white/[0.08] text-slate-400 text-[10px] font-bold cursor-pointer"
+                      >
+                        Minimal
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {[
+                        { key: 'streetView' as const, label: 'Street View 360° Live', desc: 'Vue rue panoramique temps réel' },
+                        { key: 'graph' as const, label: 'Graphe Vitesse & Fuel', desc: 'Courbe télémétrique interactive' },
+                        { key: 'gprs' as const, label: 'Commandes GPRS', desc: 'Coupure moteur, alarme & reboot' },
+                        { key: 'sensors' as const, label: 'Capteurs & Diagnostic', desc: 'Fuel, batterie, GSM, satellites' },
+                        { key: 'location' as const, label: 'Localisation & Cap GPS', desc: 'Adresse, boussole, Waze / Maps' },
+                        { key: 'driver' as const, label: 'Chauffeur & Actions IA', desc: 'Score conduite & raccourcis' },
+                      ].map((w) => {
+                        const on = hudWidgets[w.key];
+                        return (
+                          <button
+                            key={w.key}
+                            type="button"
+                            onClick={() => toggleHudWidget(w.key)}
+                            className={`w-full flex items-center justify-between p-2 rounded-xl border text-left cursor-pointer transition-colors ${
+                              on
+                                ? 'bg-emerald-500/10 border-emerald-400/35 text-white'
+                                : 'bg-slate-950/70 border-white/[0.06] text-slate-400'
+                            }`}
+                          >
+                            <div>
+                              <span className="block text-[11px] font-extrabold">{w.label}</span>
+                              <span className="block text-[9px] text-slate-400">{w.desc}</span>
+                            </div>
+                            <span
+                              className={`w-8 h-4 rounded-full relative transition-colors shrink-0 ${
+                                on ? 'bg-emerald-500' : 'bg-slate-700'
+                              }`}
+                            >
+                              <span
+                                className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${
+                                  on ? 'left-4' : 'left-0.5'
+                                }`}
+                              />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
@@ -4475,22 +4637,144 @@ export default function MapView() {
                   </div>
                 )}
 
-                {/* Col 4: Capteurs & Batterie (GPSWOX Sensors Widget) */}
+                {/* Col 4: Capteurs Pro & Batterie */}
                 {hudWidgets.sensors && (
-                  <div className="min-w-[160px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0 text-[11px]">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Capteurs</h4>
-                    <div className="space-y-1 bg-slate-950/60 p-2 rounded-2xl border border-white/[0.06]">
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Carburant</span>
+                  <div className="min-w-[180px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0 text-[11px]">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <Cpu className="w-3.5 h-3.5 text-cyan-400" /> Capteurs Pro
+                    </h4>
+                    <div className="grid grid-cols-2 gap-1.5 bg-slate-950/60 p-2 rounded-2xl border border-white/[0.06]">
+                      <div>
+                        <span className="text-[9px] text-slate-500 block">Carburant</span>
                         <strong className="text-cyan-300 font-mono">{selectedVehicle.fuel_level ?? '--'} L</strong>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Batterie</span>
+                      <div>
+                        <span className="text-[9px] text-slate-500 block">Batterie</span>
                         <strong className="text-emerald-300 font-mono">{(selectedVehicle as any).battery_level ?? '100'}%</strong>
                       </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-400">Satellites</span>
+                      <div>
+                        <span className="text-[9px] text-slate-500 block">Satellites</span>
                         <strong className="text-slate-200 font-mono">12 GPS</strong>
+                      </div>
+                      <div>
+                        <span className="text-[9px] text-slate-500 block">Signal GSM</span>
+                        <strong className="text-emerald-400 font-mono">4G • 98%</strong>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Col 5: Street View 360° Live Embedded Widget */}
+                {hudWidgets.streetView && (
+                  <div className="min-w-[235px] max-w-[280px] flex-1 space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Compass className="w-3.5 h-3.5" /> Street View 360°
+                      </h4>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={openStreetViewForSelection}
+                          className="px-1.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-200 text-[9px] font-bold hover:bg-amber-500/30 cursor-pointer"
+                          title="Agrandir en fenêtre flottante"
+                        >
+                          Agrandir
+                        </button>
+                        <a
+                          href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${selectedVehicle.latitude},${selectedVehicle.longitude}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-1.5 py-0.5 rounded-lg bg-slate-800 text-slate-200 text-[9px] font-bold hover:text-white"
+                          title="Ouvrir Google Street View"
+                        >
+                          360° ↗
+                        </a>
+                      </div>
+                    </div>
+                    <div className="relative h-[96px] rounded-2xl overflow-hidden border border-amber-400/30 bg-slate-950">
+                      <iframe
+                        title={`Street View ${selectedVehicle.name}`}
+                        src={`https://maps.google.com/maps?q=${selectedVehicle.latitude},${selectedVehicle.longitude}&layer=c&cbll=${selectedVehicle.latitude},${selectedVehicle.longitude}&cbp=11,${Math.round(selectedVehicle.course || 0)},0,0,0&output=svembed`}
+                        className="w-full h-full border-0"
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Col 6: Localisation, Cap & Navigation Widget */}
+                {hudWidgets.location && (
+                  <div className="min-w-[200px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0 text-[11px]">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-emerald-400" /> Localisation GPS
+                    </h4>
+                    <div className="bg-slate-950/60 p-2 rounded-2xl border border-white/[0.06] space-y-1.5">
+                      <p className="text-[10px] text-slate-200 line-clamp-2 leading-snug" title={selectedAddress}>
+                        {selectedAddress || 'Position en cours de géocodage...'}
+                      </p>
+                      <div className="flex items-center justify-between text-[10px] font-mono text-cyan-300">
+                        <span>
+                          {selectedVehicle.latitude.toFixed(5)}, {selectedVehicle.longitude.toFixed(5)}
+                        </span>
+                        <span className="text-emerald-300 font-bold">
+                          {Math.round(selectedVehicle.course || 0)}°
+                        </span>
+                      </div>
+                      <div className="flex gap-1.5 pt-0.5">
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${selectedVehicle.latitude},${selectedVehicle.longitude}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex-1 text-center py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[9px] font-bold hover:bg-emerald-500/25"
+                        >
+                          Google Maps
+                        </a>
+                        <a
+                          href={`https://waze.com/ul?ll=${selectedVehicle.latitude},${selectedVehicle.longitude}&navigate=yes`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="flex-1 text-center py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[9px] font-bold hover:bg-cyan-500/25"
+                        >
+                          Waze ↗
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Col 7: Chauffeur & Actions Rapides Widget */}
+                {hudWidgets.driver && (
+                  <div className="min-w-[185px] space-y-1.5 border-t lg:border-t-0 lg:border-l border-white/[0.07] lg:pl-4 pt-3 lg:pt-0 text-[11px]">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-purple-400" /> Chauffeur &amp; IA
+                    </h4>
+                    <div className="bg-slate-950/60 p-2 rounded-2xl border border-white/[0.06] space-y-1.5">
+                      <div className="flex justify-between text-[10px]">
+                        <span className="text-slate-400">Alertes actives</span>
+                        <strong className="text-rose-400 font-mono">
+                          {alerts.filter((a) => !a.resolved && a.vehicle_id === selectedVehicle.vehicleId).length}
+                        </strong>
+                      </div>
+                      <div className="flex justify-between text-[10px]">
+                        <span className="text-slate-400">Mode Caméra</span>
+                        <strong className="text-emerald-300 uppercase">{cameraMode}</strong>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => openSmartTab('history')}
+                          className="py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[9px] font-bold cursor-pointer"
+                        >
+                          Replay
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openSmartTab('diagnostic')}
+                          className="py-1 rounded-lg bg-purple-500/15 border border-purple-400/30 text-purple-300 text-[9px] font-bold cursor-pointer"
+                        >
+                          Diagnostic
+                        </button>
                       </div>
                     </div>
                   </div>

@@ -31,6 +31,10 @@ import {
   Compass,
   ShieldAlert,
   TrendingUp,
+  Bookmark,
+  Trash2,
+  SlidersHorizontal,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 interface ReportDef {
@@ -52,6 +56,33 @@ const REPORT_CATEGORIES = [
   'Carburant & Finance',
   'Zones & Alertes',
   'Odomètre & Flotte',
+];
+
+const REPORT_PACKS: { id: string; label: string; color: string; reports: string[] }[] = [
+  {
+    id: 'direction',
+    label: 'Pack Direction',
+    color: 'text-emerald-300 border-emerald-400/30 bg-emerald-500/10',
+    reports: ['general', 'fuel', 'pnl', 'eco_co2'],
+  },
+  {
+    id: 'securite',
+    label: 'Sécurité & Radars',
+    color: 'text-rose-300 border-rose-400/30 bg-rose-500/10',
+    reports: ['radars', 'overspeeds', 'rag_driver', 'events'],
+  },
+  {
+    id: 'exploitation',
+    label: 'Exploitation',
+    color: 'text-cyan-300 border-cyan-400/30 bg-cyan-500/10',
+    reports: ['travel_sheet', 'drives_stops', 'drive_time', 'odometer'],
+  },
+  {
+    id: 'conformite',
+    label: 'Conformité & Froid',
+    color: 'text-amber-300 border-amber-400/30 bg-amber-500/10',
+    reports: ['maintenance', 'documents', 'cold_chain'],
+  },
 ];
 
 const REPORT_CATALOG: ReportDef[] = [
@@ -481,6 +512,45 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  // Executive PDF Options & Saved Templates
+  const [showPdfOptions, setShowPdfOptions] = useState(false);
+  const [pdfCompany, setPdfCompany] = useState<string>(() =>
+    typeof window !== 'undefined' ? localStorage.getItem('sftm_pdf_company') || 'SFTMGPS Enterprise' : 'SFTMGPS Enterprise',
+  );
+  const [pdfOrientation, setPdfOrientation] = useState<'portrait' | 'landscape'>('portrait');
+  const [pdfShowCharts, setPdfShowCharts] = useState(true);
+  const [pdfShowSignatures, setPdfShowSignatures] = useState(true);
+  const [savedTemplates, setSavedTemplates] = useState<{ id: string; name: string; reports: string[] }[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem('sftm_report_templates');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [templateName, setTemplateName] = useState('');
+
+  const saveCurrentTemplate = () => {
+    const clean = templateName.trim();
+    if (!clean || selectedReports.length === 0) return notify('Donnez un nom au modèle et sélectionnez au moins 1 rapport.');
+    const next = [...savedTemplates, { id: `tpl_${Date.now()}`, name: clean, reports: [...selectedReports] }];
+    setSavedTemplates(next);
+    setTemplateName('');
+    try {
+      localStorage.setItem('sftm_report_templates', JSON.stringify(next));
+    } catch {}
+    notify(`Modèle "${clean}" sauvegardé !`);
+  };
+
+  const deleteTemplate = (id: string) => {
+    const next = savedTemplates.filter((t) => t.id !== id);
+    setSavedTemplates(next);
+    try {
+      localStorage.setItem('sftm_report_templates', JSON.stringify(next));
+    } catch {}
+  };
+
   // Scheduled Reports state
   const [scheduledList, setScheduledList] = useState<any[]>([]);
   const [schedForm, setSchedForm] = useState({
@@ -862,41 +932,74 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
 
   const handlePrintExecutivePdf = () => {
     if (sections.length === 0) return notify('Générez d’abord les rapports avant d’exporter en PDF.');
-    const w = window.open('', '_blank', 'width=1024,height=800');
+    const w = window.open('', '_blank', 'width=1100,height=860');
     if (!w) return notify('Veuillez autoriser les fenêtres pop-up pour exporter le PDF.');
 
     const refCode = `SFTM-RPT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(1000 + Math.random() * 9000)}`;
     const vehLabel = targetVehicle ? `${targetVehicle.name} (${targetVehicle.license_plate || ''})` : `Toute la Flotte (${vehiclesList.length} véhicules)`;
+    const totalRows = sections.reduce((sum, s) => sum + s.rows.length, 0);
+
+    const formatCellBadge = (cell: string) => {
+      const safe = escapeHtml(cell);
+      const low = cell.toLowerCase();
+      if (low.includes('alerte') || low.includes('hors seuil') || low === 'active' || /^\+\d+\s*km\/h/.test(low)) {
+        return `<span class="badge badge-red">${safe}</span>`;
+      }
+      if (low === 'résolue' || low === 'conforme' || low === 'nominal' || low === 'en mouvement' || low === 'ok') {
+        return `<span class="badge badge-green">${safe}</span>`;
+      }
+      if (low === 'ralenti' || low === 'planifié' || low.includes('arrêt')) {
+        return `<span class="badge badge-amber">${safe}</span>`;
+      }
+      return safe;
+    };
 
     const sectionsHtml = sections
       .map((sec, idx) => {
-        const chartHtml = sec.chart && sec.chart.items.length > 0
-          ? (() => {
-              const maxV = Math.max(1, ...sec.chart.items.map((x) => Math.abs(x.value)));
-              const svgH = sec.chart.items.length * 22 + 12;
-              const bars = sec.chart.items
-                .map((it, i) => {
-                  const y = i * 22 + 6;
-                  const bw = Math.max(4, Math.round((Math.abs(it.value) / maxV) * 280));
-                  return `<text x="4" y="${y + 11}" font-size="9.5" fill="#334155" font-weight="700">${escapeHtml(it.label)}</text>
-                          <rect x="145" y="${y + 1}" width="${bw}" height="12" rx="4" fill="#0ea5e9"/>
-                          <text x="${151 + bw}" y="${y + 11}" font-size="9.5" fill="#0f172a" font-weight="800">${escapeHtml(it.value)}</text>`;
-                })
-                .join('');
-              return `<div class="chart-box"><div class="chart-title">Graphique : ${escapeHtml(sec.chart.colLabel)}</div><svg width="100%" height="${svgH}" viewBox="0 0 520 ${svgH}">${bars}</svg></div>`;
-            })()
-          : '';
+        const chartHtml =
+          pdfShowCharts && sec.chart && sec.chart.items.length > 0
+            ? (() => {
+                const maxV = Math.max(1, ...sec.chart.items.map((x) => Math.abs(x.value)));
+                const svgH = sec.chart.items.length * 24 + 14;
+                const bars = sec.chart.items
+                  .map((it, i) => {
+                    const y = i * 24 + 6;
+                    const bw = Math.max(6, Math.round((Math.abs(it.value) / maxV) * 290));
+                    const pct = Math.round((Math.abs(it.value) / maxV) * 100);
+                    return `<text x="4" y="${y + 12}" font-size="9.5" fill="#1e293b" font-weight="700">${escapeHtml(it.label)}</text>
+                            <rect x="150" y="${y + 2}" width="290" height="13" rx="6" fill="#f1f5f9"/>
+                            <rect x="150" y="${y + 2}" width="${bw}" height="13" rx="6" fill="url(#sftmBarGrad)"/>
+                            <text x="448" y="${y + 12}" font-size="9.5" fill="#0f172a" font-weight="800">${escapeHtml(it.value)} (${pct}%)</text>`;
+                  })
+                  .join('');
+                return `<div class="chart-box">
+                  <div class="chart-title">Analyse Visuelle • ${escapeHtml(sec.chart.colLabel)}</div>
+                  <svg width="100%" height="${svgH}" viewBox="0 0 530 ${svgH}">
+                    <defs>
+                      <linearGradient id="sftmBarGrad" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stop-color="#0ea5e9"/>
+                        <stop offset="100%" stop-color="#10b981"/>
+                      </linearGradient>
+                    </defs>
+                    ${bars}
+                  </svg>
+                </div>`;
+              })()
+            : '';
         return `
       <section class="rpt-section">
         <div class="sec-head">
           <span class="sec-num">${String(idx + 1).padStart(2, '0')}</span>
-          <h2>${escapeHtml(sec.title)}</h2>
+          <div>
+            <h2>${escapeHtml(sec.title)}</h2>
+            <div class="sec-sub">${sec.rows.length} entrée(s) analysée(s) • ${escapeHtml(vehLabel)}</div>
+          </div>
         </div>
         <div class="kpi-grid">
           ${sec.kpis
             .map(
               (k) => `
-            <div class="kpi-box">
+            <div class="kpi-box" style="border-top: 3px solid ${k.tone || '#0ea5e9'}">
               <div class="kpi-lbl">${escapeHtml(k.label)}</div>
               <div class="kpi-val" style="color:${k.tone || '#0f172a'}">${escapeHtml(k.value)}</div>
             </div>`,
@@ -912,7 +1015,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
             ${sec.rows
               .map(
                 (r) =>
-                  `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`,
+                  `<tr>${r.map((cell) => `<td>${formatCellBadge(cell)}</td>`).join('')}</tr>`,
               )
               .join('')}
           </tbody>
@@ -922,60 +1025,121 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
       })
       .join('');
 
+    const signaturesHtml = pdfShowSignatures
+      ? `<div class="sig-grid">
+          <div class="sig-box">
+            <div class="sig-title">Visa Responsable Parc &amp; Exploitation</div>
+            <div class="sig-line">Nom, signature &amp; cachet</div>
+          </div>
+          <div class="sig-box">
+            <div class="sig-title">Visa Direction Générale</div>
+            <div class="sig-line">Approuvé le ____ / ____ / ________</div>
+          </div>
+        </div>`
+      : '';
+
     w.document.write(`<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8" />
-<title>Rapport Officiel SFTMGPS — ${escapeHtml(refCode)}</title>
+<title>Rapport Officiel ${escapeHtml(pdfCompany)} — ${escapeHtml(refCode)}</title>
 <style>
-  @page { size: A4 portrait; margin: 13mm; }
+  @page { size: A4 ${pdfOrientation}; margin: 12mm; }
   * { box-sizing: border-box; }
-  body { font-family: 'Segoe UI', Inter, Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 11px; line-height: 1.45; background: #fff; }
-  .cover { background: linear-gradient(135deg, #040b18 0%, #0b2238 60%, #064e3b 100%); color: #fff; padding: 22px 26px; border-radius: 14px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; }
-  .brand { font-size: 22px; font-weight: 900; letter-spacing: -0.5px; }
+  body { font-family: 'Segoe UI', Inter, -apple-system, Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 10.5px; line-height: 1.45; background: #fff; }
+  .cover { background: linear-gradient(135deg, #030712 0%, #0b2239 55%, #065f46 100%); color: #fff; padding: 22px 26px; border-radius: 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .brand-row { display: flex; align-items: center; gap: 12px; }
+  .logo-badge { width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #10b981, #06b6d4); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; color: #030712; }
+  .brand { font-size: 21px; font-weight: 900; letter-spacing: -0.4px; }
   .brand span { color: #34d399; }
-  .subtitle { font-size: 10px; text-transform: uppercase; letter-spacing: 2px; color: #94a3b8; margin-top: 2px; }
-  .meta { text-align: right; font-size: 10.5px; color: #cbd5e1; line-height: 1.6; }
+  .subtitle { font-size: 9.5px; text-transform: uppercase; letter-spacing: 1.8px; color: #94a3b8; margin-top: 2px; }
+  .meta { text-align: right; font-size: 10px; color: #cbd5e1; line-height: 1.65; background: rgba(255,255,255,0.06); padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); }
   .meta strong { color: #fff; }
-  .rpt-section { margin-bottom: 20px; page-break-inside: avoid; }
-  .sec-head { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 10px; }
-  .sec-num { background: #10b981; color: #04101f; font-weight: 900; font-size: 11px; padding: 3px 8px; border-radius: 6px; }
-  .sec-head h2 { margin: 0; font-size: 14px; font-weight: 800; color: #0f172a; }
-  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
-  .kpi-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; }
-  .kpi-lbl { font-size: 9px; text-transform: uppercase; font-weight: 700; color: #64748b; }
-  .kpi-val { font-size: 15px; font-weight: 900; margin-top: 2px; }
-  .chart-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: #fff; }
-  .chart-title { font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #0e7490; margin-bottom: 6px; }
-  table { width: 100%; border-collapse: collapse; font-size: 10px; }
-  thead th { background: #0f172a; color: #f8fafc; text-align: left; padding: 7px 8px; font-weight: 700; text-transform: uppercase; font-size: 9px; letter-spacing: 0.4px; }
-  tbody td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; color: #1e293b; }
+  .exec-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 18px; }
+  .exec-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+  .exec-card label { display: block; font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; font-weight: 800; }
+  .exec-card strong { display: block; font-size: 14px; font-weight: 900; color: #0f172a; margin-top: 2px; }
+  .rpt-section { margin-bottom: 22px; page-break-inside: avoid; }
+  .sec-head { display: flex; align-items: center; gap: 10px; border-bottom: 2px solid #0f172a; padding-bottom: 7px; margin-bottom: 10px; }
+  .sec-num { background: linear-gradient(135deg, #10b981, #06b6d4); color: #030712; font-weight: 900; font-size: 11px; padding: 4px 9px; border-radius: 7px; }
+  .sec-head h2 { margin: 0; font-size: 13.5px; font-weight: 900; color: #0f172a; }
+  .sec-sub { font-size: 9px; color: #64748b; margin-top: 1px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 11px; }
+  .kpi-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 11px; }
+  .kpi-lbl { font-size: 8.5px; text-transform: uppercase; font-weight: 800; color: #64748b; }
+  .kpi-val { font-size: 14.5px; font-weight: 900; margin-top: 2px; }
+  .chart-box { border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; background: #fff; }
+  .chart-title { font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #0e7490; margin-bottom: 6px; letter-spacing: 0.4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.8px; border-radius: 8px; overflow: hidden; }
+  thead th { background: #0f172a; color: #f8fafc; text-align: left; padding: 7px 8px; font-weight: 800; text-transform: uppercase; font-size: 8.5px; letter-spacing: 0.4px; }
+  tbody td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; color: #1e293b; vertical-align: middle; }
   tbody tr:nth-child(even) { background: #f8fafc; }
-  .footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; font-size: 9.5px; color: #64748b; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 8.5px; font-weight: 800; }
+  .badge-red { background: #ffe4e6; color: #be123c; }
+  .badge-green { background: #d1fae5; color: #047857; }
+  .badge-amber { background: #fef3c7; color: #b45309; }
+  .sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 22px; page-break-inside: avoid; }
+  .sig-box { border: 1px dashed #94a3b8; border-radius: 10px; padding: 12px 14px; min-height: 76px; display: flex; flex-direction: column; justify-content: space-between; background: #f8fafc; }
+  .sig-title { font-size: 9.5px; font-weight: 800; text-transform: uppercase; color: #334155; }
+  .sig-line { font-size: 9px; color: #64748b; border-top: 1px solid #cbd5e1; padding-top: 5px; margin-top: 28px; }
+  .footer { margin-top: 18px; padding-top: 10px; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; font-size: 9px; color: #64748b; }
 </style>
 </head>
 <body>
   <div class="cover">
-    <div>
-      <div class="brand">SFTM<span>GPS</span></div>
-      <div class="subtitle">Rapport Analytique Officiel • Gestion de Flotte Enterprise</div>
+    <div class="brand-row">
+      <div class="logo-badge">SF</div>
+      <div>
+        <div class="brand">${escapeHtml(pdfCompany)} <span>• SFTMGPS</span></div>
+        <div class="subtitle">Dossier Analytique Officiel • Télématique &amp; Gestion de Flotte</div>
+      </div>
     </div>
     <div class="meta">
       <div>Réf : <strong>${escapeHtml(refCode)}</strong></div>
       <div>Périmètre : <strong>${escapeHtml(vehLabel)}</strong></div>
-      <div>Période : <strong>${days} derniers jours</strong> • Seuil : <strong>${speedLimit} km/h</strong></div>
+      <div>Période : <strong>${escapeHtml(reportFrom)} → ${escapeHtml(reportTo)}</strong></div>
       <div>Généré le : <strong>${escapeHtml(generatedAt || new Date().toLocaleString('fr-FR'))}</strong></div>
     </div>
   </div>
+  <div class="exec-strip">
+    <div class="exec-card"><label>Modules Inclus</label><strong>${sections.length} Rapport(s)</strong></div>
+    <div class="exec-card"><label>Lignes Analysées</label><strong>${totalRows.toLocaleString('fr-FR')}</strong></div>
+    <div class="exec-card"><label>Seuil Vitesse</label><strong>${speedLimit} km/h</strong></div>
+    <div class="exec-card"><label>Arrêt Minimal</label><strong>${minStop} min</strong></div>
+  </div>
   ${sectionsHtml}
+  ${signaturesHtml}
   <div class="footer">
-    <span>Document généré automatiquement par la plateforme SFTMGPS Enterprise</span>
-    <span>${sections.length} module(s) inclus • Confidentiel</span>
+    <span>Document officiel généré par SFTMGPS Enterprise • ${escapeHtml(pdfCompany)}</span>
+    <span>Réf. ${escapeHtml(refCode)} • Confidentiel</span>
   </div>
   <script>setTimeout(() => { window.print(); }, 350);</script>
 </body>
 </html>`);
     w.document.close();
+  };
+
+  const handleExportExcelAll = () => {
+    if (sections.length === 0) return notify('Générez les rapports avant d’exporter en Excel.');
+    const tablesHtml = sections
+      .map(
+        (sec) => `
+        <h3>${escapeHtml(sec.title)}</h3>
+        <table border="1" cellspacing="0" cellpadding="4">
+          <thead><tr style="background:#0f172a;color:#fff">${sec.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+          <tbody>${sec.rows.map((r) => `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table><br/>`,
+      )
+      .join('');
+    const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"/></head><body>${tablesHtml}</body></html>`;
+    const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sftmgps-rapports-${new Date().toISOString().slice(0, 10)}.xls`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify('Export Excel (.xls) téléchargé !');
   };
 
   const handleExportCsvAll = () => {
@@ -1143,6 +1307,69 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                 </div>
               </div>
 
+              {/* Quick Executive Packs & Saved Templates */}
+              <div className="space-y-2 p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
+                <span className="text-[10px] font-black uppercase text-cyan-300 block">Packs Rapides (1 clic)</span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {REPORT_PACKS.map((pk) => (
+                    <button
+                      key={pk.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedReports(pk.reports);
+                        notify(`Pack "${pk.label}" sélectionné (${pk.reports.length} rapports)`);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-extrabold text-left cursor-pointer hover:brightness-125 ${pk.color}`}
+                    >
+                      {pk.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-1.5 pt-1">
+                  <input
+                    value={templateName}
+                    onChange={(e) => setTemplateName(e.target.value)}
+                    placeholder="Sauver sélection (ex: Client A)"
+                    className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1 text-[10px] text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={saveCurrentTemplate}
+                    className="px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Bookmark className="w-3 h-3" /> Sauver
+                  </button>
+                </div>
+                {savedTemplates.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {savedTemplates.map((tpl) => (
+                      <span
+                        key={tpl.id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 border border-white/[0.1] text-[10px] text-slate-200"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedReports(tpl.reports);
+                            notify(`Modèle "${tpl.name}" chargé`);
+                          }}
+                          className="hover:text-emerald-300 font-bold cursor-pointer"
+                        >
+                          {tpl.name} ({tpl.reports.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteTemplate(tpl.id)}
+                          className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                        >
+                          <Trash2 className="w-2.5 h-2.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Multi-Select Header + Search + Category Pills */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -1308,11 +1535,30 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setShowPdfOptions((v) => !v)}
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
+                      showPdfOptions
+                        ? 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
+                        : 'bg-white/[0.06] border-white/[0.08] text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" /> Options PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportExcelAll}
+                    disabled={sections.length === 0}
+                    className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 disabled:opacity-40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleExportCsvAll}
                     disabled={sections.length === 0}
-                    className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] disabled:opacity-40 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] disabled:opacity-40 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5" /> Exporter CSV
+                    <Download className="w-3.5 h-3.5" /> CSV
                   </button>
                   <button
                     type="button"
@@ -1320,10 +1566,55 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     disabled={sections.length === 0}
                     className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:brightness-110 disabled:opacity-40 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shadow"
                   >
-                    <Printer className="w-3.5 h-3.5" /> Exporter PDF Professionnel
+                    <Printer className="w-3.5 h-3.5" /> Exporter PDF Pro
                   </button>
                 </div>
               </div>
+
+              {showPdfOptions && (
+                <div className="px-5 py-3 border-b border-white/[0.08] bg-[#060b16] grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs items-center">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Société / En-tête PDF</label>
+                    <input
+                      value={pdfCompany}
+                      onChange={(e) => {
+                        setPdfCompany(e.target.value);
+                        try {
+                          localStorage.setItem('sftm_pdf_company', e.target.value);
+                        } catch {}
+                      }}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Orientation A4</label>
+                    <select
+                      value={pdfOrientation}
+                      onChange={(e) => setPdfOrientation(e.target.value as 'portrait' | 'landscape')}
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-white text-xs"
+                    >
+                      <option value="portrait">Portrait (Vertical)</option>
+                      <option value="landscape">Paysage (Large Tableaux)</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-200 font-bold pt-4">
+                    <input
+                      type="checkbox"
+                      checked={pdfShowCharts}
+                      onChange={(e) => setPdfShowCharts(e.target.checked)}
+                    />
+                    Inclure Graphiques SVG
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer text-slate-200 font-bold pt-4">
+                    <input
+                      type="checkbox"
+                      checked={pdfShowSignatures}
+                      onChange={(e) => setPdfShowSignatures(e.target.checked)}
+                    />
+                    Zones Signature &amp; Visa
+                  </label>
+                </div>
+              )}
 
               <div className="flex-1 overflow-y-auto p-5 space-y-5">
                 {sections.length === 0 ? (

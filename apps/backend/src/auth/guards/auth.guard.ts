@@ -64,26 +64,33 @@ export class AuthGuard implements CanActivate {
         );
       }
 
-      // Enforce automatic SaaS suspension on active API sessions as well
+      // Enforce automatic SaaS suspension on active API sessions via tenants.settings JSONB
       try {
         const t = await this.db.queryOne<{
           id: string;
-          billing_status: string | null;
-          expires_at: string | null;
-          auto_suspend: boolean | null;
+          subscription_status: string | null;
+          settings: any;
         }>(
-          `SELECT id, billing_status, expires_at, auto_suspend FROM public.tenants WHERE id = $1 LIMIT 1`,
+          `SELECT id, subscription_status, settings FROM public.tenants WHERE id = $1 LIMIT 1`,
           [profile.tenant_id],
         );
         if (t) {
-          const expired =
-            t.auto_suspend !== false &&
-            t.expires_at &&
-            new Date(t.expires_at).getTime() < Date.now();
-          if (expired && t.billing_status !== 'suspended') {
-            await this.db.query(`UPDATE public.tenants SET billing_status = 'suspended' WHERE id = $1`, [t.id]);
+          const saas = (t.settings && typeof t.settings === 'object' ? t.settings.saas : null) || {};
+          const billingStatus = saas.billing_status || t.subscription_status || 'active';
+          const autoSuspend = saas.auto_suspend !== false;
+          const expiresAt = saas.expires_at ? new Date(saas.expires_at).getTime() : null;
+          const expired = Boolean(autoSuspend && expiresAt && !isNaN(expiresAt) && expiresAt < Date.now());
+          if (expired && billingStatus !== 'suspended') {
+            const nextSettings = {
+              ...(t.settings || {}),
+              saas: { ...saas, billing_status: 'suspended' },
+            };
+            await this.db.query(
+              `UPDATE public.tenants SET subscription_status = 'suspended', settings = $1::jsonb WHERE id = $2`,
+              [JSON.stringify(nextSettings), t.id],
+            );
           }
-          if (t.billing_status === 'suspended' || expired) {
+          if (billingStatus === 'suspended' || expired) {
             throw new UnauthorizedException(
               'Compte suspendu : abonnement expiré. Contactez votre revendeur SFTMGPS.',
             );

@@ -926,65 +926,101 @@ export class FleetToolsService {
     };
   }
 
-  // ─── 15. Multi-Tier SaaS Reseller & Sub-Reseller Management (GPSWOX Style, Offline Billing) ─
+  // ─── 15. Multi-Tier SaaS Reseller & Sub-Reseller Management (JSONB-backed, 0 ALTER TABLE needed) ─
   private hashResellerPassword(password: string): string {
     const salt = randomBytes(16).toString('hex');
     const hash = scryptSync(password, salt, 64).toString('hex');
     return `${salt}:${hash}`;
   }
 
+  private extractSaasMeta(t: any) {
+    const saas = (t?.settings && typeof t.settings === 'object' ? t.settings.saas : null) || {};
+    return {
+      parent_tenant_id: saas.parent_tenant_id || null,
+      account_type: saas.account_type || 'reseller',
+      plan_name: saas.plan_name || 'Enterprise',
+      max_devices: Number(saas.max_devices ?? 50),
+      max_sub_accounts: Number(saas.max_sub_accounts ?? 50),
+      expires_at: saas.expires_at || null,
+      billing_status: saas.billing_status || (t?.subscription_status === 'suspended' ? 'suspended' : 'active'),
+      auto_suspend: saas.auto_suspend !== false,
+      billing_notes: saas.billing_notes || null,
+      contact_phone: saas.contact_phone || null,
+    };
+  }
+
   async getResellerTree(tenantId: string) {
-    // 1. Auto-suspend any expired accounts where auto_suspend is enabled
-    try {
-      await this.db.query(
-        `UPDATE public.tenants
-         SET billing_status = 'suspended'
-         WHERE auto_suspend = true
-           AND expires_at IS NOT NULL
-           AND expires_at < now()
-           AND billing_status != 'suspended'`,
-      );
-    } catch {}
-
-    const myTenant = await this.db.queryOne<any>(
-      `SELECT t.id, t.name, t.subdomain, t.plan_name, t.max_devices, t.max_sub_accounts,
-              t.expires_at, t.billing_status, t.account_type, t.auto_suspend,
-              (SELECT COUNT(*)::int FROM public.vehicles v WHERE v.tenant_id = t.id AND v.deleted_at IS NULL) AS used_devices,
-              (SELECT COUNT(*)::int FROM public.tenants c WHERE c.parent_tenant_id = t.id AND c.deleted_at IS NULL) AS direct_children
-       FROM public.tenants t WHERE t.id = $1 LIMIT 1`,
-      [tenantId],
-    );
-
-    const { rows: accounts } = await this.db.query<any>(
-      `WITH RECURSIVE tree AS (
-         SELECT t.id, t.name, t.subdomain, t.parent_tenant_id, t.account_type, t.plan_name,
-                t.max_devices, t.max_sub_accounts, t.expires_at, t.billing_status,
-                t.auto_suspend, t.billing_notes, t.contact_phone, t.created_at,
-                1 AS depth
-         FROM public.tenants t
-         WHERE t.parent_tenant_id = $1 AND t.deleted_at IS NULL
-         UNION ALL
-         SELECT c.id, c.name, c.subdomain, c.parent_tenant_id, c.account_type, c.plan_name,
-                c.max_devices, c.max_sub_accounts, c.expires_at, c.billing_status,
-                c.auto_suspend, c.billing_notes, c.contact_phone, c.created_at,
-                tr.depth + 1
-         FROM public.tenants c
-         JOIN tree tr ON c.parent_tenant_id = tr.id
-         WHERE c.deleted_at IS NULL AND tr.depth < 4
-       )
-       SELECT tr.*,
-              pt.name AS parent_name,
+    const { rows: allTenants } = await this.db.query<any>(
+      `SELECT t.id, t.name, t.subdomain, t.subscription_status, t.settings, t.created_at,
               (SELECT u.email FROM public.profiles p JOIN public.users u ON u.id = p.id
-               WHERE p.tenant_id = tr.id AND p.deleted_at IS NULL ORDER BY p.created_at ASC LIMIT 1) AS admin_email,
-              (SELECT COUNT(*)::int FROM public.vehicles v WHERE v.tenant_id = tr.id AND v.deleted_at IS NULL) AS used_devices,
-              (SELECT COUNT(*)::int FROM public.tenants sc WHERE sc.parent_tenant_id = tr.id AND sc.deleted_at IS NULL) AS sub_count
-       FROM tree tr
-       LEFT JOIN public.tenants pt ON pt.id = tr.parent_tenant_id
-       ORDER BY tr.depth ASC, tr.created_at DESC`,
-      [tenantId],
+               WHERE p.tenant_id = t.id AND p.deleted_at IS NULL ORDER BY p.created_at ASC LIMIT 1) AS admin_email,
+              (SELECT COUNT(*)::int FROM public.vehicles v WHERE v.tenant_id = t.id AND v.deleted_at IS NULL) AS used_devices
+       FROM public.tenants t
+       WHERE t.deleted_at IS NULL
+       ORDER BY t.created_at DESC`,
     );
 
     const nowMs = Date.now();
+    const byId = new Map<string, any>();
+    for (const row of allTenants) {
+      const meta = this.extractSaasMeta(row);
+      // Auto-suspend expired accounts if auto_suspend is enabled
+      if (
+        meta.auto_suspend &&
+        meta.expires_at &&
+        new Date(meta.expires_at).getTime() < nowMs &&
+        meta.billing_status !== 'suspended'
+      ) {
+        meta.billing_status = 'suspended';
+        const nextSettings = { ...(row.settings || {}), saas: { ...(row.settings?.saas || {}), billing_status: 'suspended' } };
+        this.db
+          .query(`UPDATE public.tenants SET subscription_status = 'suspended', settings = $1::jsonb WHERE id = $2`, [
+            JSON.stringify(nextSettings),
+            row.id,
+          ])
+          .catch(() => {});
+      }
+      byId.set(row.id, {
+        id: row.id,
+        name: row.name,
+        subdomain: row.subdomain,
+        created_at: row.created_at,
+        admin_email: row.admin_email,
+        used_devices: Number(row.used_devices || 0),
+        ...meta,
+      });
+    }
+
+    // Build recursive subtree under caller tenantId
+    const childrenByParent = new Map<string, any[]>();
+    for (const item of byId.values()) {
+      if (item.parent_tenant_id) {
+        if (!childrenByParent.has(item.parent_tenant_id)) childrenByParent.set(item.parent_tenant_id, []);
+        childrenByParent.get(item.parent_tenant_id)!.push(item);
+      }
+    }
+
+    const accounts: any[] = [];
+    const walk = (parentId: string, depth: number) => {
+      if (depth > 4) return;
+      const kids = childrenByParent.get(parentId) || [];
+      for (const kid of kids) {
+        accounts.push({
+          ...kid,
+          depth,
+          parent_name: byId.get(parentId)?.name || 'Admin',
+          sub_count: (childrenByParent.get(kid.id) || []).length,
+        });
+        walk(kid.id, depth + 1);
+      }
+    };
+    walk(tenantId, 1);
+
+    const myNode = byId.get(tenantId);
+    const myTenant = myNode
+      ? { ...myNode, direct_children: (childrenByParent.get(tenantId) || []).length }
+      : null;
+
     const soonMs = nowMs + 7 * 86400 * 1000;
     const stats = {
       totalAccounts: accounts.length,
@@ -1007,6 +1043,32 @@ export class FleetToolsService {
     return { myTenant, accounts, stats };
   }
 
+  private async getDescendantIds(callerTenantId: string): Promise<Set<string>> {
+    const { rows } = await this.db.query<any>(
+      `SELECT id, settings FROM public.tenants WHERE deleted_at IS NULL`,
+    );
+    const childrenByParent = new Map<string, string[]>();
+    for (const r of rows) {
+      const p = r?.settings?.saas?.parent_tenant_id;
+      if (p) {
+        if (!childrenByParent.has(p)) childrenByParent.set(p, []);
+        childrenByParent.get(p)!.push(r.id);
+      }
+    }
+    const found = new Set<string>();
+    const stack = [callerTenantId];
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      for (const kid of childrenByParent.get(cur) || []) {
+        if (!found.has(kid)) {
+          found.add(kid);
+          stack.push(kid);
+        }
+      }
+    }
+    return found;
+  }
+
   async createSubAccount(callerTenantId: string, dto: any) {
     const name = String(dto?.name || '').trim();
     const email = String(dto?.email || '').trim().toLowerCase();
@@ -1020,29 +1082,25 @@ export class FleetToolsService {
       : 'client';
     const targetParentId = dto?.parent_tenant_id || callerTenantId;
 
-    // Verify caller owns targetParentId (either caller itself or descendant)
     if (targetParentId !== callerTenantId) {
-      const check = await this.db.queryOne(
-        `WITH RECURSIVE tree AS (
-           SELECT id FROM public.tenants WHERE id = $1
-           UNION ALL
-           SELECT t.id FROM public.tenants t JOIN tree tr ON t.parent_tenant_id = tr.id
-         )
-         SELECT id FROM tree WHERE id = $2 LIMIT 1`,
-        [callerTenantId, targetParentId],
-      );
-      if (!check) throw new BadRequestException('Revendeur parent non autorisé.');
+      const descendants = await this.getDescendantIds(callerTenantId);
+      if (!descendants.has(targetParentId)) {
+        throw new BadRequestException('Revendeur parent non autorisé.');
+      }
     }
 
     const parentRow = await this.db.queryOne<any>(
-      `SELECT id, max_sub_accounts,
-              (SELECT COUNT(*)::int FROM public.tenants c WHERE c.parent_tenant_id = $1 AND c.deleted_at IS NULL) AS sub_count
-       FROM public.tenants WHERE id = $1`,
+      `SELECT id, settings FROM public.tenants WHERE id = $1 LIMIT 1`,
       [targetParentId],
     );
-    if (parentRow && Number(parentRow.sub_count) >= Number(parentRow.max_sub_accounts || 50)) {
+    const parentMeta = this.extractSaasMeta(parentRow);
+    const { rows: allTenants } = await this.db.query<any>(
+      `SELECT id, settings FROM public.tenants WHERE deleted_at IS NULL`,
+    );
+    const directCount = allTenants.filter((t) => t?.settings?.saas?.parent_tenant_id === targetParentId).length;
+    if (directCount >= parentMeta.max_sub_accounts) {
       throw new BadRequestException(
-        `Quota atteint : maximum ${parentRow.max_sub_accounts} sous-comptes autorisés pour ce revendeur.`,
+        `Quota atteint : maximum ${parentMeta.max_sub_accounts} sous-comptes autorisés pour ce revendeur.`,
       );
     }
 
@@ -1056,6 +1114,21 @@ export class FleetToolsService {
     const subdomain = `${subdomainBase}-${randomBytes(3).toString('hex')}`;
     const passwordHash = this.hashResellerPassword(password);
 
+    const saasSettings = {
+      saas: {
+        parent_tenant_id: targetParentId,
+        account_type: accountType,
+        plan_name: String(dto?.plan_name || (accountType === 'client' ? 'Standard' : 'Revendeur Pro')),
+        max_devices: maxDevices,
+        max_sub_accounts: maxSubAccounts,
+        expires_at: expiresAt,
+        billing_status: 'active',
+        auto_suspend: dto?.auto_suspend !== false,
+        billing_notes: dto?.billing_notes ? String(dto.billing_notes) : null,
+        contact_phone: dto?.contact_phone ? String(dto.contact_phone) : null,
+      },
+    };
+
     return this.db.transaction(async (client) => {
       const existingEmail = await client.query(
         `SELECT id FROM public.users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
@@ -1066,24 +1139,10 @@ export class FleetToolsService {
       }
 
       const tenantRes = await client.query(
-        `INSERT INTO public.tenants
-           (name, subdomain, subscription_status, parent_tenant_id, account_type, plan_name,
-            max_devices, max_sub_accounts, expires_at, billing_status, auto_suspend, billing_notes, contact_phone)
-         VALUES ($1, $2, 'active', $3, $4, $5, $6, $7, $8, 'active', $9, $10, $11)
-         RETURNING *`,
-        [
-          name,
-          subdomain,
-          targetParentId,
-          accountType,
-          String(dto?.plan_name || (accountType === 'client' ? 'Standard' : 'Revendeur Pro')),
-          maxDevices,
-          maxSubAccounts,
-          expiresAt,
-          dto?.auto_suspend !== false,
-          dto?.billing_notes ? String(dto.billing_notes) : null,
-          dto?.contact_phone ? String(dto.contact_phone) : null,
-        ],
+        `INSERT INTO public.tenants (name, subdomain, subscription_status, settings)
+         VALUES ($1, $2, 'active', $3::jsonb)
+         RETURNING id, name, subdomain, subscription_status, settings, created_at`,
+        [name, subdomain, JSON.stringify(saasSettings)],
       );
       const newTenant = tenantRes.rows[0];
 
@@ -1101,71 +1160,84 @@ export class FleetToolsService {
         [newUser.id, newTenant.id, name, accountType === 'client' ? 'Client' : 'Revendeur'],
       );
 
-      return { ...newTenant, admin_email: email };
+      return { ...newTenant, ...saasSettings.saas, admin_email: email };
     });
   }
 
   private async assertDescendantTenant(callerTenantId: string, targetTenantId: string) {
-    const row = await this.db.queryOne(
-      `WITH RECURSIVE tree AS (
-         SELECT id FROM public.tenants WHERE parent_tenant_id = $1 AND deleted_at IS NULL
-         UNION ALL
-         SELECT t.id FROM public.tenants t JOIN tree tr ON t.parent_tenant_id = tr.id WHERE t.deleted_at IS NULL
-       )
-       SELECT id FROM tree WHERE id = $2 LIMIT 1`,
-      [callerTenantId, targetTenantId],
-    );
-    if (!row) throw new NotFoundException('Compte introuvable dans votre hiérarchie revendeur.');
+    const descendants = await this.getDescendantIds(callerTenantId);
+    if (!descendants.has(targetTenantId)) {
+      throw new NotFoundException('Compte introuvable dans votre hiérarchie revendeur.');
+    }
   }
 
   async updateSubAccount(callerTenantId: string, targetTenantId: string, dto: any) {
     await this.assertDescendantTenant(callerTenantId, targetTenantId);
+    const cur = await this.db.queryOne<any>(
+      `SELECT id, settings FROM public.tenants WHERE id = $1 LIMIT 1`,
+      [targetTenantId],
+    );
+    const prevSaas = cur?.settings?.saas || {};
+    const nextSaas = {
+      ...prevSaas,
+      ...(dto?.plan_name !== undefined ? { plan_name: dto.plan_name } : {}),
+      ...(dto?.max_devices !== undefined ? { max_devices: Math.max(1, Number(dto.max_devices)) } : {}),
+      ...(dto?.max_sub_accounts !== undefined ? { max_sub_accounts: Math.max(0, Number(dto.max_sub_accounts)) } : {}),
+      ...(dto?.expires_at ? { expires_at: new Date(dto.expires_at).toISOString() } : {}),
+      ...(dto?.auto_suspend !== undefined ? { auto_suspend: Boolean(dto.auto_suspend) } : {}),
+      ...(dto?.billing_notes !== undefined ? { billing_notes: dto.billing_notes } : {}),
+      ...(dto?.contact_phone !== undefined ? { contact_phone: dto.contact_phone } : {}),
+    };
+    const nextSettings = { ...(cur?.settings || {}), saas: nextSaas };
     return this.db.queryOne(
-      `UPDATE public.tenants
-       SET plan_name = COALESCE($1, plan_name),
-           max_devices = COALESCE($2, max_devices),
-           max_sub_accounts = COALESCE($3, max_sub_accounts),
-           expires_at = COALESCE($4::timestamptz, expires_at),
-           auto_suspend = COALESCE($5, auto_suspend),
-           billing_notes = COALESCE($6, billing_notes),
-           contact_phone = COALESCE($7, contact_phone)
-       WHERE id = $8
-       RETURNING *`,
-      [
-        dto?.plan_name ?? null,
-        dto?.max_devices !== undefined ? Math.max(1, Number(dto.max_devices)) : null,
-        dto?.max_sub_accounts !== undefined ? Math.max(0, Number(dto.max_sub_accounts)) : null,
-        dto?.expires_at ? new Date(dto.expires_at).toISOString() : null,
-        dto?.auto_suspend !== undefined ? Boolean(dto.auto_suspend) : null,
-        dto?.billing_notes ?? null,
-        dto?.contact_phone ?? null,
-        targetTenantId,
-      ],
+      `UPDATE public.tenants SET settings = $1::jsonb WHERE id = $2 RETURNING id, name, settings`,
+      [JSON.stringify(nextSettings), targetTenantId],
     );
   }
 
   async renewSubAccount(callerTenantId: string, targetTenantId: string, days = 30, notes?: string) {
     await this.assertDescendantTenant(callerTenantId, targetTenantId);
+    const cur = await this.db.queryOne<any>(
+      `SELECT id, settings FROM public.tenants WHERE id = $1 LIMIT 1`,
+      [targetTenantId],
+    );
+    const prevSaas = cur?.settings?.saas || {};
     const safeDays = Math.max(1, Math.min(3650, Number(days || 30)));
+    const baseMs = prevSaas.expires_at
+      ? Math.max(Date.now(), new Date(prevSaas.expires_at).getTime())
+      : Date.now();
+    const nextExpires = new Date(baseMs + safeDays * 86400 * 1000).toISOString();
+    const nextSettings = {
+      ...(cur?.settings || {}),
+      saas: {
+        ...prevSaas,
+        expires_at: nextExpires,
+        billing_status: 'active',
+        ...(notes ? { billing_notes: notes } : {}),
+      },
+    };
     return this.db.queryOne(
-      `UPDATE public.tenants
-       SET expires_at = GREATEST(COALESCE(expires_at, now()), now()) + ($1 || ' days')::interval,
-           billing_status = 'active',
-           billing_notes = COALESCE($2, billing_notes)
-       WHERE id = $3
-       RETURNING *`,
-      [String(safeDays), notes || null, targetTenantId],
+      `UPDATE public.tenants SET subscription_status = 'active', settings = $1::jsonb WHERE id = $2 RETURNING id, name, settings`,
+      [JSON.stringify(nextSettings), targetTenantId],
     );
   }
 
   async toggleSuspendSubAccount(callerTenantId: string, targetTenantId: string) {
     await this.assertDescendantTenant(callerTenantId, targetTenantId);
-    return this.db.queryOne(
-      `UPDATE public.tenants
-       SET billing_status = CASE WHEN billing_status = 'suspended' THEN 'active' ELSE 'suspended' END
-       WHERE id = $1
-       RETURNING *`,
+    const cur = await this.db.queryOne<any>(
+      `SELECT id, subscription_status, settings FROM public.tenants WHERE id = $1 LIMIT 1`,
       [targetTenantId],
+    );
+    const prevSaas = cur?.settings?.saas || {};
+    const wasSuspended = prevSaas.billing_status === 'suspended' || cur?.subscription_status === 'suspended';
+    const nextStatus = wasSuspended ? 'active' : 'suspended';
+    const nextSettings = {
+      ...(cur?.settings || {}),
+      saas: { ...prevSaas, billing_status: nextStatus },
+    };
+    return this.db.queryOne(
+      `UPDATE public.tenants SET subscription_status = $1, settings = $2::jsonb WHERE id = $3 RETURNING id, name, subscription_status, settings`,
+      [nextStatus, JSON.stringify(nextSettings), targetTenantId],
     );
   }
 }

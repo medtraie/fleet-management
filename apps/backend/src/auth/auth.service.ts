@@ -94,56 +94,52 @@ export class AuthService {
       throw new UnauthorizedException('Ce compte utilisateur est désactivé.');
     }
 
-    // Automatic SaaS Expiry Suspension Check (Tenant + Parent Reseller cascade)
+    // Automatic SaaS Expiry Suspension Check (uses Day-1 tenants.settings JSONB + subscription_status)
     try {
-      const tenant = await this.db.queryOne<{
-        id: string;
-        billing_status: string | null;
-        expires_at: string | null;
-        auto_suspend: boolean | null;
-        parent_tenant_id: string | null;
-      }>(
-        `SELECT id, billing_status, expires_at, auto_suspend, parent_tenant_id
-         FROM public.tenants WHERE id = $1 LIMIT 1`,
+      const checkTenantSuspended = async (tid: string): Promise<boolean> => {
+        const t = await this.db.queryOne<{
+          id: string;
+          subscription_status: string | null;
+          settings: any;
+        }>(
+          `SELECT id, subscription_status, settings FROM public.tenants WHERE id = $1 LIMIT 1`,
+          [tid],
+        );
+        if (!t) return false;
+        const saas = (t.settings && typeof t.settings === 'object' ? t.settings.saas : null) || {};
+        const billingStatus = saas.billing_status || t.subscription_status || 'active';
+        const autoSuspend = saas.auto_suspend !== false;
+        const expiresAt = saas.expires_at ? new Date(saas.expires_at).getTime() : null;
+        const isExpired = Boolean(autoSuspend && expiresAt && !isNaN(expiresAt) && expiresAt < Date.now());
+
+        if (isExpired && billingStatus !== 'suspended') {
+          const nextSettings = {
+            ...(t.settings || {}),
+            saas: { ...saas, billing_status: 'suspended' },
+          };
+          await this.db.query(
+            `UPDATE public.tenants SET subscription_status = 'suspended', settings = $1::jsonb WHERE id = $2`,
+            [JSON.stringify(nextSettings), t.id],
+          );
+        }
+        return billingStatus === 'suspended' || isExpired;
+      };
+
+      if (await checkTenantSuspended(row.tenant_id)) {
+        throw new UnauthorizedException(
+          'Compte suspendu automatiquement : votre abonnement / facture SFTMGPS a expiré. Veuillez contacter votre revendeur pour renouveler votre accès.',
+        );
+      }
+
+      const own = await this.db.queryOne<{ settings: any }>(
+        `SELECT settings FROM public.tenants WHERE id = $1 LIMIT 1`,
         [row.tenant_id],
       );
-      if (tenant) {
-        const isExpired =
-          tenant.auto_suspend !== false &&
-          tenant.expires_at &&
-          new Date(tenant.expires_at).getTime() < Date.now();
-        if (isExpired && tenant.billing_status !== 'suspended') {
-          await this.db.query(`UPDATE public.tenants SET billing_status = 'suspended' WHERE id = $1`, [tenant.id]);
-        }
-        if (tenant.billing_status === 'suspended' || isExpired) {
-          throw new UnauthorizedException(
-            'Compte suspendu automatiquement : votre abonnement / facture SFTMGPS a expiré. Veuillez contacter votre revendeur pour renouveler votre accès.',
-          );
-        }
-        if (tenant.parent_tenant_id) {
-          const parent = await this.db.queryOne<{
-            id: string;
-            billing_status: string | null;
-            expires_at: string | null;
-            auto_suspend: boolean | null;
-          }>(
-            `SELECT id, billing_status, expires_at, auto_suspend FROM public.tenants WHERE id = $1 LIMIT 1`,
-            [tenant.parent_tenant_id],
-          );
-          const parentExpired =
-            parent &&
-            parent.auto_suspend !== false &&
-            parent.expires_at &&
-            new Date(parent.expires_at).getTime() < Date.now();
-          if (parentExpired && parent && parent.billing_status !== 'suspended') {
-            await this.db.query(`UPDATE public.tenants SET billing_status = 'suspended' WHERE id = $1`, [parent.id]);
-          }
-          if (parent && (parent.billing_status === 'suspended' || parentExpired)) {
-            throw new UnauthorizedException(
-              'Accès temporairement suspendu : le compte revendeur parent est expiré ou suspendu.',
-            );
-          }
-        }
+      const parentId = own?.settings?.saas?.parent_tenant_id;
+      if (parentId && (await checkTenantSuspended(parentId))) {
+        throw new UnauthorizedException(
+          'Accès temporairement suspendu : le compte revendeur parent est expiré ou suspendu.',
+        );
       }
     } catch (e: any) {
       if (e instanceof UnauthorizedException) throw e;

@@ -13,6 +13,9 @@ import {
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { FleetToolsService } from './fleet-tools.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { UserRole } from '@fleet/shared';
 
 @ApiTags('FleetTools')
 @Controller('fleet-tools')
@@ -306,14 +309,16 @@ export class FleetToolsController {
   }
 
   // ─── Real-Time Server Monitoring (CPU / RAM / Disk / DB) & Optimization ────
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Get('system-health')
   async getSystemHealth() {
     return this.service.getSystemHealth();
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Post('system-optimize')
   async optimizeSystem() {
@@ -328,29 +333,33 @@ export class FleetToolsController {
     return this.service.getMeContext(req.user.tenant_id, req.user);
   }
 
-  // ─── Multi-Tier SaaS Resellers & Sub-Resellers (GPSWOX Admin Style) ────────
-  @UseGuards(AuthGuard)
+  // ─── Multi-Tier SaaS Resellers & Sub-Resellers (Admin Only) ────────
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Get('resellers/tree')
   async getResellerTree(@Req() req: any) {
     return this.service.getResellerTree(req.user.tenant_id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Post('resellers/create')
   async createSubAccount(@Req() req: any, @Body() body: any) {
     return this.service.createSubAccount(req.user.tenant_id, body);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Put('resellers/:id')
   async updateSubAccount(@Req() req: any, @Param('id') id: string, @Body() body: any) {
     return this.service.updateSubAccount(req.user.tenant_id, id, body);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Post('resellers/:id/renew')
   async renewSubAccount(
@@ -361,42 +370,48 @@ export class FleetToolsController {
     return this.service.renewSubAccount(req.user.tenant_id, id, body?.days || 30, body?.billing_notes);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Post('resellers/:id/toggle-suspend')
   async toggleSuspendSubAccount(@Req() req: any, @Param('id') id: string) {
     return this.service.toggleSuspendSubAccount(req.user.tenant_id, id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Delete('resellers/:id')
   async deleteSubAccount(@Req() req: any, @Param('id') id: string) {
     return this.service.deleteSubAccount(req.user.tenant_id, id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Post('admin/impersonate/:id')
   async impersonateSubAccount(@Req() req: any, @Param('id') id: string) {
     return this.service.impersonateSubAccount(req.user.tenant_id, id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Get('admin/objects')
   async getAdminObjects(@Req() req: any) {
     return this.service.getAdminObjects(req.user.tenant_id);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Post('admin/devices')
   async createAdminDevice(@Req() req: any, @Body() body: any) {
     return this.service.createAdminDevice(req.user.tenant_id, body);
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   @ApiBearerAuth('JWT-auth')
   @Get('admin/logs')
   async getAdminLogs(@Req() req: any) {

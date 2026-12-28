@@ -1,13 +1,16 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, Headers, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/guards/auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { UserRole } from '@fleet/shared';
 import { FleetIntelService } from './fleet-intel.service';
 
 const clampDays = (d?: string) => Math.min(60, Math.max(1, parseInt(d || '7', 10) || 7));
 
 @ApiTags('FleetIntel')
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
 @Controller('fleet-intel')
 export class FleetIntelController {
   constructor(private readonly service: FleetIntelService) {}
@@ -162,11 +165,13 @@ export class FleetIntelController {
   }
 
   @Post('users')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN, UserRole.MANAGER)
   createUser(@Req() req: any, @Body() body: any) {
     return this.service.createSubUser(req.user.tenant_id, body);
   }
 
   @Delete('users/:id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   deleteUser(@Req() req: any, @Param('id') id: string) {
     return this.service.deleteSubUser(req.user.tenant_id, req.user.id || req.user.sub, id);
   }
@@ -182,26 +187,31 @@ export class FleetIntelController {
   }
 
   @Post('commands')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN, UserRole.MANAGER, UserRole.DISPATCHER)
   sendCommand(@Req() req: any, @Body() body: any) {
     return this.service.sendCommandTemplate(req.user.tenant_id, body);
   }
 
   @Get('saas-admin')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN, UserRole.MANAGER)
   getSaasAdmin(@Req() req: any) {
     return this.service.getSaasAdmin(req.user.tenant_id);
   }
 
   @Put('saas-admin')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN)
   updateSaasAdmin(@Req() req: any, @Body() body: any) {
     return this.service.updateSaasAdmin(req.user.tenant_id, body);
   }
 
   @Post('test-sms')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN, UserRole.MANAGER)
   testSms(@Req() req: any, @Body() body: any) {
     return this.service.sendTestSms(req.user.tenant_id, body);
   }
 
   @Post('test-email')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.TENANT_ADMIN, UserRole.MANAGER)
   testEmail(@Req() req: any, @Body() body: any) {
     return this.service.testEmail(req.user.tenant_id, body);
   }

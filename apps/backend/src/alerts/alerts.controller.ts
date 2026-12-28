@@ -30,6 +30,7 @@ export class AlertsController {
 
   @Get()
   @Roles(
+    UserRole.SUPER_ADMIN,
     UserRole.TENANT_ADMIN,
     UserRole.MANAGER,
     UserRole.DISPATCHER,

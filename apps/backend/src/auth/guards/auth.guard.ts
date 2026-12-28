@@ -38,6 +38,10 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('Token JWT malformé ou invalide.');
     }
 
+    if (payload?.type === 'refresh') {
+      throw new UnauthorizedException('Un jeton de rafraîchissement ne peut pas être utilisé comme jeton d’accès.');
+    }
+
     const userId = payload?.sub;
     if (!userId) {
       throw new UnauthorizedException('Token JWT invalide (sub manquant).');

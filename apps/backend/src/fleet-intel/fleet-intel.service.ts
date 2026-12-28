@@ -1349,6 +1349,13 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     if (!dto.vehicle_id || !dto.command_payload) {
       throw new BadRequestException('Véhicule et commande requis.');
     }
+    const owned = await this.db.queryOne<{ id: string }>(
+      `SELECT id FROM public.vehicles WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL LIMIT 1`,
+      [dto.vehicle_id, tenantId],
+    );
+    if (!owned) {
+      throw new BadRequestException('Véhicule introuvable ou accès refusé pour cette entreprise.');
+    }
     const sched = dto.scheduled_at ? new Date(dto.scheduled_at) : null;
     const isFuture = sched && sched.getTime() > Date.now() + 15_000;
     const created = await this.db.queryOne<any>(
@@ -1365,17 +1372,22 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       ],
     );
     if (created && !isFuture) {
-      await this.dispatchCommandToTcp(created.id, dto.vehicle_id, dto.command_payload);
+      await this.dispatchCommandToTcp(created.id, dto.vehicle_id, dto.command_payload, tenantId);
     }
     return created;
   }
 
-  async dispatchCommandToTcp(logId: string, vehicleId: string, commandPayload: string) {
+  async dispatchCommandToTcp(logId: string, vehicleId: string, commandPayload: string, tenantId?: string) {
     if (!this.gprsQueue) return;
-    const dev = await this.db.queryOne<{ imei: string }>(
-      `SELECT imei FROM public.gps_devices WHERE vehicle_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`,
-      [vehicleId],
-    );
+    const dev = tenantId
+      ? await this.db.queryOne<{ imei: string }>(
+          `SELECT imei FROM public.gps_devices WHERE vehicle_id = $1 AND tenant_id = $2 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+          [vehicleId, tenantId],
+        )
+      : await this.db.queryOne<{ imei: string }>(
+          `SELECT imei FROM public.gps_devices WHERE vehicle_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+          [vehicleId],
+        );
     if (!dev?.imei) {
       await this.db.query(`UPDATE public.command_logs SET status = 'no_device' WHERE id = $1`, [logId]);
       return;
@@ -1442,7 +1454,8 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       gmail_enabled: !!s.gmail_enabled,
       gmail_alerts_enabled: s.gmail_alerts_enabled !== false,
       gmail_user: s.gmail_user || '',
-      gmail_app_pass: s.gmail_app_pass || '',
+      gmail_app_pass: '',
+      has_gmail_app_pass: Boolean(s.gmail_app_pass),
       gmail_to: s.gmail_to || '',
       preferred_language: s.preferred_language || 'fr',
       usedDevices: Number(devCount?.cnt || 0),

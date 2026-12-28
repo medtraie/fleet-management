@@ -3110,7 +3110,7 @@ export default function MapView() {
                 )}
 
                 {/* TAB: OBJETS */}
-                {activeTab === 'objects' && (
+                {effectiveTab === 'objects' && (
                   <div className="flex-1 flex flex-col min-h-0">
                     <div className="p-3 border-b border-slate-800/70 bg-slate-950/30 space-y-2.5 shrink-0">
                       <div className="grid grid-cols-4 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-[10px] font-bold">
@@ -3363,7 +3363,7 @@ export default function MapView() {
                 )}
 
                 {/* TAB: HISTORIQUE */}
-                {activeTab === 'history' && (
+                {effectiveTab === 'history' && (
                   <div className="flex-1 overflow-y-auto p-4 space-y-4">
                     <div className="space-y-3 bg-slate-950/60 p-3.5 rounded-2xl border border-slate-800">
                       <div className="space-y-1">
@@ -3695,8 +3695,8 @@ export default function MapView() {
                   </div>
                 )}
 
-                {/* ALL EXTENDED GPSWOX + ENTERPRISE MODULES */}
-                {activeTab === 'radar' && (
+                {/* ALL EXTENDED ENTERPRISE MODULES */}
+                {effectiveTab === 'radar' && (
                   <SftmRadarPanel
                     apiUrl={getApiUrl()}
                     radars={radars}
@@ -3708,7 +3708,7 @@ export default function MapView() {
                     }}
                   />
                 )}
-                {activeTab === 'diagnostic' && (
+                {effectiveTab === 'diagnostic' && (
                   <SftmDiagnosticPanel
                     apiUrl={getApiUrl()}
                     vehiclesList={vehicleList}
@@ -4004,12 +4004,12 @@ export default function MapView() {
                 initial={{ y: -20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: -20, opacity: 0 }}
-                className="absolute top-[76px] left-1/2 -translate-x-1/2 z-[1000] sftm-glass border-amber-400/50 rounded-2xl px-4 py-2 flex items-center gap-3 text-xs"
+                className="absolute top-[76px] left-1/2 -translate-x-1/2 z-[1000] bg-[#FFFFFF] border border-[#DBD8CE] text-[#16263B] rounded-xl px-4 py-2 flex items-center gap-3 text-xs shadow-lg"
               >
-                <Ruler className="w-4 h-4 text-amber-400" />
+                <Ruler className="w-4 h-4 text-[#C27803]" />
                 <span>
                   Distance mesurée :{' '}
-                  <strong className="text-amber-300 font-mono">
+                  <strong className="text-[#16263B] font-mono tabular-nums">
                     {rulerDistanceKm < 1
                       ? `${Math.round(rulerDistanceKm * 1000)} m`
                       : `${rulerDistanceKm.toFixed(2)} km`}
@@ -4017,13 +4017,14 @@ export default function MapView() {
                 </span>
                 <button
                   onClick={clearRuler}
-                  className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold cursor-pointer"
+                  className="px-2 py-0.5 rounded-lg bg-[#F4F2EC] hover:bg-[#ECE9E0] border border-[#DBD8CE] text-[#16263B] text-[11px] font-medium cursor-pointer"
                 >
                   Effacer
                 </button>
                 <button
                   onClick={toggleRuler}
-                  className="text-slate-400 hover:text-white cursor-pointer"
+                  aria-label="Fermer la règle"
+                  className="text-[#4A5A6D] hover:text-[#D9381E] cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -4039,19 +4040,19 @@ export default function MapView() {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 20 }}
                 onSubmit={handleSearchAddressOnMap}
-                className="absolute top-[76px] right-16 z-[1000] sftm-glass rounded-2xl p-2 flex items-center gap-2 w-72"
+                className="absolute top-[76px] right-16 z-[1000] bg-[#FFFFFF] border border-[#DBD8CE] rounded-xl p-2 flex items-center gap-2 w-72 shadow-lg"
               >
-                <Search className="w-4 h-4 text-cyan-400 ml-1 shrink-0" />
+                <Search className="w-4 h-4 text-[#0F7B55] ml-1 shrink-0" />
                 <input
                   type="text"
                   value={mapAddressInput}
                   onChange={(e) => setMapAddressInput(e.target.value)}
                   placeholder="Adresse, ville ou lat, lng..."
-                  className="bg-transparent text-xs text-slate-100 placeholder-slate-500 focus:outline-none flex-1"
+                  className="bg-transparent text-xs text-[#16263B] placeholder-[#6C7A89] focus:outline-none flex-1"
                 />
                 <button
                   type="submit"
-                  className="px-2.5 py-1 rounded-xl bg-cyan-600 text-white text-[10px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-[#16263B] hover:bg-[#213652] text-[#FFFFFF] text-[11px] font-medium cursor-pointer"
                 >
                   Aller
                 </button>
@@ -4107,17 +4108,17 @@ export default function MapView() {
                 <button
                   type="button"
                   onClick={() => setRightToolbarOpen((v) => !v)}
-                  className="sftm-glass h-8 px-2.5 rounded-2xl flex items-center gap-1.5 text-[10px] font-medium text-cyan-200 hover:text-white border border-white/[0.12] shadow-lg cursor-pointer transition-colors"
+                  className="bg-[#FFFFFF] hover:bg-[#F4F2EC] h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs font-medium text-[#16263B] border border-[#DBD8CE] shadow-sm cursor-pointer transition-colors"
                   title={rightToolbarOpen ? 'Masquer les outils carte' : 'Afficher les outils carte'}
                 >
                   {rightToolbarOpen ? (
                     <>
-                      <ChevronRight className="w-3.5 h-3.5 text-emerald-400" />
+                      <ChevronRight className="w-3.5 h-3.5 text-[#0F7B55]" />
                       <span className="hidden sm:inline">Outils</span>
                     </>
                   ) : (
                     <>
-                      <ChevronLeft className="w-3.5 h-3.5 text-emerald-400" />
+                      <ChevronLeft className="w-3.5 h-3.5 text-[#0F7B55]" />
                       <span>Outils</span>
                     </>
                   )}
@@ -4729,26 +4730,26 @@ export default function MapView() {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="fixed top-[72px] left-1/2 -translate-x-1/2 z-[1150] sftm-glass border border-emerald-400/45 rounded-full px-3 py-1 flex items-center gap-2 shadow-xl"
+            className="fixed top-[72px] left-1/2 -translate-x-1/2 z-[1150] bg-[#16263B] border border-[#0E1A2A] rounded-full px-3.5 py-1.5 flex items-center gap-2.5 shadow-lg text-[#FFFFFF]"
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
-            <span className="text-[10px] font-semibold text-emerald-300 uppercase tracking-wide hidden sm:inline">
+            <span className="w-2 h-2 rounded-full bg-[#34D399] shrink-0" />
+            <span className="text-[11px] font-medium text-[#CBD8E6] hidden sm:inline">
               Suivi Live
             </span>
-            <span className="text-[11px] font-medium text-white whitespace-nowrap">
-              {activeVehicles[followOnlyVehicleId].name} •{' '}
-              <span className="text-emerald-300 font-mono">
+            <span className="text-xs font-medium text-[#FFFFFF] whitespace-nowrap font-mono tabular-nums">
+              {activeVehicles[followOnlyVehicleId].name} ·{' '}
+              <span className="text-[#34D399]">
                 {activeVehicles[followOnlyVehicleId].speed.toFixed(1)} km/h
               </span>{' '}
-              •{' '}
-              <span className="text-cyan-300 font-mono">
+              ·{' '}
+              <span className="text-[#CBD8E6]">
                 {Math.round(activeVehicles[followOnlyVehicleId].course || 0)}°
               </span>
             </span>
             <button
               type="button"
               onClick={stopLiveFollow}
-              className="px-2.5 py-0.5 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 text-rose-200 text-[10px] font-medium cursor-pointer transition-colors whitespace-nowrap"
+              className="px-2.5 py-0.5 rounded-full bg-[#D9381E] hover:bg-[#B82C15] text-[#FFFFFF] text-[11px] font-medium cursor-pointer transition-colors whitespace-nowrap"
             >
               Quitter
             </button>

@@ -569,28 +569,28 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
     pct >= 85 ? 'bg-rose-500' : pct >= 65 ? 'bg-amber-400' : 'bg-emerald-400';
 
   return (
-    <div className="fixed inset-0 z-[2600] bg-[#04070f] flex items-center justify-center p-2 sm:p-5">
-      <div className="w-full max-w-6xl h-[92vh] bg-[#080f1e] rounded-[24px] border border-white/[0.12] flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-[2600] bg-black/75 flex items-center justify-center p-2 sm:p-6">
+      <div className="w-full max-w-6xl h-[92vh] bg-[#141415] rounded-2xl border border-white/[0.08] flex flex-col overflow-hidden">
         {/* Top Bar */}
-        <div className="px-5 py-3.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#060b16]">
+        <div className="px-5 py-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#0f0f10]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-slate-950">
-              <Settings className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10]">
+              <Settings className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400">
+              <span className="text-xs text-[#85858b] block leading-none">
                 {isSuperAdmin
-                  ? 'SFTMGPS • Super Admin Control Center'
+                  ? 'SFTMGPS · Super Admin'
                   : isReseller
-                    ? 'SFTMGPS • Espace Revendeur'
-                    : 'SFTMGPS • Préférences Client'}
+                    ? 'SFTMGPS · Espace revendeur'
+                    : 'SFTMGPS · Préférences'}
               </span>
-              <h2 className="text-base sm:text-lg font-black text-white">
+              <h2 className="text-base sm:text-lg font-medium text-[#ededed] mt-1 leading-none">
                 {isSuperAdmin
-                  ? 'Paramètres Globaux & Monitoring Serveur'
+                  ? 'Paramètres globaux et monitoring serveur'
                   : isReseller
-                    ? 'Paramètres Revendeur & Sous-Comptes'
-                    : 'Paramètres de Mon Espace Flotte'}
+                    ? 'Paramètres revendeur et sous-comptes'
+                    : 'Paramètres de votre espace flotte'}
               </h2>
             </div>
           </div>
@@ -599,30 +599,30 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
             {isReseller && (
               <a
                 href="/dashboard/admin"
-                className="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 font-extrabold text-xs cursor-pointer"
+                className="h-9 px-3 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-[#ededed] font-medium text-xs inline-flex items-center cursor-pointer transition-colors"
               >
                 Panel {isSuperAdmin ? 'Super Admin' : 'Revendeur'} ↗
               </a>
             )}
             {toast && (
-              <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5" /> {toast}
+              <span className="px-3 py-1.5 rounded-lg bg-[#19191b] border border-[#10b981]/40 text-[#ededed] text-xs font-medium flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981]" strokeWidth={1.5} /> {toast}
               </span>
             )}
             <button
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs hover:brightness-110 flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#0f0f10] font-medium text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <Save className="w-3.5 h-3.5" /> {saving ? 'Enregistrement...' : 'Enregistrer & Appliquer'}
+              <Save className="w-3.5 h-3.5" strokeWidth={1.75} /> {saving ? 'Enregistrement' : 'Enregistrer et appliquer'}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/25 text-slate-300 hover:text-white cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center cursor-pointer transition-colors"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
         </div>
@@ -630,7 +630,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
         {/* Body */}
         <div className="flex-1 flex flex-col md:flex-row min-h-0">
           {/* Left Navigation Rail */}
-          <aside className="md:w-64 border-b md:border-b-0 md:border-r border-white/[0.08] p-3 flex md:flex-col gap-1.5 overflow-x-auto md:overflow-y-auto bg-[#060b16] shrink-0">
+          <aside className="md:w-64 border-b md:border-b-0 md:border-r border-white/[0.08] p-3 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto bg-[#0f0f10] shrink-0">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = section === item.id;
@@ -639,16 +639,16 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                   key={item.id}
                   type="button"
                   onClick={() => setSection(item.id)}
-                  className={`px-3 py-2.5 rounded-2xl text-left flex items-center gap-3 shrink-0 cursor-pointer ${
+                  className={`px-3 py-2 rounded-lg text-left flex items-center gap-2.5 shrink-0 cursor-pointer transition-colors ${
                     active
-                      ? 'bg-emerald-500/20 border border-emerald-400/45 text-white'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04] border border-transparent'
+                      ? 'bg-[#232325] border border-white/[0.12] text-[#ededed]'
+                      : 'text-[#85858b] hover:text-[#ededed] hover:bg-white/[0.04] border border-transparent'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-emerald-400' : 'text-slate-400'}`} />
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#10b981]' : 'text-[#85858b]'}`} strokeWidth={1.5} />
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold truncate">{item.label}</p>
-                    <p className="text-[10px] text-slate-400 truncate hidden md:block">{item.desc}</p>
+                    <p className="text-xs font-medium truncate">{item.label}</p>
+                    <p className="text-[11px] text-[#85858b] truncate hidden md:block">{item.desc}</p>
                   </div>
                 </button>
               );
@@ -656,27 +656,27 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
           </aside>
 
           {/* Right Content Panel */}
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+          <div className="flex-1 overflow-y-auto p-6 space-y-6">
             {section === 'modules' && (
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-black text-emerald-300 uppercase tracking-wider flex items-center gap-2">
-                      <LayoutGrid className="w-4 h-4" /> Contrôle Total des Modules &amp; Interface
+                    <h3 className="text-base font-medium text-[#ededed] flex items-center gap-2">
+                      <LayoutGrid className="w-4 h-4 text-[#10b981]" strokeWidth={1.5} /> Contrôle des modules et de l&apos;interface
                     </h3>
-                    <p className="text-[11px] text-slate-400">
-                      Activez ou masquez instantanément n&apos;importe quelle fonctionnalité dans la barre latérale et sur la carte.
+                    <p className="text-xs text-[#a1a1a6] mt-0.5">
+                      Activez ou masquez chaque fonctionnalité dans la barre latérale et sur la carte.
                     </p>
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-xs font-extrabold">
-                    {visibleCount} / {ALL_SFTM_MODULES.length} modules actifs
+                  <span className="px-2.5 py-1 rounded-md bg-[#19191b] border border-white/[0.08] text-[#ededed] text-xs font-mono tabular-nums">
+                    {visibleCount} / {ALL_SFTM_MODULES.length} actifs
                   </span>
                 </div>
 
                 {/* One-Click Industry Presets */}
-                <div className="p-4 rounded-2xl bg-[#0a1222] border border-white/[0.08] space-y-2.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" /> Profils Métiers Rapides (1 clic)
+                <div className="p-4 rounded-xl bg-[#19191b] border border-white/[0.08] space-y-3">
+                  <span className="text-xs font-medium text-[#ededed] block">
+                    Profils métiers rapides
                   </span>
                   <div className="flex flex-wrap gap-2">
                     <button

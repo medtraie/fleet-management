@@ -1164,56 +1164,56 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
   };
 
   return (
-    <div className="fixed inset-0 z-[2580] bg-[#04070f] flex items-center justify-center p-2 sm:p-5">
-      <div className="w-full max-w-7xl h-[93vh] bg-[#080f1e] rounded-[24px] border border-white/[0.12] flex flex-col overflow-hidden shadow-2xl">
+    <div className="fixed inset-0 z-[2580] bg-black/75 flex items-center justify-center p-2 sm:p-6">
+      <div className="w-full max-w-7xl h-[92vh] bg-[#141415] rounded-2xl border border-white/[0.08] flex flex-col overflow-hidden">
         {/* Top Bar */}
-        <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#060b16] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-white/[0.08] bg-[#0f0f10] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-slate-950">
-              <FileBarChart2 className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10]">
+              <FileBarChart2 className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400">
-                SFTMGPS • Centre de Rapports Professionnels
+              <span className="text-xs text-[#85858b] block leading-none">
+                SFTMGPS · Rapports de flotte
               </span>
-              <h2 className="text-base sm:text-lg font-black text-white">
-                Générateur Multi-Rapports, Radars &amp; Export PDF Pro
+              <h2 className="text-base sm:text-lg font-medium text-[#ededed] mt-1 leading-none">
+                Générateur multi-rapports et export PDF
               </h2>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
             {toast && (
-              <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5" /> {toast}
+              <span className="px-3 py-1.5 rounded-lg bg-[#19191b] border border-[#10b981]/40 text-[#ededed] text-xs font-medium flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981]" strokeWidth={1.5} /> {toast}
               </span>
             )}
-            <div className="flex rounded-xl bg-slate-900 border border-white/[0.08] p-0.5 text-xs font-bold">
+            <div className="flex rounded-lg bg-[#19191b] border border-white/[0.08] p-1 text-xs font-medium">
               <button
                 type="button"
                 onClick={() => setViewMode('builder')}
-                className={`px-3 py-1.5 rounded-lg cursor-pointer ${
-                  viewMode === 'builder' ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-300'
+                className={`px-3 py-1 rounded-md cursor-pointer transition-colors ${
+                  viewMode === 'builder' ? 'bg-[#232325] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
                 }`}
               >
-                Générateur PDF
+                Générateur
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('scheduled')}
-                className={`px-3 py-1.5 rounded-lg cursor-pointer flex items-center gap-1.5 ${
-                  viewMode === 'scheduled' ? 'bg-cyan-500 text-slate-950 font-black' : 'text-slate-300'
+                className={`px-3 py-1 rounded-md cursor-pointer flex items-center gap-1.5 transition-colors ${
+                  viewMode === 'scheduled' ? 'bg-[#232325] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
                 }`}
               >
-                <CalendarClock className="w-3.5 h-3.5" /> Envoi Auto Gmail
+                <CalendarClock className="w-3.5 h-3.5" strokeWidth={1.5} /> Envoi auto Gmail
               </button>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/25 text-slate-300 hover:text-white cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center cursor-pointer transition-colors"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" strokeWidth={1.5} />
             </button>
           </div>
         </div>
@@ -1222,9 +1222,9 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
         {viewMode === 'builder' ? (
           <div className="flex-1 flex flex-col lg:flex-row min-h-0">
             {/* Left Column: Multi-Report Selector + Parameters */}
-            <aside className="lg:w-[400px] border-b lg:border-b-0 lg:border-r border-white/[0.08] p-4 overflow-y-auto space-y-4 bg-[#060b16] shrink-0">
+            <aside className="lg:w-[384px] border-b lg:border-b-0 lg:border-r border-white/[0.08] p-4 overflow-y-auto space-y-4 bg-[#0f0f10] shrink-0">
               {/* Parameters */}
-              <div className="p-3.5 rounded-2xl bg-[#0a1222] border border-white/[0.08] space-y-3 text-xs">
+              <div className="p-4 rounded-xl bg-[#19191b] border border-white/[0.08] space-y-3 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="space-y-1">
                     <label className="text-[10px] font-bold text-slate-400 uppercase">Véhicule</label>
@@ -1475,7 +1475,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                 type="button"
                 onClick={handleGenerate}
                 disabled={generating || selectedReports.length === 0}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+                className="w-full h-10 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-50 text-[#0f0f10] font-medium text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
                 {generating ? (
                   <>
@@ -1564,9 +1564,9 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     type="button"
                     onClick={handlePrintExecutivePdf}
                     disabled={sections.length === 0}
-                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:brightness-110 disabled:opacity-40 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shadow"
+                    className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-40 text-[#0f0f10] font-medium text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <Printer className="w-3.5 h-3.5" /> Exporter PDF Pro
+                    <Printer className="w-3.5 h-3.5" strokeWidth={1.75} /> Exporter PDF
                   </button>
                 </div>
               </div>

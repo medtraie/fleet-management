@@ -296,30 +296,30 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[2500] bg-[#050811] overflow-y-auto p-4 sm:p-6">
-          <div className="max-w-7xl mx-auto space-y-5">
+    <div className="fixed inset-0 z-[2500] bg-[#141415] overflow-y-auto p-6">
+          <div className="max-w-7xl mx-auto space-y-6">
             {/* Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-400">
-                  SFTMGPS • Hyperion Intelligence 2027
+                <span className="text-xs text-[#85858b]">
+                  SFTMGPS · Supervision de flotte
                 </span>
-                <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
-                  Cockpit Analytique &amp; Performance Flotte
+                <h2 className="text-2xl font-medium text-[#ededed] mt-0.5">
+                  Cockpit analytique et performance
                 </h2>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-extrabold flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> AI Safety: {safetyAvg}/100
+                <span className="px-3 h-9 rounded-lg bg-[#19191b] border border-white/[0.08] text-[#ededed] text-xs font-mono tabular-nums flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#10b981]" strokeWidth={1.5} /> Sécurité {safetyAvg}/100
                 </span>
                 <span
-                  className={`px-3 py-1.5 rounded-2xl border text-xs font-extrabold flex items-center gap-1.5 ${
+                  className={`px-3 h-9 rounded-lg border text-xs font-mono tabular-nums flex items-center gap-2 ${
                     diagIssues > 0
-                      ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
-                      : 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
+                      ? 'bg-[#e5484d]/10 border-[#e5484d]/30 text-rose-200'
+                      : 'bg-[#19191b] border-white/[0.08] text-[#a1a1a6]'
                   }`}
                 >
-                  <Cpu className="w-3.5 h-3.5" /> OBD/Froid: {diagIssues > 0 ? `${diagIssues} alerte(s)` : 'Optimal'}
+                  <Cpu className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} /> OBD/Froid · {diagIssues > 0 ? `${diagIssues} alerte(s)` : 'Nominal'}
                 </span>
                 {onOpenSettings && (
                   <button
@@ -327,23 +327,23 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                       onClose();
                       onOpenSettings();
                     }}
-                    className="px-3.5 py-2 rounded-2xl sftm-fast-card text-xs font-bold text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-xs font-medium text-[#ededed] flex items-center gap-2 cursor-pointer transition-colors"
                     title="Ouvrir Paramètres SFTMGPS"
                   >
-                    <Settings className="w-3.5 h-3.5" /> Paramètres
+                    <Settings className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} /> Paramètres
                   </button>
                 )}
                 <button
                   onClick={() => window.print()}
-                  className="px-3.5 py-2 rounded-2xl sftm-fast-card text-xs font-bold text-cyan-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-3 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-xs font-medium text-[#ededed] flex items-center gap-2 cursor-pointer transition-colors"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Imprimer / PDF
+                  <Printer className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} /> Imprimer
                 </button>
                 <button
                   onClick={onClose}
-                  className="px-4 py-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-xs font-black hover:brightness-110 flex items-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/50"
+                  className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#0f0f10] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
                 >
-                  <MapPin className="w-4 h-4" /> Ouvrir Carte Live
+                  <MapPin className="w-4 h-4" strokeWidth={1.75} /> Carte en direct
                 </button>
               </div>
             </div>
@@ -485,11 +485,11 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
             </div>
 
             {/* ── ROW 2: DISTANCE PARCOURUE (5 DERNIERS JOURS PAR VÉHICULE) ── */}
-            <div className="sftm-fast-card rounded-3xl p-5 space-y-3">
+            <div className="rounded-2xl bg-[#19191b] border border-white/[0.08] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs font-extrabold text-white">Distance parcourue (5 derniers jours — km)</span>
+                  <BarChart3 className="w-4 h-4 text-[#10b981]" strokeWidth={1.5} />
+                  <span className="text-sm font-medium text-[#ededed]">Distance parcourue · 5 derniers jours (km)</span>
                 </div>
                 {hoveredBar ? (
                   <span className="text-[11px] px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 font-bold">
@@ -554,7 +554,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                                   onClose();
                                 }}
                                 title={`${v.name} (${formatDayLabel(dayIso)}): ${km.toFixed(2)} km`}
-                                className="flex-1 max-w-[28px] rounded-t-md cursor-pointer transition-all hover:brightness-125"
+                                className="flex-1 max-w-[28px] rounded-t cursor-pointer transition-opacity hover:opacity-100"
                                 style={{
                                   height: `${barPct}%`,
                                   backgroundColor: barColor,

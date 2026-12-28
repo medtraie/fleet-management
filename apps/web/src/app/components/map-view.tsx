@@ -2846,67 +2846,57 @@ export default function MapView() {
   }, [activeVehicles, radars]);
 
   return (
-    <div dir={langDir} className="relative w-screen h-screen overflow-hidden bg-[#050811] text-slate-100 font-sans">
-      {/* ─── 1. 2027 HYPERION SPATIAL COMMAND CAPSULE (FLOATING HEADER) ───── */}
-      <header className="fixed top-2.5 left-2.5 right-2.5 h-14 sftm-glass rounded-[22px] flex items-center justify-between px-3 sm:px-4 z-[1100]">
+    <div dir={langDir} className="relative w-screen h-screen overflow-hidden bg-[#0f0f10] text-[#ededed] font-sans">
+      {/* ─── 1. OPERATIONAL COMMAND BAR ───── */}
+      <header className="fixed top-3 left-3 right-3 h-14 sftm-glass rounded-2xl flex items-center justify-between px-3 sm:px-4 z-[1100]">
         <div className="flex items-center gap-2.5 sm:gap-3">
-          <motion.div
-            whileHover={{ rotate: 180, scale: 1.06 }}
-            transition={{ duration: 0.6, type: 'spring' }}
-            className="w-9 h-9 rounded-2xl sftm-aurora-pill flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/30 shrink-0"
-          >
-            <Radar className="w-5 h-5 stroke-[2.5]" />
-          </motion.div>
+          <div className="w-8 h-8 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10] shrink-0">
+            <Radar className="w-4 h-4" strokeWidth={2} />
+          </div>
           <div>
-            <h1 className="text-sm font-black tracking-wider text-white flex items-center gap-1.5">
-              SFTMGPS
-              <span className="text-[9px] sftm-aurora-pill text-slate-950 font-black px-2 py-0.5 rounded-full shadow-sm shadow-emerald-500/30">
-                2027
-              </span>
-            </h1>
-            <p className="hidden sm:block text-[10px] text-slate-400 font-medium tracking-wide">
-              Hyperion Spatial OS
+            <h1 className="text-sm font-semibold text-[#ededed] leading-none">SFTMGPS</h1>
+            <p className="hidden sm:block text-xs text-[#85858b] mt-0.5 leading-none">
+              Télématique GPS
             </p>
           </div>
         </div>
 
-        {/* Center Global Search Omnibar (Ctrl+K) + Executive Bento Trigger */}
+        {/* Center Global Search Omnibar (Ctrl+K) + Executive Cockpit Trigger */}
         <div className="flex items-center gap-2">
           {uiVisibility.searchBar !== false && (
             <button
               onClick={() => setShowCommandPalette(true)}
-              className="hidden md:flex items-center justify-between gap-4 px-3.5 py-1.5 rounded-2xl bg-slate-950/60 hover:bg-slate-900/80 border border-white/[0.1] hover:border-emerald-400/45 text-xs text-slate-300 w-56 lg:w-72 transition-all cursor-pointer shadow-inner"
+              className="hidden md:flex items-center justify-between gap-4 px-3 h-9 rounded-lg bg-[#141415] hover:bg-[#19191b] border border-white/[0.08] hover:border-white/[0.16] text-xs text-[#a1a1a6] w-56 lg:w-72 transition-colors cursor-pointer"
             >
               <span className="flex items-center gap-2 truncate">
-                <Search className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="text-slate-400">{t.searchPlaceholder}</span>
+                <Search className="w-3.5 h-3.5 text-[#85858b] shrink-0" strokeWidth={1.5} />
+                <span className="text-[#85858b]">{t.searchPlaceholder}</span>
               </span>
-              <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded-lg bg-white/[0.06] text-slate-300 border border-white/[0.08]">
+              <kbd className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#232325] text-[#a1a1a6] border border-white/[0.08]">
                 ⌘K
               </kbd>
             </button>
           )}
 
           {uiVisibility.cockpitBtn !== false && (
-            <motion.button
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.96 }}
+            <button
+              type="button"
               onClick={() => setShowBentoCockpit(true)}
-              className="px-3.5 py-1.5 rounded-2xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 hover:from-cyan-500/30 hover:to-emerald-500/30 border border-cyan-400/40 text-cyan-100 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-lg shadow-cyan-950/40"
+              className="h-9 px-3 rounded-lg bg-[#232325] hover:bg-white/[0.12] border border-white/[0.08] text-[#ededed] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <LayoutGrid className="w-3.5 h-3.5 text-cyan-300" />
+              <LayoutGrid className="w-4 h-4 text-[#10b981]" strokeWidth={1.5} />
               <span className="hidden sm:inline">{t.cockpit}</span>
-            </motion.button>
+            </button>
           )}
 
           {meContext?.isReseller && (
             <button
               type="button"
               onClick={() => router.push('/dashboard/admin')}
-              className="px-3 py-1.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-              title="Ouvrir Console Administration SaaS (Style GPSWOX)"
+              className="h-9 px-3 rounded-lg bg-[#232325] hover:bg-white/[0.12] border border-white/[0.08] text-[#ededed] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
+              title="Console Administration SaaS"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+              <ShieldCheck className="w-4 h-4 text-amber-400" strokeWidth={1.5} />
               <span className="hidden sm:inline">
                 {meContext.isSuperAdmin ? 'Admin Panel' : 'Revendeur'}
               </span>
@@ -2915,14 +2905,14 @@ export default function MapView() {
         </div>
 
         {/* Right Organized Utility Capsule */}
-        <div className="flex items-center gap-1 bg-slate-950/50 border border-white/[0.08] rounded-2xl p-1">
+        <div className="flex items-center gap-1 bg-[#141415] border border-white/[0.08] rounded-lg p-1">
           <span
-            className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[10px] font-extrabold ${
-              socket?.connected ? 'text-emerald-300 bg-emerald-500/10' : 'text-amber-300 bg-amber-500/10'
+            className={`hidden md:inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-mono ${
+              socket?.connected ? 'text-[#ededed]' : 'text-amber-300'
             }`}
-            title={socket?.connected ? 'Serveur temps réel connecté' : 'Reconnexion WebSocket...'}
+            title={socket?.connected ? 'Serveur temps réel connecté' : 'Reconnexion WebSocket'}
           >
-            <span className={`w-1.5 h-1.5 rounded-full ${socket?.connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+            <span className={`w-2 h-2 rounded-full ${socket?.connected ? 'bg-[#10b981]' : 'bg-amber-400'}`} />
             {socket?.connected ? 'Live' : 'Sync'}
           </span>
 
@@ -2935,11 +2925,11 @@ export default function MapView() {
                 localStorage.setItem('sftm_lang', v);
               } catch {}
             }}
-            className="h-8 px-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-bold text-slate-200 cursor-pointer focus:outline-none"
-            title="Langue (7 langues)"
+            className="h-8 px-2 rounded-md bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-xs font-medium text-[#ededed] cursor-pointer focus:outline-none transition-colors"
+            title="Langue"
           >
             {SFTM_LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code} className="bg-slate-950 text-slate-100">
+              <option key={l.code} value={l.code} className="bg-[#141415] text-[#ededed]">
                 {l.label}
               </option>
             ))}
@@ -2947,47 +2937,46 @@ export default function MapView() {
 
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+            className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
               soundEnabled
-                ? 'bg-white/[0.06] text-emerald-300 hover:bg-white/[0.12]'
-                : 'text-slate-500 hover:bg-white/[0.05]'
+                ? 'text-[#ededed] hover:bg-[#232325]'
+                : 'text-[#85858b] hover:bg-[#232325]'
             }`}
             title={soundEnabled ? 'Alerte sonore activée' : 'Alerte sonore coupée'}
           >
-            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            {soundEnabled ? <Volume2 className="w-4 h-4" strokeWidth={1.5} /> : <VolumeX className="w-4 h-4" strokeWidth={1.5} />}
           </button>
 
           <button
             onClick={toggleFullscreen}
-            className="hidden sm:flex w-8 h-8 rounded-xl hover:bg-white/[0.1] text-slate-200 items-center justify-center transition-all cursor-pointer"
+            className="hidden sm:flex w-8 h-8 rounded-md hover:bg-[#232325] text-[#a1a1a6] hover:text-[#ededed] items-center justify-center transition-colors cursor-pointer"
             title="Plein écran"
           >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            {isFullscreen ? <Minimize2 className="w-4 h-4" strokeWidth={1.5} /> : <Maximize2 className="w-4 h-4" strokeWidth={1.5} />}
           </button>
 
           <button
             onClick={handleLogout}
-            className="w-8 h-8 rounded-xl hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 flex items-center justify-center transition-all cursor-pointer"
+            className="w-8 h-8 rounded-md hover:bg-[#e5484d]/15 text-[#a1a1a6] hover:text-[#e5484d] flex items-center justify-center transition-colors cursor-pointer"
             title="Déconnexion"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
       </header>
 
-      {/* ─── 2. CORPS PRINCIPAL (EDGE-TO-EDGE MAP + FLOATING SPATIAL HUD) ───── */}
+      {/* ─── 2. CORPS PRINCIPAL (EDGE-TO-EDGE MAP + FLOATING OPERATIONAL HUD) ── */}
       <div className="relative w-full h-full overflow-hidden">
-        {/* Desktop Floating Spatial Dock Rail */}
-        <nav className="hidden md:flex fixed top-[76px] bottom-3 left-3 w-[68px] sftm-glass rounded-[24px] flex-col items-center py-2.5 gap-1 z-[1100] overflow-y-auto no-scrollbar">
-          {railItems.map((item, idx) => {
+        {/* Desktop Floating Navigation Rail */}
+        <nav className="hidden md:flex fixed top-[76px] bottom-3 left-3 w-[72px] sftm-glass rounded-2xl flex-col items-center py-2 gap-1 z-[1100] overflow-y-auto no-scrollbar">
+          {railItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
               <React.Fragment key={item.id}>
-                {item.dividerBefore && <div className="w-8 h-px bg-white/[0.12] my-1 shrink-0" />}
-                <motion.button
-                  whileHover={{ scale: 1.07 }}
-                  whileTap={{ scale: 0.94 }}
+                {item.dividerBefore && <div className="w-8 h-px bg-white/[0.08] my-1 shrink-0" />}
+                <button
+                  type="button"
                   onClick={() => {
                     if (item.id === 'settings') {
                       setShowSettingsCenter(true);
@@ -2999,33 +2988,28 @@ export default function MapView() {
                     }
                     setActiveTab(active ? null : item.id);
                   }}
-                  className={`relative w-[54px] py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[9px] font-bold transition-colors cursor-pointer shrink-0 ${
-                    active ? 'text-emerald-200' : 'text-slate-400 hover:text-slate-100'
+                  className={`relative w-14 py-1.5 rounded-xl flex flex-col items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
+                    active
+                      ? 'bg-[#232325] text-[#ededed] border border-white/[0.12]'
+                      : 'text-[#85858b] hover:text-[#ededed] hover:bg-white/[0.04]'
                   }`}
                   title={item.label}
                 >
-                  {active && (
-                    <motion.div
-                      layoutId="rail-active-pill"
-                      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                      className="absolute inset-0 rounded-2xl bg-gradient-to-b from-emerald-500/30 to-cyan-500/20 border border-emerald-400/45 shadow-lg shadow-emerald-950/50"
-                    />
-                  )}
-                  <Icon className="w-4 h-4 relative z-10" />
-                  <span className="truncate max-w-[48px] relative z-10">{item.label}</span>
+                  <Icon className={`w-4 h-4 ${active ? 'text-[#10b981]' : ''}`} />
+                  <span className="truncate max-w-[52px] leading-none">{item.label}</span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="absolute top-0.5 right-1 min-w-[14px] h-[14px] px-1 rounded-full bg-emerald-400 text-slate-950 text-[8px] font-black flex items-center justify-center z-20 shadow">
+                    <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded bg-[#10b981] text-[#0f0f10] text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums">
                       {item.badge}
                     </span>
                   )}
-                </motion.button>
+                </button>
               </React.Fragment>
             );
           })}
         </nav>
 
         {/* Mobile Floating Bottom Dock */}
-        <nav className="md:hidden fixed bottom-2.5 left-2.5 right-2.5 h-14 sftm-glass rounded-[22px] z-[1200] flex items-center gap-1 px-2 overflow-x-auto no-scrollbar">
+        <nav className="md:hidden fixed bottom-2.5 left-2.5 right-2.5 h-14 sftm-glass rounded-2xl z-[1200] flex items-center gap-1 px-2 overflow-x-auto no-scrollbar">
           {railItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -4128,7 +4112,7 @@ export default function MapView() {
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: 24, scale: 0.96 }}
                   transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                  className="flex flex-col gap-1.5 sftm-glass p-1.5 rounded-[22px]"
+                  className="flex flex-col gap-1 sftm-glass p-1.5 rounded-2xl"
                 >
             {/* Layer Switcher */}
             <div className="relative">
@@ -4357,11 +4341,11 @@ export default function MapView() {
                 initial={{ y: 30, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: 30, opacity: 0 }}
-                className={`absolute bottom-[74px] md:bottom-2.5 left-2.5 ${
-                  activeTab ? 'md:left-[472px]' : 'md:left-[88px]'
-                } right-14 z-[1000] sftm-glass rounded-[20px] ${
+                className={`absolute bottom-[74px] md:bottom-3 left-3 ${
+                  activeTab ? 'md:left-[472px]' : 'md:left-[92px]'
+                } right-14 z-[1000] sftm-glass rounded-2xl ${
                   dockMinimized ? 'px-3 py-1.5' : 'px-3 py-2'
-                } shadow-2xl border border-white/[0.12]`}
+                }`}
               >
                 {/* Top-right slim controls: Minimize, Paramètres Widgets, Close */}
                 <div className="absolute top-1.5 right-2 flex items-center gap-1 z-20">

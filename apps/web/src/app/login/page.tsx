@@ -47,57 +47,57 @@ const COPY: Record<
 > = {
   fr: {
     dir: 'ltr',
-    badge: 'SFTMGPS • HYPERION SPATIAL OS 2027',
-    heroTitle: 'Pilotez votre flotte GPS avec précision chirurgicale.',
+    badge: 'Télématique & gestion de flotte GPS',
+    heroTitle: 'Suivez chaque véhicule de votre flotte en temps réel',
     heroSub:
-      'Suivi temps réel 60fps, alignement routier anti-détour, IA carburant & P&L Jawaz, radars Maroc et réseau Multi-Revendeurs SaaS.',
-    cardTitle: 'Connexion Espace Gestionnaire',
-    cardSub: 'Accédez à votre Cockpit Analytique & Supervision Live',
-    emailLbl: 'Adresse Email',
+      'Localisation GPS en direct, historique sur route, suivi carburant et péages Jawaz, alertes radars Maroc et gestion multi-revendeurs.',
+    cardTitle: 'Connexion',
+    cardSub: 'Accédez à votre console de supervision SFTMGPS',
+    emailLbl: 'Adresse e-mail',
     passLbl: 'Mot de passe',
     remember: 'Rester connecté sur cet appareil',
-    submit: 'Accéder à la plateforme',
-    loading: 'Authentification sécurisée...',
+    submit: 'Se connecter',
+    loading: 'Vérification en cours',
     noAccount: 'Nouvelle entreprise ?',
     createSpace: 'Créer un compte',
-    driverApp: 'Espace Chauffeur (PWA)',
-    serverOk: 'Serveur Contabo Opérationnel • 99.9% Uptime',
+    driverApp: 'Espace chauffeur',
+    serverOk: 'Serveur en ligne',
   },
   ar: {
     dir: 'rtl',
-    badge: 'SFTMGPS • نظام تتبع الأساطيل الذكي 2027',
-    heroTitle: 'تحكّم في أسطولك لحظة بلحظة بدقة متناهية.',
+    badge: 'تتبع GPS وإدارة الأساطيل',
+    heroTitle: 'راقب أسطولك لحظة بلحظة بدقة عالية',
     heroSub:
-      'تتبع فوري 60fps، محاذاة طرقية ذكية للمحاور، ذكاء اصطناعي للوقود والرادارات، ونظام وكلاء ووكلاء فرعيين SaaS متكامل.',
-    cardTitle: 'تسجيل الدخول إلى المنصة',
-    cardSub: 'ادخل إلى لوحة القيادة التحليلية والخريطة الحية',
+      'تتبع فوري على الخريطة، سجل المسارات على الطرق، مراقبة الوقود ومصاريف جواز، تنبيهات الرادارات، وإدارة الوكلاء.',
+    cardTitle: 'تسجيل الدخول',
+    cardSub: 'الدخول إلى لوحة تحكم SFTMGPS',
     emailLbl: 'البريد الإلكتروني',
     passLbl: 'كلمة المرور',
     remember: 'تذكّرني على هذا الجهاز',
-    submit: 'دخول إلى المنصة',
-    loading: 'جارٍ التحقق الآمن...',
+    submit: 'تسجيل الدخول',
+    loading: 'جارٍ التحقق',
     noAccount: 'شركة جديدة؟',
     createSpace: 'إنشاء حساب',
-    driverApp: 'تطبيق السائقين (PWA)',
-    serverOk: 'سيرفر Contabo يعمل بكفاءة • استقرار 99.9%',
+    driverApp: 'تطبيق السائقين',
+    serverOk: 'السيرفر متصل',
   },
   en: {
     dir: 'ltr',
-    badge: 'SFTMGPS • HYPERION SPATIAL OS 2027',
-    heroTitle: 'Command your GPS fleet with pinpoint precision.',
+    badge: 'GPS telematics and fleet management',
+    heroTitle: 'Track every vehicle in your fleet in real time',
     heroSub:
-      '60fps live tracking, guarded OSRM road matching, AI fuel & toll P&L, Morocco radars, and Multi-Tier SaaS Reseller management.',
-    cardTitle: 'Sign in to Fleet Console',
-    cardSub: 'Open your Executive Analytics Cockpit & Live Map',
-    emailLbl: 'Email Address',
+      'Live GPS map, road-matched route history, fuel and toll P&L, radar alerts, and multi-tier reseller workspaces.',
+    cardTitle: 'Sign in',
+    cardSub: 'Open your SFTMGPS fleet console',
+    emailLbl: 'Email address',
     passLbl: 'Password',
     remember: 'Keep me signed in on this device',
-    submit: 'Launch Platform',
-    loading: 'Authenticating securely...',
+    submit: 'Sign in',
+    loading: 'Signing in',
     noAccount: 'New fleet company?',
     createSpace: 'Create workspace',
-    driverApp: 'Driver Mobile App (PWA)',
-    serverOk: 'Contabo Server Online • 99.9% Uptime',
+    driverApp: 'Driver app',
+    serverOk: 'Server online',
   },
 };
 
@@ -159,121 +159,94 @@ export default function LoginPage() {
   return (
     <div
       dir={c.dir}
-      className="min-h-screen w-full bg-[#04070f] text-slate-100 flex flex-col lg:flex-row relative overflow-hidden"
+      lang={lang}
+      className="min-h-screen w-full bg-[#141415] text-[#ededed] flex flex-col lg:flex-row"
     >
-      {/* Subtle Ambient Spatial Gradients */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 -left-40 w-[520px] h-[520px] rounded-full bg-emerald-500/12 blur-[120px]" />
-        <div className="absolute -bottom-40 -right-40 w-[520px] h-[520px] rounded-full bg-cyan-500/12 blur-[120px]" />
-      </div>
-
       {/* ─── LEFT SHOWCASE PANEL (DESKTOP) ─── */}
-      <div className="hidden lg:flex lg:w-[54%] relative flex-col justify-between p-10 xl:p-14 border-r border-white/[0.07] bg-gradient-to-br from-[#070e1d] via-[#050914] to-[#04070f]">
-        {/* Top Brand + Live Server Pill */}
-        <div className="flex items-center justify-between relative z-10">
+      <div className="hidden lg:flex lg:w-[54%] flex-col justify-between p-12 border-e border-white/[0.08] bg-[#0f0f10]">
+        {/* Top Brand + Live Server Status */}
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-400 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-emerald-500/25">
-              <Radio className="w-6 h-6" />
+            <div className="w-9 h-9 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10]">
+              <Radio className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl font-black tracking-tight text-white">SFTMGPS</span>
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950">
-                  2027
-                </span>
-              </div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-400 font-bold">
-                Enterprise GPS SaaS
-              </p>
+              <span className="text-base font-semibold text-[#ededed] block leading-none">SFTMGPS</span>
+              <span className="text-xs text-[#85858b] block mt-1">{c.badge}</span>
             </div>
           </div>
 
-          <span className="px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="inline-flex items-center gap-2 text-xs text-[#a1a1a6] font-mono tabular-nums">
+            <span className="w-2 h-2 rounded-full bg-[#10b981]" />
             {c.serverOk}
           </span>
         </div>
 
-        {/* Center Hero + Live Telemetry Map Visual */}
-        <div className="space-y-7 relative z-10 my-auto py-8">
-          <div className="space-y-3 max-w-xl">
-            <span className="inline-block text-[10px] font-black uppercase tracking-[0.24em] text-cyan-300 bg-cyan-500/10 border border-cyan-400/25 px-3 py-1 rounded-full">
-              {c.badge}
-            </span>
-            <h1 className="text-3xl xl:text-4xl font-black text-white leading-tight">
+        {/* Center Hero + Live Telemetry Map Visual (The Moment) */}
+        <div className="space-y-8 my-auto py-8">
+          <div className="space-y-3 max-w-lg">
+            <h1 className="text-3xl xl:text-4xl font-medium text-[#ededed] leading-tight">
               {c.heroTitle}
             </h1>
-            <p className="text-sm text-slate-400 leading-relaxed">{c.heroSub}</p>
+            <p className="text-sm text-[#a1a1a6] leading-relaxed">{c.heroSub}</p>
           </div>
 
-          {/* Interactive-style Spatial Telemetry Preview Card */}
-          <div className="rounded-3xl bg-[#0a1326] border border-white/[0.09] p-5 shadow-2xl relative overflow-hidden">
-            <svg viewBox="0 0 600 180" className="w-full h-40">
-              <defs>
-                <linearGradient id="routeGlow" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#10b981" />
-                  <stop offset="50%" stopColor="#22d3ee" />
-                  <stop offset="100%" stopColor="#34d399" />
-                </linearGradient>
-              </defs>
-              {/* Spatial Grid */}
-              {[30, 60, 90, 120, 150].map((y) => (
-                <line key={y} x1="0" y1={y} x2="600" y2={y} stroke="rgba(148,163,184,0.08)" strokeWidth="1" />
+          {/* Product Moment: Route Telemetry Preview */}
+          <div className="rounded-2xl bg-[#19191b] border border-white/[0.08] p-5 space-y-4">
+            <svg viewBox="0 0 600 176" className="w-full h-44">
+              {[32, 64, 96, 128, 160].map((y) => (
+                <line key={y} x1="0" y1={y} x2="600" y2={y} stroke="rgba(237,237,237,0.06)" strokeWidth="1" />
               ))}
               {[100, 200, 300, 400, 500].map((x) => (
-                <line key={x} x1={x} y1="0" x2={x} y2="180" stroke="rgba(148,163,184,0.08)" strokeWidth="1" />
+                <line key={x} x1={x} y1="0" x2={x} y2="176" stroke="rgba(237,237,237,0.06)" strokeWidth="1" />
               ))}
-              {/* Glowing Road Arc */}
               <path
-                d="M 35 142 C 120 135, 165 65, 260 82 C 345 98, 395 36, 555 54"
+                d="M 36 140 C 120 132, 168 64, 264 80 C 348 96, 396 36, 556 52"
                 fill="none"
-                stroke="url(#routeGlow)"
-                strokeWidth="3.5"
+                stroke="#10b981"
+                strokeWidth="2.5"
                 strokeLinecap="round"
               />
-              {/* Waypoint Nodes */}
-              <circle cx="35" cy="142" r="6" fill="#10b981" stroke="#04070f" strokeWidth="2" />
-              <circle cx="260" cy="82" r="7" fill="#06b6d4" stroke="#ffffff" strokeWidth="2" />
-              <circle cx="260" cy="82" r="18" fill="rgba(6,182,212,0.18)" />
-              <circle cx="555" cy="54" r="6" fill="#34d399" stroke="#04070f" strokeWidth="2" />
-              {/* Labels */}
-              <text x="48" y="156" fill="#94a3b8" fontSize="10" fontWeight="700">Casablanca • Départ</text>
-              <text x="275" y="74" fill="#e2e8f0" fontSize="11" fontWeight="800">84 km/h • En route</text>
-              <text x="475" y="42" fill="#34d399" fontSize="10" fontWeight="700">ETA 14 min</text>
+              <circle cx="36" cy="140" r="5" fill="#10b981" stroke="#19191b" strokeWidth="2" />
+              <circle cx="264" cy="80" r="6" fill="#ededed" stroke="#10b981" strokeWidth="2.5" />
+              <circle cx="556" cy="52" r="5" fill="#10b981" stroke="#19191b" strokeWidth="2" />
+              <text x="48" y="156" fill="#85858b" fontSize="11" fontFamily="monospace">Casablanca · Départ</text>
+              <text x="278" y="74" fill="#ededed" fontSize="11" fontFamily="monospace">84 km/h · En route</text>
+              <text x="472" y="40" fill="#10b981" fontSize="11" fontFamily="monospace">ETA 14 min</text>
             </svg>
 
-            <div className="grid grid-cols-3 gap-3 pt-3 border-t border-white/[0.07] text-xs">
+            <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/[0.08] text-xs">
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Précision GPS</span>
-                <strong className="text-emerald-300 font-black">OSRM Anti-Détour</strong>
+                <span className="text-[#85858b] block">Alignement route</span>
+                <span className="text-[#ededed] font-medium mt-0.5 block">OSRM temps réel</span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Architecture</span>
-                <strong className="text-cyan-300 font-black">Multi-Revendeurs</strong>
+                <span className="text-[#85858b] block">Architecture</span>
+                <span className="text-[#ededed] font-medium mt-0.5 block">Multi-revendeurs</span>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Alertes Live</span>
-                <strong className="text-white font-black">WhatsApp + Gmail</strong>
+                <span className="text-[#85858b] block">Notifications</span>
+                <span className="text-[#ededed] font-medium mt-0.5 block">WhatsApp &amp; Gmail</span>
               </div>
             </div>
           </div>
 
-          {/* 4 Capability Highlights */}
+          {/* 4 Quiet Capability Rows */}
           <div className="grid grid-cols-2 gap-3 text-xs">
             {[
-              { icon: Navigation, title: 'Suivi Live 60fps & 5 Caméras', color: 'text-emerald-400' },
-              { icon: Fuel, title: 'IA Carburant, TCO & P&L Jawaz', color: 'text-amber-400' },
-              { icon: Users, title: 'Revendeurs & Auto-Suspension', color: 'text-cyan-400' },
-              { icon: ShieldCheck, title: 'Anti-Vol, Tow Alert & Coupure TCP', color: 'text-rose-400' },
+              { icon: Navigation, title: 'Suivi direct et 5 modes caméra' },
+              { icon: Fuel, title: 'Carburant, TCO et péages Jawaz' },
+              { icon: Users, title: 'Revendeurs et suspension auto' },
+              { icon: ShieldCheck, title: 'Anti-vol et coupure moteur TCP' },
             ].map((f) => {
               const Icon = f.icon;
               return (
                 <div
                   key={f.title}
-                  className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex items-center gap-2.5"
+                  className="p-3 rounded-xl bg-[#19191b] border border-white/[0.08] flex items-center gap-2.5"
                 >
-                  <Icon className={`w-4 h-4 shrink-0 ${f.color}`} />
-                  <span className="font-bold text-slate-200">{f.title}</span>
+                  <Icon className="w-4 h-4 shrink-0 text-[#85858b]" strokeWidth={1.5} />
+                  <span className="text-[#ededed] font-medium">{f.title}</span>
                 </div>
               );
             })}
@@ -281,35 +254,35 @@ export default function LoginPage() {
         </div>
 
         {/* Footer */}
-        <div className="text-[11px] text-slate-500 flex items-center justify-between relative z-10">
-          <span>© 2027 SFTMGPS Enterprise Telematics</span>
-          <span>PostgreSQL + PostGIS • SSL/TLS 1.3</span>
+        <div className="text-xs text-[#85858b] flex items-center justify-between font-mono">
+          <span>SFTMGPS Telematics</span>
+          <span>PostgreSQL · TLS 1.3</span>
         </div>
       </div>
 
       {/* ─── RIGHT AUTHENTICATION PANEL ─── */}
-      <div className="flex-1 flex flex-col justify-between p-6 sm:p-10 relative z-10">
+      <div className="flex-1 flex flex-col justify-between p-6 sm:p-10">
         {/* Top Language Switcher */}
         <div className="flex items-center justify-between lg:justify-end gap-2">
           <div className="flex lg:hidden items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-400 flex items-center justify-center text-slate-950 font-black">
-              <Radio className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10]">
+              <Radio className="w-4 h-4" strokeWidth={1.75} />
             </div>
-            <span className="text-lg font-black text-white">SFTMGPS</span>
+            <span className="text-base font-semibold text-[#ededed]">SFTMGPS</span>
           </div>
 
-          <div className="flex items-center gap-1 bg-[#0a1222] border border-white/[0.09] rounded-xl p-1 text-[11px] font-bold">
-            <Globe className="w-3.5 h-3.5 text-slate-400 mx-1.5" />
+          <div className="flex items-center gap-1 bg-[#19191b] border border-white/[0.08] rounded-lg p-1 text-xs">
+            <Globe className="w-3.5 h-3.5 text-[#85858b] mx-1.5" strokeWidth={1.5} />
             {(['fr', 'ar', 'en'] as LoginLang[]).map((l) => (
               <button
                 key={l}
                 type="button"
                 onClick={() => setLang(l)}
-                className={`px-2.5 py-1 rounded-lg uppercase cursor-pointer ${
-                  lang === l ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-400 hover:text-white'
+                className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                  lang === l ? 'bg-[#232325] text-[#ededed] font-medium' : 'text-[#85858b] hover:text-[#ededed]'
                 }`}
               >
-                {l}
+                {l.toUpperCase()}
               </button>
             ))}
           </div>
@@ -317,78 +290,78 @@ export default function LoginPage() {
 
         {/* Centered Login Card */}
         <div className="w-full max-w-md mx-auto my-auto py-8">
-          <div className="rounded-[28px] bg-[#0a1222] border border-white/[0.1] p-7 sm:p-9 shadow-2xl space-y-6">
-            <div className="space-y-1.5">
-              <h2 className="text-2xl font-black text-white tracking-tight">{c.cardTitle}</h2>
-              <p className="text-xs text-slate-400">{c.cardSub}</p>
+          <div className="rounded-2xl bg-[#19191b] border border-white/[0.08] p-6 sm:p-8 space-y-6">
+            <div className="space-y-1">
+              <h2 className="text-2xl font-medium text-[#ededed]">{c.cardTitle}</h2>
+              <p className="text-xs text-[#a1a1a6]">{c.cardSub}</p>
             </div>
 
             {errorMsg && (
               <div
-                className={`rounded-2xl p-3.5 border flex items-start gap-2.5 text-xs ${
+                className={`rounded-xl p-3 border flex items-start gap-2.5 text-xs ${
                   isSuspendedErr
-                    ? 'bg-amber-500/15 border-amber-400/45 text-amber-200'
-                    : 'bg-rose-500/15 border-rose-400/45 text-rose-200'
+                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+                    : 'bg-[#e5484d]/10 border-[#e5484d]/30 text-rose-200'
                 }`}
               >
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <p className="font-semibold leading-relaxed">{errorMsg}</p>
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+                <p className="leading-relaxed">{errorMsg}</p>
               </div>
             )}
 
             <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
               <div className="space-y-1.5">
-                <label htmlFor="email" className="block text-xs font-bold text-slate-300">
+                <label htmlFor="email" className="block text-xs font-medium text-[#a1a1a6]">
                   {c.emailLbl}
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-500 absolute top-3.5 ltr:left-3.5 rtl:right-3.5" />
+                  <Mail className="w-4 h-4 text-[#85858b] absolute top-3 start-3" strokeWidth={1.5} />
                   <input
                     id="email"
                     type="email"
                     required
                     autoComplete="email"
-                    className="w-full rounded-2xl border border-white/[0.1] bg-[#060b16] ltr:pl-10 ltr:pr-4 rtl:pr-10 rtl:pl-4 py-3 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#141415] ps-9 pe-3 py-2.5 text-sm text-[#ededed] placeholder-[#85858b] focus:border-[#10b981] focus:outline-none transition-colors"
                     placeholder="admin@entreprise.ma"
                     {...register('email')}
                   />
                 </div>
-                {errors.email && <p className="text-xs text-rose-400">{errors.email.message}</p>}
+                {errors.email && <p className="text-xs text-[#e5484d]">{errors.email.message}</p>}
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="password" className="block text-xs font-bold text-slate-300">
+                <label htmlFor="password" className="block text-xs font-medium text-[#a1a1a6]">
                   {c.passLbl}
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-500 absolute top-3.5 ltr:left-3.5 rtl:right-3.5" />
+                  <Lock className="w-4 h-4 text-[#85858b] absolute top-3 start-3" strokeWidth={1.5} />
                   <input
                     id="password"
                     type={showPass ? 'text' : 'password'}
                     required
                     autoComplete="current-password"
-                    className="w-full rounded-2xl border border-white/[0.1] bg-[#060b16] ltr:pl-10 ltr:pr-11 rtl:pr-10 rtl:pl-11 py-3 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#141415] ps-9 pe-10 py-2.5 text-sm text-[#ededed] placeholder-[#85858b] focus:border-[#10b981] focus:outline-none transition-colors"
                     placeholder="••••••••"
                     {...register('password')}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPass((v) => !v)}
-                    className="absolute top-3 ltr:right-3 rtl:left-3 p-1 text-slate-400 hover:text-white cursor-pointer"
-                    aria-label="Afficher / Masquer mot de passe"
+                    className="absolute top-2.5 end-2.5 p-1 text-[#85858b] hover:text-[#ededed] cursor-pointer transition-colors"
+                    aria-label="Afficher ou masquer le mot de passe"
                   >
-                    {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPass ? <EyeOff className="w-4 h-4" strokeWidth={1.5} /> : <Eye className="w-4 h-4" strokeWidth={1.5} />}
                   </button>
                 </div>
-                {errors.password && <p className="text-xs text-rose-400">{errors.password.message}</p>}
+                {errors.password && <p className="text-xs text-[#e5484d]">{errors.password.message}</p>}
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none pt-1">
+              <label className="flex items-center gap-2 text-xs text-[#a1a1a6] cursor-pointer select-none pt-1">
                 <input
                   type="checkbox"
                   checked={remember}
                   onChange={(e) => setRemember(e.target.checked)}
-                  className="rounded accent-emerald-500"
+                  className="rounded accent-[#10b981]"
                 />
                 <span>{c.remember}</span>
               </label>
@@ -396,7 +369,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/50 cursor-pointer transition-all"
+                className="w-full h-11 rounded-lg bg-[#ededed] hover:bg-white disabled:opacity-50 text-[#0f0f10] font-medium text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
               >
                 {loading ? (
                   <>
@@ -404,31 +377,31 @@ export default function LoginPage() {
                   </>
                 ) : (
                   <>
-                    {c.submit} <ArrowRight className="w-4 h-4" />
+                    {c.submit} <ArrowRight className="w-4 h-4 rtl:rotate-180" strokeWidth={1.75} />
                   </>
                 )}
               </button>
             </form>
 
             <div className="pt-4 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-slate-400">
+              <span className="text-[#a1a1a6]">
                 {c.noAccount}{' '}
-                <Link href="/register" className="font-extrabold text-emerald-400 hover:text-emerald-300">
+                <Link href="/register" className="font-medium text-[#10b981] hover:underline">
                   {c.createSpace}
                 </Link>
               </span>
               <Link
                 href="/driver"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-cyan-300 font-bold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#232325] hover:bg-white/[0.1] border border-white/[0.08] text-[#ededed] font-medium transition-colors"
               >
-                <Smartphone className="w-3.5 h-3.5" /> {c.driverApp}
+                <Smartphone className="w-3.5 h-3.5 text-[#85858b]" strokeWidth={1.5} /> {c.driverApp}
               </Link>
             </div>
           </div>
         </div>
 
-        <div className="text-center text-[11px] text-slate-500 lg:hidden">
-          © 2027 SFTMGPS • Enterprise GPS Platform
+        <div className="text-center text-xs text-[#85858b] lg:hidden">
+          SFTMGPS Telematics
         </div>
       </div>
     </div>

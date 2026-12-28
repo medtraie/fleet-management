@@ -2523,55 +2523,87 @@ export default function MapView() {
     }
   };
 
-  // ── Unified Zero-Duplicate Enterprise Hubs (Consolidated from 32 items -> 24 crisp hubs) ──
+  // ── 6 Unified Topographique Workspaces (Zero-Scroll Rail, 100% Features Preserved) ──
   const HUB_SUBMODES: Partial<Record<TabId, { id: TabId; label: string }[]>> = {
-    reports: [
-      { id: 'reports', label: 'Générateur PDF (74+)' },
-      { id: 'scheduled', label: 'Envoi Auto Planifié' },
+    objects: [
+      { id: 'objects', label: 'Objets' },
+      { id: 'vehicles', label: 'Véhicules' },
+      { id: 'devices', label: 'Boîtiers' },
+      { id: 'activation', label: 'Activation SMS' },
+      { id: 'sensors', label: 'Capteurs' },
+      { id: 'traceur', label: 'Traceur' },
+      { id: 'diagnostic', label: 'Diagnostic' },
     ],
-    carburant: [
-      { id: 'carburant', label: 'Estimation & PDF' },
-      { id: 'ai_fuel', label: 'Audit Vol IA' },
-      { id: 'fuel', label: 'Pleins & TCO' },
+    events: [
+      { id: 'events', label: 'Alertes' },
+      { id: 'radar', label: 'Radars' },
+      { id: 'security', label: 'Sécurité' },
+      { id: 'commands', label: 'Commandes' },
+      { id: 'whatsapp', label: 'WhatsApp' },
+    ],
+    history: [
+      { id: 'history', label: 'Trajets' },
+      { id: 'geofences', label: 'Zones & POI' },
+      { id: 'sharing', label: 'Partage' },
+    ],
+    intel: [
+      { id: 'intel', label: 'Analyse IA' },
+      { id: 'carburant', label: 'Carburant' },
+      { id: 'ai_fuel', label: 'Audit Vol' },
+      { id: 'fuel', label: 'Pleins TCO' },
+      { id: 'trip_pnl', label: 'P&L Jawaz' },
+      { id: 'cold_chain', label: 'Froid' },
     ],
     revision: [
       { id: 'revision', label: 'Révisions' },
       { id: 'service', label: 'Atelier' },
-      { id: 'dvir', label: 'Inspections DVIR' },
+      { id: 'dvir', label: 'DVIR' },
+      { id: 'docs', label: 'Documents' },
     ],
     assignments: [
-      { id: 'assignments', label: 'Missions & Dispatch' },
-      { id: 'epod', label: 'e-POD & Live ETA' },
+      { id: 'assignments', label: 'Missions' },
+      { id: 'epod', label: 'e-POD & ETA' },
+      { id: 'drivers', label: 'Chauffeurs' },
+      { id: 'users', label: 'Accès' },
+      { id: 'archive', label: 'PWA Cloud' },
+      { id: 'chat', label: 'Chat' },
+      { id: 'media', label: 'Caméras' },
     ],
-    drivers: [
-      { id: 'drivers', label: 'Chauffeurs & RFID' },
-      { id: 'users', label: 'Comptes Accès' },
-      { id: 'archive', label: 'App PWA & Cloud' },
-    ],
-    security: [
-      { id: 'security', label: 'Anti-Vol & Tow' },
-      { id: 'commands', label: 'Commandes TCP' },
-    ],
-    devices: [
-      { id: 'devices', label: 'Boîtiers GPS' },
-      { id: 'activation', label: 'Activation SMS' },
-      { id: 'sensors', label: 'Capteurs IO' },
+    reports: [
+      { id: 'reports', label: 'Générateur PDF' },
+      { id: 'scheduled', label: 'Envoi Auto' },
     ],
   };
 
   const CHILD_TO_PARENT_HUB: Partial<Record<string, TabId>> = {
-    scheduled: 'reports',
-    ai_fuel: 'carburant',
-    fuel: 'carburant',
+    vehicles: 'objects',
+    devices: 'objects',
+    activation: 'objects',
+    sensors: 'objects',
+    traceur: 'objects',
+    diagnostic: 'objects',
+    radar: 'events',
+    security: 'events',
+    commands: 'events',
+    whatsapp: 'events',
+    saas_admin: 'events',
+    geofences: 'history',
+    sharing: 'history',
+    carburant: 'intel',
+    ai_fuel: 'intel',
+    fuel: 'intel',
+    trip_pnl: 'intel',
+    cold_chain: 'intel',
     service: 'revision',
     dvir: 'revision',
+    docs: 'revision',
     epod: 'assignments',
-    users: 'drivers',
-    archive: 'drivers',
-    commands: 'security',
-    activation: 'devices',
-    sensors: 'devices',
-    saas_admin: 'whatsapp',
+    drivers: 'assignments',
+    users: 'assignments',
+    archive: 'assignments',
+    chat: 'assignments',
+    media: 'assignments',
+    scheduled: 'reports',
   };
 
   const openSmartTab = (rawId: string) => {
@@ -2596,34 +2628,13 @@ export default function MapView() {
     activeTab && HUB_SUBMODES[activeTab] ? hubSubModes[activeTab] || activeTab : activeTab;
 
   const allRailItems: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number; dividerBefore?: boolean }[] = [
-    // ── 1. Supervision & Carte (6) ──
-    { id: 'objects', label: 'Objets', icon: Car, badge: vehicleList.length },
-    { id: 'events', label: 'Alertes', icon: Bell, badge: alerts.filter((a) => !a.resolved).length },
-    { id: 'radar', label: 'Radars', icon: Radar, badge: radarAlerts.filter((a) => !a.is_acknowledged).length },
+    { id: 'objects', label: 'Flotte', icon: Car, badge: vehicleList.length },
+    { id: 'events', label: 'Alertes', icon: Bell, badge: alerts.filter((a) => !a.resolved).length + radarAlerts.filter((a) => !a.is_acknowledged).length },
     { id: 'history', label: 'Trajets', icon: History },
-    { id: 'geofences', label: 'Zones/POI', icon: ShieldAlert },
-    { id: 'traceur', label: 'Traceur', icon: Navigation },
-    // ── 2. Intelligence & Finance (4) ──
-    { id: 'intel', label: 'Analyse IA', icon: BarChart3, dividerBefore: true },
-    { id: 'reports', label: 'Rapports', icon: FileBarChart2 },
-    { id: 'carburant', label: 'Carburant', icon: Droplets },
-    { id: 'trip_pnl', label: 'P&L Jawaz', icon: CreditCard },
-    // ── 3. Chaîne Froid, Maintenance & Diagnostic (4) ──
-    { id: 'cold_chain', label: 'Chaîne Froid', icon: Thermometer, dividerBefore: true },
+    { id: 'intel', label: 'Finance', icon: BarChart3, dividerBefore: true },
     { id: 'revision', label: 'Entretien', icon: Wrench },
-    { id: 'docs', label: 'Documents', icon: FolderLock },
-    { id: 'diagnostic', label: 'Diagnostic', icon: Stethoscope },
-    // ── 4. Logistique, Chauffeurs & Caméras (4) ──
-    { id: 'assignments', label: 'Missions', icon: Link2, dividerBefore: true },
-    { id: 'drivers', label: 'Chauffeurs', icon: Users },
-    { id: 'chat', label: 'Chat', icon: MessageSquare },
-    { id: 'media', label: 'Caméras', icon: Camera },
-    // ── 5. Sécurité, Flotte & Communication (6) ──
-    { id: 'security', label: 'Sécurité', icon: ShieldCheck, dividerBefore: true },
-    { id: 'vehicles', label: 'Véhicules', icon: Truck },
-    { id: 'devices', label: 'Boîtiers', icon: Cpu },
-    { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle, dividerBefore: true },
-    { id: 'sharing', label: 'Partage', icon: Share2 },
+    { id: 'assignments', label: 'Missions', icon: Link2 },
+    { id: 'reports', label: 'Rapports', icon: FileBarChart2, dividerBefore: true },
     { id: 'settings', label: 'Réglages', icon: Settings },
   ];
   const enforcedHidden = meContext?.enforcedHiddenModules || [];
@@ -3075,9 +3086,9 @@ export default function MapView() {
                   </button>
                 </div>
 
-                {/* Unified Multi-Hub Sub-Mode Bar */}
+                {/* Unified Multi-Hub Sub-Mode Bar (Clean Wrap Pills) */}
                 {HUB_SUBMODES[activeTab] && (
-                  <div className="px-3 py-2 border-b border-[#DBD8CE] bg-[#F4F2EC] flex gap-1 shrink-0">
+                  <div className="px-3 py-2 border-b border-[#DBD8CE] bg-[#F4F2EC] flex flex-wrap gap-1 shrink-0">
                     {HUB_SUBMODES[activeTab]!.map((sm) => {
                       const isSubActive = (hubSubModes[activeTab] || activeTab) === sm.id;
                       return (
@@ -3085,10 +3096,10 @@ export default function MapView() {
                           key={sm.id}
                           type="button"
                           onClick={() => setHubSubModes((prev) => ({ ...prev, [activeTab]: sm.id }))}
-                          className={`flex-1 py-1.5 px-2 rounded-xl text-[10px] font-medium cursor-pointer transition-colors truncate ${
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
                             isSubActive
-                              ? 'bg-[#10b981] text-slate-950 shadow'
-                              : 'bg-white/[0.04] text-slate-300 hover:text-white hover:bg-white/[0.09]'
+                              ? 'bg-[#16263B] text-[#FFFFFF]'
+                              : 'bg-[#FFFFFF] text-[#4A5A6D] border border-[#DBD8CE] hover:text-[#16263B]'
                           }`}
                         >
                           {sm.label}

@@ -845,19 +845,19 @@ export default function DriverPwaPage() {
 
   if (!authReady) {
     return (
-      <div className="h-[100dvh] bg-[#0f0f10] flex flex-col items-center justify-center gap-3 text-emerald-400">
-        <img src="/pwa-icon-192.png" alt="SFTM" className="w-16 h-16 rounded-3xl animate-pulse" />
-        <span className="text-xs font-semibold tracking-widest uppercase">SFTM Driver OS</span>
+      <div className="h-[100dvh] bg-[#F4F2EC] flex flex-col items-center justify-center gap-3 text-[#16263B]">
+        <img src="/pwa-icon-192.png" alt="SFTMGPS" className="w-14 h-14 rounded-xl border border-[#DBD8CE]" />
+        <span className="text-xs font-medium text-[#4A5A6D]">SFTMGPS · Chargement</span>
       </div>
     );
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 1. MANDATORY ACCÈS LOGIN SCREEN (2027 Android Splash & Auth)
+  // 1. TOPOGRAPHIQUE DRIVER LOGIN SCREEN
   // ═══════════════════════════════════════════════════════════════════════════
   if (!token) {
     return (
-      <div className="min-h-[100dvh] bg-[#0f0f10] text-slate-100 flex flex-col justify-between max-w-md mx-auto px-5 py-6 relative overflow-hidden select-none">
+      <div className="min-h-[100dvh] bg-[#F4F2EC] sftm-topo-surface text-[#16263B] flex flex-col justify-between max-w-md mx-auto px-5 py-6 relative overflow-hidden select-none">
                 
         {renderInstallModal()}
 
@@ -993,14 +993,14 @@ export default function DriverPwaPage() {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 2. DRIVER WORKSPACE
+  // 2. TOPOGRAPHIQUE DRIVER WORKSPACE
   // ═══════════════════════════════════════════════════════════════════════════
   return (
-    <div className="h-[100dvh] bg-[#141415] text-[#ededed] flex flex-col max-w-md mx-auto border-x border-white/[0.08] relative overflow-hidden overscroll-y-contain">
+    <div className="h-[100dvh] bg-[#F4F2EC] sftm-topo-surface text-[#16263B] flex flex-col max-w-md mx-auto border-x border-[#DBD8CE] relative overflow-hidden overscroll-y-contain">
       {renderInstallModal()}
 
-      {/* Top App Bar */}
-      <header className="px-4 py-3 bg-[#0f0f10] border-b border-white/[0.08] shrink-0 z-20 space-y-2.5">
+      {/* Top App Bar — Committed Prussian Navy */}
+      <header className="px-4 py-3 bg-[#16263B] text-[#FFFFFF] border-b border-[#0E1A2A] shrink-0 z-20 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10] font-semibold text-xs shrink-0">

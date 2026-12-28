@@ -84,41 +84,60 @@ code, pre, .font-mono {
   background-color: #FFFFFF;
   color: #16263B;
 }
-.sftm-topo-surface .bg-slate-950,
-.sftm-topo-surface .bg-slate-950\/90,
-.sftm-topo-surface .bg-slate-950\/80,
-.sftm-topo-surface .bg-slate-950\/75,
-.sftm-topo-surface .bg-slate-950\/70,
-.sftm-topo-surface .bg-slate-950\/60,
-.sftm-topo-surface .bg-\[\#0f0f10\],
-.sftm-topo-surface .bg-\[\#141415\],
-.sftm-topo-surface .bg-\[\#060b16\],
-.sftm-topo-surface .bg-\[\#080f1e\] {
+
+/* 1. Convert ALL dark slate/navy/charcoal container backgrounds (including any /opacity) to warm Alabaster or White */
+.sftm-topo-surface [class*="bg-slate-950"],
+.sftm-topo-surface [class*="bg-[#0f0f10]"],
+.sftm-topo-surface [class*="bg-[#141415]"],
+.sftm-topo-surface [class*="bg-[#060b16]"],
+.sftm-topo-surface [class*="bg-[#080f1e]"],
+.sftm-topo-surface [class*="bg-[#050811]"] {
   background-color: #F4F2EC !important;
   color: #16263B !important;
 }
-.sftm-topo-surface .bg-slate-900,
-.sftm-topo-surface .bg-slate-900\/90,
-.sftm-topo-surface .bg-slate-900\/80,
-.sftm-topo-surface .bg-slate-800,
-.sftm-topo-surface .bg-\[\#19191b\],
-.sftm-topo-surface .bg-\[\#232325\],
-.sftm-topo-surface .bg-\[\#0a1222\],
-.sftm-topo-surface .bg-white\/\[0\.03\],
-.sftm-topo-surface .bg-white\/\[0\.04\],
-.sftm-topo-surface .bg-white\/\[0\.05\],
-.sftm-topo-surface .bg-white\/\[0\.06\] {
+.sftm-topo-surface [class*="bg-slate-900"],
+.sftm-topo-surface [class*="bg-slate-800"],
+.sftm-topo-surface [class*="bg-[#19191b]"],
+.sftm-topo-surface [class*="bg-[#232325]"],
+.sftm-topo-surface [class*="bg-[#0a1222]"],
+.sftm-topo-surface [class*="bg-white/["] {
   background-color: #FFFFFF !important;
   color: #16263B !important;
 }
-.sftm-topo-surface .border-white\/\[0\.06\],
-.sftm-topo-surface .border-white\/\[0\.07\],
-.sftm-topo-surface .border-white\/\[0\.08\],
-.sftm-topo-surface .border-white\/\[0\.1\],
-.sftm-topo-surface .border-white\/\[0\.12\],
-.sftm-topo-surface .border-slate-800 {
+
+/* 2. Prevent solid green/teal/indigo/rose banner DIVs from covering text — make banner cards crisp Alabaster/White */
+.sftm-topo-surface div[class*="bg-[#10b981]"],
+.sftm-topo-surface div[class*="bg-emerald-500"],
+.sftm-topo-surface div[class*="bg-emerald-600"],
+.sftm-topo-surface div[class*="bg-emerald-950"],
+.sftm-topo-surface div[class*="bg-cyan-500"],
+.sftm-topo-surface div[class*="bg-cyan-950"],
+.sftm-topo-surface div[class*="bg-indigo-500"],
+.sftm-topo-surface div[class*="bg-violet-500"],
+.sftm-topo-surface div[class*="bg-purple-500"],
+.sftm-topo-surface div[class*="bg-sky-500"],
+.sftm-topo-surface div[class*="bg-amber-500"],
+.sftm-topo-surface div[class*="bg-rose-950"] {
+  background-color: #F4F2EC !important;
+  color: #16263B !important;
   border-color: #DBD8CE !important;
 }
+/* Keep small progress bar fills & status dots colored! */
+.sftm-topo-surface div.h-full[class*="bg-"],
+.sftm-topo-surface div.rounded-full.w-2,
+.sftm-topo-surface div.rounded-full.w-2\.5,
+.sftm-topo-surface div.rounded-full.w-3 {
+  background-color: #0F7B55 !important;
+}
+
+/* 3. Crisp hairline borders everywhere */
+.sftm-topo-surface [class*="border-white/"],
+.sftm-topo-surface [class*="border-slate-800"],
+.sftm-topo-surface [class*="border-slate-700"] {
+  border-color: #DBD8CE !important;
+}
+
+/* 4. High-contrast daylight ink on all light surfaces */
 .sftm-topo-surface .text-white,
 .sftm-topo-surface .text-slate-100,
 .sftm-topo-surface .text-slate-200,
@@ -134,24 +153,41 @@ code, pre, .font-mono {
 .sftm-topo-surface .text-\[\#85858b\] {
   color: #6C7A89 !important;
 }
+.sftm-topo-surface .text-emerald-100,
+.sftm-topo-surface .text-emerald-200,
 .sftm-topo-surface .text-emerald-300,
 .sftm-topo-surface .text-emerald-400,
-.sftm-topo-surface .text-emerald-200,
+.sftm-topo-surface .text-cyan-100,
+.sftm-topo-surface .text-cyan-200,
 .sftm-topo-surface .text-cyan-300,
 .sftm-topo-surface .text-cyan-400,
-.sftm-topo-surface .text-cyan-200 {
+.sftm-topo-surface .text-sky-200,
+.sftm-topo-surface .text-sky-300,
+.sftm-topo-surface .text-sky-400 {
   color: #0F7B55 !important;
 }
+.sftm-topo-surface .text-amber-100,
+.sftm-topo-surface .text-amber-200,
 .sftm-topo-surface .text-amber-300,
-.sftm-topo-surface .text-amber-400,
-.sftm-topo-surface .text-amber-200 {
-  color: #C27803 !important;
+.sftm-topo-surface .text-amber-400 {
+  color: #A16207 !important;
 }
+.sftm-topo-surface .text-rose-100,
+.sftm-topo-surface .text-rose-200,
 .sftm-topo-surface .text-rose-300,
-.sftm-topo-surface .text-rose-400,
-.sftm-topo-surface .text-rose-200 {
-  color: #D9381E !important;
+.sftm-topo-surface .text-rose-400 {
+  color: #C42B1C !important;
 }
+.sftm-topo-surface .text-indigo-200,
+.sftm-topo-surface .text-indigo-300,
+.sftm-topo-surface .text-purple-200,
+.sftm-topo-surface .text-purple-300,
+.sftm-topo-surface .text-violet-200,
+.sftm-topo-surface .text-violet-300 {
+  color: #16263B !important;
+}
+
+/* 5. Clean daylight inputs & selects */
 .sftm-topo-surface input,
 .sftm-topo-surface select,
 .sftm-topo-surface textarea {
@@ -163,15 +199,51 @@ code, pre, .font-mono {
 .sftm-topo-surface textarea::placeholder {
   color: #6C7A89 !important;
 }
-.sftm-topo-surface .bg-emerald-500,
-.sftm-topo-surface .bg-emerald-600,
-.sftm-topo-surface .bg-\[\#10b981\] {
+
+/* 6. Solid primary BUTTONS & LINKS keep crisp white text on Alpine Emerald / Prussian Navy / Vermilion */
+.sftm-topo-surface button[class*="bg-emerald-500"]:not([class*="bg-emerald-500/"]),
+.sftm-topo-surface button[class*="bg-emerald-600"]:not([class*="bg-emerald-600/"]),
+.sftm-topo-surface button[class*="bg-[#10b981]"]:not([class*="bg-[#10b981]/"]),
+.sftm-topo-surface button[class*="bg-[#0F7B55]"],
+.sftm-topo-surface button[class*="bg-cyan-500"]:not([class*="bg-cyan-500/"]),
+.sftm-topo-surface button[class*="bg-cyan-600"]:not([class*="bg-cyan-600/"]) {
   background-color: #0F7B55 !important;
   color: #FFFFFF !important;
+  border-color: #0F7B55 !important;
 }
-.sftm-topo-surface .bg-\[\#16263B\] {
+.sftm-topo-surface button[class*="bg-[#16263B]"],
+.sftm-topo-surface a[class*="bg-[#16263B]"],
+.sftm-topo-surface div.bg-\[\#16263B\] {
   background-color: #16263B !important;
   color: #FFFFFF !important;
+}
+.sftm-topo-surface button[class*="bg-[#16263B]"] *,
+.sftm-topo-surface div.bg-\[\#16263B\] *,
+.sftm-topo-surface button[class*="bg-emerald-500"]:not([class*="bg-emerald-500/"]) *,
+.sftm-topo-surface button[class*="bg-emerald-600"]:not([class*="bg-emerald-600/"]) *,
+.sftm-topo-surface button[class*="bg-[#10b981]"]:not([class*="bg-[#10b981]/"]) *,
+.sftm-topo-surface button[class*="bg-[#0F7B55]"] *,
+.sftm-topo-surface button[class*="bg-cyan-500"]:not([class*="bg-cyan-500/"]) *,
+.sftm-topo-surface button[class*="bg-cyan-600"]:not([class*="bg-cyan-600/"]) * {
+  color: #FFFFFF !important;
+}
+/* Tinted soft buttons (bg-emerald-500/20, bg-cyan-500/20, etc.) become crisp subtle pills with dark ink */
+.sftm-topo-surface button[class*="bg-emerald-500/"],
+.sftm-topo-surface button[class*="bg-cyan-500/"] {
+  background-color: #E6F4EE !important;
+  color: #0F7B55 !important;
+  border-color: #B7DEC9 !important;
+}
+.sftm-topo-surface button[class*="bg-amber-500/"] {
+  background-color: #FEF3C7 !important;
+  color: #92400E !important;
+  border-color: #FDE68A !important;
+}
+.sftm-topo-surface button[class*="bg-rose-500/"],
+.sftm-topo-surface button[class*="bg-rose-950/"] {
+  background-color: #FEE2E2 !important;
+  color: #B91C1C !important;
+  border-color: #FECACA !important;
 }
 
 /* Ultra-thin refined scrollbars */

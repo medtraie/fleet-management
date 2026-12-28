@@ -41,18 +41,10 @@ export function SftmTelemetryGraph({
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
+  const hasRealData = Boolean(points && points.length >= 2);
   const safePoints = useMemo(() => {
     if (points && points.length >= 2) return points;
-    return [
-      { speed: 18, fuel_level: 52 },
-      { speed: 42, fuel_level: 51.6 },
-      { speed: 68, fuel_level: 51.1 },
-      { speed: 74, fuel_level: 50.7 },
-      { speed: 55, fuel_level: 50.3 },
-      { speed: 82, fuel_level: 49.8 },
-      { speed: 64, fuel_level: 49.4 },
-      { speed: 35, fuel_level: 49.1 },
-    ];
+    return points && points.length === 1 ? [points[0], points[0]] : [];
   }, [points]);
 
   const width = 360;
@@ -60,84 +52,109 @@ export function SftmTelemetryGraph({
   const maxFuel = Math.max(80, ...safePoints.map((p) => p.fuel_level || 50));
 
   const speedCoords = safePoints.map((p, i) => {
-    const x = (i / (safePoints.length - 1)) * width;
-    const y = height - 10 - ((p.speed || 0) / maxSpeed) * (height - 20);
-    return { x, y };
+    const x = safePoints.length > 1 ? (i / (safePoints.length - 1)) * width : width / 2;
+    const y = height - 8 - ((p.speed || 0) / maxSpeed) * (height - 16);
+    return { x, y, speed: p.speed || 0 };
   });
 
   const fuelCoords = safePoints.map((p, i) => {
-    const x = (i / (safePoints.length - 1)) * width;
-    const y = height - 10 - (((p.fuel_level ?? 45) / maxFuel) * (height - 22));
+    const x = safePoints.length > 1 ? (i / (safePoints.length - 1)) * width : width / 2;
+    const y = height - 8 - (((p.fuel_level ?? 45) / maxFuel) * (height - 18));
     return { x, y };
   });
 
   const speedLine = speedCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const speedArea = `${speedLine} L${width},${height} L0,${height} Z`;
+  const speedArea = speedCoords.length ? `${speedLine} L${width},${height} L0,${height} Z` : '';
   const fuelLine = fuelCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
 
-  const highlighted = hoverIdx ?? activeIndex ?? safePoints.length - 1;
-  const currentPt = safePoints[Math.min(highlighted, safePoints.length - 1)];
-  const currentCoord = speedCoords[Math.min(highlighted, speedCoords.length - 1)];
+  // Topographique Signature Move: Radar speed limit thresholds (60 / 80 / 100 km/h)
+  const limit100Y = height - 8 - (100 / maxSpeed) * (height - 16);
+  const limit60Y = height - 8 - (60 / maxSpeed) * (height - 16);
+
+  const highlighted = hoverIdx ?? activeIndex ?? Math.max(0, safePoints.length - 1);
+  const currentPt = safePoints[Math.min(highlighted, Math.max(0, safePoints.length - 1))];
+  const currentCoord = speedCoords[Math.min(highlighted, Math.max(0, speedCoords.length - 1))];
 
   return (
     <div className="relative w-full select-none">
-      <div className="flex items-center justify-between text-[10px] mb-1 px-0.5">
-        <span className="text-slate-400 font-semibold flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
-          Vitesse: <strong className="text-emerald-300 font-mono">{(currentPt?.speed || 0).toFixed(1)} km/h</strong>
+      <div className="flex items-center justify-between text-[11px] mb-1 px-0.5">
+        <span className="text-[#4A5A6D] font-medium flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-[#0F7B55] inline-block" />
+          Profil vitesse: <strong className="text-[#16263B] font-mono tabular-nums">{(currentPt?.speed || 0).toFixed(0)} km/h</strong>
         </span>
-        <span className="text-slate-400 font-semibold flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
-          Carburant: <strong className="text-cyan-300 font-mono">{(currentPt?.fuel_level ?? 48).toFixed(1)} L</strong>
+        <span className="text-[#4A5A6D] font-medium flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-[#C27803] inline-block" />
+          Fuel: <strong className="text-[#16263B] font-mono tabular-nums">{(currentPt?.fuel_level ?? 0).toFixed(1)} L</strong>
         </span>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full overflow-visible rounded-xl bg-slate-950/70 border border-white/[0.06] cursor-crosshair"
-        style={{ height }}
-        onMouseLeave={() => setHoverIdx(null)}
-        onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect();
-          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-          setHoverIdx(Math.round(ratio * (safePoints.length - 1)));
-        }}
-        onClick={() => {
-          if (hoverIdx !== null && onSelectIndex) onSelectIndex(hoverIdx);
-        }}
-      >
-        <defs>
-          <linearGradient id="sftmSpeedFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10b981" stopOpacity="0.42" />
-            <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
-          </linearGradient>
-        </defs>
+      {!hasRealData && safePoints.length === 0 ? (
+        <div
+          className="w-full rounded-lg bg-[#F4F2EC] border border-[#DBD8CE] flex items-center justify-center text-[11px] text-[#6C7A89]"
+          style={{ height }}
+        >
+          En attente de télémétrie GPS
+        </div>
+      ) : (
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full overflow-visible rounded-lg bg-[#F4F2EC] border border-[#DBD8CE] cursor-crosshair"
+          style={{ height }}
+          onMouseLeave={() => setHoverIdx(null)}
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            setHoverIdx(Math.round(ratio * Math.max(0, safePoints.length - 1)));
+          }}
+          onClick={() => {
+            if (hoverIdx !== null && onSelectIndex) onSelectIndex(hoverIdx);
+          }}
+        >
+          <defs>
+            <linearGradient id="sftmSpeedFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0F7B55" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#0F7B55" stopOpacity="0.02" />
+            </linearGradient>
+          </defs>
 
-        <path d={speedArea} fill="url(#sftmSpeedFill)" />
-        <path d={fuelLine} fill="none" stroke="#06b6d4" strokeWidth="1.5" strokeDasharray="4 3" opacity="0.75" />
-        <path d={speedLine} fill="none" stroke="#10b981" strokeWidth="2.2" strokeLinecap="round" />
+          {/* Topographique Radar Speed Reference Lines (60 & 100 km/h) */}
+          <line x1="0" y1={limit100Y} x2={width} y2={limit100Y} stroke="#D9381E" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="3 3" />
+          <line x1="0" y1={limit60Y} x2={width} y2={limit60Y} stroke="#6C7A89" strokeOpacity="0.28" strokeWidth="1" strokeDasharray="2 3" />
 
-        {currentCoord && (
-          <>
-            <line
-              x1={currentCoord.x}
-              y1={4}
-              x2={currentCoord.x}
-              y2={height - 4}
-              stroke="rgba(255,255,255,0.22)"
-              strokeDasharray="2 2"
-            />
-            <circle
-              cx={currentCoord.x}
-              cy={currentCoord.y}
-              r="4"
-              fill="#10b981"
-              stroke="#050811"
-              strokeWidth="1.5"
-            />
-          </>
-        )}
-      </svg>
+          {speedArea && <path d={speedArea} fill="url(#sftmSpeedFill)" />}
+          {fuelLine && <path d={fuelLine} fill="none" stroke="#C27803" strokeWidth="1.25" strokeDasharray="4 3" opacity="0.7" />}
+          {speedLine && <path d={speedLine} fill="none" stroke="#0F7B55" strokeWidth="2" strokeLinecap="round" />}
+
+          {/* Vermilion breach notches whenever speed > 100 km/h */}
+          {speedCoords
+            .filter((c) => c.speed > 100)
+            .map((c, idx) => (
+              <circle key={idx} cx={c.x} cy={c.y} r="3" fill="#D9381E" stroke="#FFFFFF" strokeWidth="1" />
+            ))}
+
+          {currentCoord && (
+            <>
+              <line
+                x1={currentCoord.x}
+                y1={2}
+                x2={currentCoord.x}
+                y2={height - 2}
+                stroke="#16263B"
+                strokeOpacity="0.25"
+                strokeDasharray="2 2"
+              />
+              <circle
+                cx={currentCoord.x}
+                cy={currentCoord.y}
+                r="3.5"
+                fill={currentCoord.speed > 100 ? '#D9381E' : '#0F7B55'}
+                stroke="#FFFFFF"
+                strokeWidth="1.5"
+              />
+            </>
+          )}
+        </svg>
+      )}
     </div>
   );
 }
@@ -296,30 +313,27 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[2500] bg-[#141415] overflow-y-auto p-6">
+    <div className="fixed inset-0 z-[2500] bg-[#F4F2EC] sftm-topo-surface overflow-y-auto p-6">
           <div className="max-w-7xl mx-auto space-y-6">
             {/* Header */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#DBD8CE]">
               <div>
-                <span className="text-xs text-[#85858b]">
-                  SFTMGPS · Supervision de flotte
-                </span>
-                <h2 className="text-2xl font-medium text-[#ededed] mt-0.5">
+                <h2 className="text-2xl font-semibold text-[#16263B]">
                   Cockpit analytique et performance
                 </h2>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-3 h-9 rounded-lg bg-[#19191b] border border-white/[0.08] text-[#ededed] text-xs font-mono tabular-nums flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#10b981]" strokeWidth={1.5} /> Sécurité {safetyAvg}/100
+                <span className="px-3 h-9 rounded-lg bg-[#FFFFFF] border border-[#DBD8CE] text-[#16263B] text-xs font-mono tabular-nums flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#0F7B55]" strokeWidth={1.5} /> Sécurité {safetyAvg}/100
                 </span>
                 <span
                   className={`px-3 h-9 rounded-lg border text-xs font-mono tabular-nums flex items-center gap-2 ${
                     diagIssues > 0
-                      ? 'bg-[#e5484d]/10 border-[#e5484d]/30 text-rose-200'
-                      : 'bg-[#19191b] border-white/[0.08] text-[#a1a1a6]'
+                      ? 'bg-[#D9381E]/10 border-[#D9381E]/35 text-[#D9381E]'
+                      : 'bg-[#FFFFFF] border-[#DBD8CE] text-[#4A5A6D]'
                   }`}
                 >
-                  <Cpu className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} /> OBD/Froid · {diagIssues > 0 ? `${diagIssues} alerte(s)` : 'Nominal'}
+                  <Cpu className="w-4 h-4 text-[#6C7A89]" strokeWidth={1.5} /> OBD/Froid · {diagIssues > 0 ? `${diagIssues} alerte(s)` : 'Nominal'}
                 </span>
                 {onOpenSettings && (
                   <button
@@ -327,21 +341,21 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                       onClose();
                       onOpenSettings();
                     }}
-                    className="h-9 px-3 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-xs font-medium text-[#ededed] flex items-center gap-2 cursor-pointer transition-colors"
+                    className="h-9 px-3 rounded-lg bg-[#FFFFFF] hover:bg-[#ECE9E0] border border-[#DBD8CE] text-xs font-medium text-[#16263B] flex items-center gap-2 cursor-pointer transition-colors"
                     title="Ouvrir Paramètres SFTMGPS"
                   >
-                    <Settings className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} /> Paramètres
+                    <Settings className="w-4 h-4 text-[#4A5A6D]" strokeWidth={1.5} /> Paramètres
                   </button>
                 )}
                 <button
                   onClick={() => window.print()}
-                  className="h-9 px-3 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-xs font-medium text-[#ededed] flex items-center gap-2 cursor-pointer transition-colors"
+                  className="h-9 px-3 rounded-lg bg-[#FFFFFF] hover:bg-[#ECE9E0] border border-[#DBD8CE] text-xs font-medium text-[#16263B] flex items-center gap-2 cursor-pointer transition-colors"
                 >
-                  <Printer className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} /> Imprimer
+                  <Printer className="w-4 h-4 text-[#4A5A6D]" strokeWidth={1.5} /> Imprimer
                 </button>
                 <button
                   onClick={onClose}
-                  className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#0f0f10] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
+                  className="h-9 px-4 rounded-lg bg-[#16263B] hover:bg-[#213652] text-[#FFFFFF] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
                 >
                   <MapPin className="w-4 h-4" strokeWidth={1.75} /> Carte en direct
                 </button>

@@ -364,12 +364,8 @@ export default function MapView() {
   const violationPulseRef = useRef<any>(null);
   const radarCooldownRef = useRef<Record<string, number>>({});
   const [groupByFolder, setGroupByFolder] = useState(false);
-  const [showBentoCockpit, setShowBentoCockpit] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return loadMasterSettings().openCockpitOnLogin !== false;
-    }
-    return true;
-  });
+  const [showBentoCockpit, setShowBentoCockpit] = useState<boolean>(false);
+  const [pendingEngineCut, setPendingEngineCut] = useState<boolean>(false);
   const [showSettingsCenter, setShowSettingsCenter] = useState(false);
   const [showReportsCenter, setShowReportsCenter] = useState(false);
   const [meContext, setMeContext] = useState<{
@@ -2846,16 +2842,16 @@ export default function MapView() {
   }, [activeVehicles, radars]);
 
   return (
-    <div dir={langDir} className="relative w-screen h-screen overflow-hidden bg-[#0f0f10] text-[#ededed] font-sans">
-      {/* ─── 1. OPERATIONAL COMMAND BAR ───── */}
-      <header className="fixed top-3 left-3 right-3 h-14 sftm-glass rounded-2xl flex items-center justify-between px-3 sm:px-4 z-[1100]">
+    <div dir={langDir} className="relative w-screen h-screen overflow-hidden bg-[#F4F2EC] text-[#16263B] font-sans">
+      {/* ─── 1. TOPOGRAPHIQUE DAYLIGHT COMMAND BAR ───── */}
+      <header className="fixed top-3 left-3 right-3 h-14 bg-[#FFFFFF] border border-[#DBD8CE] rounded-xl flex items-center justify-between px-3 sm:px-4 z-[1100] shadow-[0_2px_10px_rgba(22,38,59,0.06)]">
         <div className="flex items-center gap-2.5 sm:gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10] shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-[#16263B] flex items-center justify-center text-[#FFFFFF] shrink-0">
             <Radar className="w-4 h-4" strokeWidth={2} />
           </div>
           <div>
-            <h1 className="text-sm font-semibold text-[#ededed] leading-none">SFTMGPS</h1>
-            <p className="hidden sm:block text-xs text-[#85858b] mt-0.5 leading-none">
+            <h1 className="text-sm font-semibold text-[#16263B] leading-none">SFTMGPS</h1>
+            <p className="hidden sm:block text-xs text-[#6C7A89] mt-0.5 leading-none">
               Télématique GPS
             </p>
           </div>
@@ -2866,13 +2862,14 @@ export default function MapView() {
           {uiVisibility.searchBar !== false && (
             <button
               onClick={() => setShowCommandPalette(true)}
-              className="hidden md:flex items-center justify-between gap-4 px-3 h-9 rounded-lg bg-[#141415] hover:bg-[#19191b] border border-white/[0.08] hover:border-white/[0.16] text-xs text-[#a1a1a6] w-56 lg:w-72 transition-colors cursor-pointer"
+              aria-label="Recherche rapide"
+              className="hidden md:flex items-center justify-between gap-4 px-3 h-9 rounded-lg bg-[#F4F2EC] hover:bg-[#ECE9E0] border border-[#DBD8CE] text-xs text-[#4A5A6D] w-56 lg:w-72 transition-colors cursor-pointer"
             >
               <span className="flex items-center gap-2 truncate">
-                <Search className="w-3.5 h-3.5 text-[#85858b] shrink-0" strokeWidth={1.5} />
-                <span className="text-[#85858b]">{t.searchPlaceholder}</span>
+                <Search className="w-3.5 h-3.5 text-[#6C7A89] shrink-0" strokeWidth={1.5} />
+                <span className="text-[#6C7A89]">{t.searchPlaceholder}</span>
               </span>
-              <kbd className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#232325] text-[#a1a1a6] border border-white/[0.08]">
+              <kbd className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#FFFFFF] text-[#4A5A6D] border border-[#DBD8CE]">
                 ⌘K
               </kbd>
             </button>
@@ -2882,9 +2879,9 @@ export default function MapView() {
             <button
               type="button"
               onClick={() => setShowBentoCockpit(true)}
-              className="h-9 px-3 rounded-lg bg-[#232325] hover:bg-white/[0.12] border border-white/[0.08] text-[#ededed] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
+              className="h-9 px-3 rounded-lg bg-[#F4F2EC] hover:bg-[#ECE9E0] border border-[#DBD8CE] text-[#16263B] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <LayoutGrid className="w-4 h-4 text-[#10b981]" strokeWidth={1.5} />
+              <LayoutGrid className="w-4 h-4 text-[#0F7B55]" strokeWidth={1.5} />
               <span className="hidden sm:inline">{t.cockpit}</span>
             </button>
           )}
@@ -2893,10 +2890,10 @@ export default function MapView() {
             <button
               type="button"
               onClick={() => router.push('/dashboard/admin')}
-              className="h-9 px-3 rounded-lg bg-[#232325] hover:bg-white/[0.12] border border-white/[0.08] text-[#ededed] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
+              className="h-9 px-3 rounded-lg bg-[#16263B] hover:bg-[#213652] text-[#FFFFFF] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
               title="Console Administration SaaS"
             >
-              <ShieldCheck className="w-4 h-4 text-amber-400" strokeWidth={1.5} />
+              <ShieldCheck className="w-4 h-4 text-[#F4F2EC]" strokeWidth={1.5} />
               <span className="hidden sm:inline">
                 {meContext.isSuperAdmin ? 'Admin Panel' : 'Revendeur'}
               </span>
@@ -2905,19 +2902,20 @@ export default function MapView() {
         </div>
 
         {/* Right Organized Utility Capsule */}
-        <div className="flex items-center gap-1 bg-[#141415] border border-white/[0.08] rounded-lg p-1">
+        <div className="flex items-center gap-1 bg-[#F4F2EC] border border-[#DBD8CE] rounded-lg p-1">
           <span
             className={`hidden md:inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-mono ${
-              socket?.connected ? 'text-[#ededed]' : 'text-amber-300'
+              socket?.connected ? 'text-[#0F7B55] font-medium' : 'text-[#C27803]'
             }`}
             title={socket?.connected ? 'Serveur temps réel connecté' : 'Reconnexion WebSocket'}
           >
-            <span className={`w-2 h-2 rounded-full ${socket?.connected ? 'bg-[#10b981]' : 'bg-amber-400'}`} />
+            <span className={`w-2 h-2 rounded-full ${socket?.connected ? 'bg-[#0F7B55]' : 'bg-[#C27803]'}`} />
             {socket?.connected ? 'Live' : 'Sync'}
           </span>
 
           <select
             value={lang}
+            aria-label="Choisir la langue"
             onChange={(e) => {
               const v = e.target.value as SftmLang;
               setLang(v);
@@ -2925,11 +2923,11 @@ export default function MapView() {
                 localStorage.setItem('sftm_lang', v);
               } catch {}
             }}
-            className="h-8 px-2 rounded-md bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-xs font-medium text-[#ededed] cursor-pointer focus:outline-none transition-colors"
+            className="h-8 px-2 rounded-md bg-[#FFFFFF] hover:bg-[#ECE9E0] border border-[#DBD8CE] text-xs font-medium text-[#16263B] cursor-pointer focus:outline-none transition-colors"
             title="Langue"
           >
             {SFTM_LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code} className="bg-[#141415] text-[#ededed]">
+              <option key={l.code} value={l.code} className="bg-[#FFFFFF] text-[#16263B]">
                 {l.label}
               </option>
             ))}
@@ -2937,10 +2935,11 @@ export default function MapView() {
 
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
+            aria-label={soundEnabled ? 'Couper le son' : 'Activer le son'}
             className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
               soundEnabled
-                ? 'text-[#ededed] hover:bg-[#232325]'
-                : 'text-[#85858b] hover:bg-[#232325]'
+                ? 'text-[#16263B] hover:bg-[#FFFFFF]'
+                : 'text-[#6C7A89] hover:bg-[#FFFFFF]'
             }`}
             title={soundEnabled ? 'Alerte sonore activée' : 'Alerte sonore coupée'}
           >
@@ -2949,7 +2948,8 @@ export default function MapView() {
 
           <button
             onClick={toggleFullscreen}
-            className="hidden sm:flex w-8 h-8 rounded-md hover:bg-[#232325] text-[#a1a1a6] hover:text-[#ededed] items-center justify-center transition-colors cursor-pointer"
+            aria-label="Plein écran"
+            className="hidden sm:flex w-8 h-8 rounded-md hover:bg-[#FFFFFF] text-[#4A5A6D] hover:text-[#16263B] items-center justify-center transition-colors cursor-pointer"
             title="Plein écran"
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" strokeWidth={1.5} /> : <Maximize2 className="w-4 h-4" strokeWidth={1.5} />}
@@ -2957,7 +2957,8 @@ export default function MapView() {
 
           <button
             onClick={handleLogout}
-            className="w-8 h-8 rounded-md hover:bg-[#e5484d]/15 text-[#a1a1a6] hover:text-[#e5484d] flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Déconnexion"
+            className="w-8 h-8 rounded-md hover:bg-[#D9381E]/10 text-[#4A5A6D] hover:text-[#D9381E] flex items-center justify-center transition-colors cursor-pointer"
             title="Déconnexion"
           >
             <LogOut className="w-4 h-4" strokeWidth={1.5} />
@@ -2965,18 +2966,19 @@ export default function MapView() {
         </div>
       </header>
 
-      {/* ─── 2. CORPS PRINCIPAL (EDGE-TO-EDGE MAP + FLOATING OPERATIONAL HUD) ── */}
+      {/* ─── 2. CORPS PRINCIPAL (TOPOGRAPHIQUE PRUSSIAN NAVY RAIL + DAYLIGHT MAP) ── */}
       <div className="relative w-full h-full overflow-hidden">
-        {/* Desktop Floating Navigation Rail */}
-        <nav className="hidden md:flex fixed top-[76px] bottom-3 left-3 w-[72px] sftm-glass rounded-2xl flex-col items-center py-2 gap-1 z-[1100] overflow-y-auto no-scrollbar">
+        {/* Desktop Committed Prussian Navy Navigation Rail */}
+        <nav className="hidden md:flex fixed top-[76px] bottom-3 left-3 w-[72px] bg-[#16263B] border border-[#0E1A2A] rounded-xl flex-col items-center py-2 gap-1 z-[1100] overflow-y-auto no-scrollbar shadow-[0_8px_24px_rgba(22,38,59,0.22)]">
           {railItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
               <React.Fragment key={item.id}>
-                {item.dividerBefore && <div className="w-8 h-px bg-white/[0.08] my-1 shrink-0" />}
+                {item.dividerBefore && <div className="w-8 h-px bg-white/[0.12] my-1 shrink-0" />}
                 <button
                   type="button"
+                  aria-label={item.label}
                   onClick={() => {
                     if (item.id === 'settings') {
                       setShowSettingsCenter(true);
@@ -2988,17 +2990,23 @@ export default function MapView() {
                     }
                     setActiveTab(active ? null : item.id);
                   }}
-                  className={`relative w-14 py-1.5 rounded-xl flex flex-col items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
+                  className={`relative w-14 py-1.5 rounded-lg flex flex-col items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
                     active
-                      ? 'bg-[#232325] text-[#ededed] border border-white/[0.12]'
-                      : 'text-[#85858b] hover:text-[#ededed] hover:bg-white/[0.04]'
+                      ? 'bg-[#FFFFFF] text-[#16263B] font-semibold'
+                      : 'text-[#B8C7D9] hover:text-[#FFFFFF] hover:bg-[#213652]'
                   }`}
                   title={item.label}
                 >
-                  <Icon className={`w-4 h-4 ${active ? 'text-[#10b981]' : ''}`} />
+                  <Icon className={`w-4 h-4 ${active ? 'text-[#0F7B55]' : ''}`} />
                   <span className="truncate max-w-[52px] leading-none">{item.label}</span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded bg-[#10b981] text-[#0f0f10] text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums">
+                    <span
+                      className={`absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums ${
+                        item.id === 'events' || item.id === 'radar'
+                          ? 'bg-[#D9381E] text-[#FFFFFF]'
+                          : 'bg-[#0F7B55] text-[#FFFFFF]'
+                      }`}
+                    >
                       {item.badge}
                     </span>
                   )}
@@ -3009,7 +3017,7 @@ export default function MapView() {
         </nav>
 
         {/* Mobile Floating Bottom Dock */}
-        <nav className="md:hidden fixed bottom-2.5 left-2.5 right-2.5 h-14 sftm-glass rounded-2xl z-[1200] flex items-center gap-1 px-2 overflow-x-auto no-scrollbar">
+        <nav className="md:hidden fixed bottom-2.5 left-2.5 right-2.5 h-14 bg-[#16263B] border border-[#0E1A2A] rounded-xl z-[1200] flex items-center gap-1 px-2 overflow-x-auto no-scrollbar shadow-lg">
           {railItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -3040,35 +3048,36 @@ export default function MapView() {
           })}
         </nav>
 
-        {/* Responsive Floating Liquid-Glass Drawer */}
+        {/* Topographique Daylight Drawer (Unified sftm-topo-surface — Zero Split-Brain) */}
         <AnimatePresence>
           {activeTab && (
             <motion.aside
               key="sftm-drawer"
-              initial={{ x: -24, opacity: 0, scale: 0.98 }}
-              animate={{ x: 0, opacity: 1, scale: 1 }}
-              exit={{ x: -24, opacity: 0, scale: 0.98 }}
-              transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-              className="fixed top-[76px] bottom-[74px] md:bottom-3 inset-x-2.5 md:inset-x-auto md:left-[88px] md:w-[372px] sftm-glass rounded-[26px] flex flex-col z-[1050] overflow-hidden"
+              initial={{ x: -16, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -16, opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed top-[76px] bottom-[74px] md:bottom-3 inset-x-2.5 md:inset-x-auto md:left-[92px] md:w-[372px] sftm-glass sftm-topo-surface rounded-xl flex flex-col z-[1050] overflow-hidden"
             >
               <div className="w-full h-full flex flex-col">
-                <div className="px-4 py-3 border-b border-white/[0.08] bg-white/[0.02] flex justify-between items-center shrink-0">
-                  <h2 className="text-xs font-semibold text-white uppercase tracking-wider flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <div className="px-4 py-3 border-b border-[#DBD8CE] bg-[#F4F2EC] flex justify-between items-center shrink-0">
+                  <h2 className="text-xs font-semibold text-[#16263B] flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#0F7B55]" />
                     {tabTitles[activeTab]}
                   </h2>
                   <button
                     onClick={() => setActiveTab(null)}
-                    className="text-slate-400 hover:text-rose-300 p-1.5 rounded-xl hover:bg-white/[0.06] cursor-pointer transition-colors"
+                    aria-label="Fermer le panneau"
+                    className="text-[#4A5A6D] hover:text-[#D9381E] p-1.5 rounded-lg hover:bg-[#FFFFFF] cursor-pointer transition-colors"
                     title="Fermer le panneau"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                {/* Unified Multi-Hub Sub-Mode Bar (Consolidates merged duplicate sections cleanly) */}
+                {/* Unified Multi-Hub Sub-Mode Bar */}
                 {HUB_SUBMODES[activeTab] && (
-                  <div className="px-3 py-2 border-b border-white/[0.07] bg-slate-950/60 flex gap-1 shrink-0">
+                  <div className="px-3 py-2 border-b border-[#DBD8CE] bg-[#F4F2EC] flex gap-1 shrink-0">
                     {HUB_SUBMODES[activeTab]!.map((sm) => {
                       const isSubActive = (hubSubModes[activeTab] || activeTab) === sm.id;
                       return (
@@ -4112,7 +4121,7 @@ export default function MapView() {
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: 24, scale: 0.96 }}
                   transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                  className="flex flex-col gap-1 sftm-glass p-1.5 rounded-2xl"
+                  className="flex flex-col gap-1 sftm-glass sftm-topo-surface p-1.5 rounded-xl"
                 >
             {/* Layer Switcher */}
             <div className="relative">
@@ -4342,8 +4351,8 @@ export default function MapView() {
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: 30, opacity: 0 }}
                 className={`absolute bottom-[74px] md:bottom-3 left-3 ${
-                  activeTab ? 'md:left-[472px]' : 'md:left-[92px]'
-                } right-14 z-[1000] sftm-glass rounded-2xl ${
+                  activeTab ? 'md:left-[476px]' : 'md:left-[92px]'
+                } right-14 z-[1000] sftm-glass sftm-topo-surface rounded-xl ${
                   dockMinimized ? 'px-3 py-1.5' : 'px-3 py-2'
                 }`}
               >
@@ -4474,8 +4483,9 @@ export default function MapView() {
                         ) : (
                           <div className="grid grid-cols-2 gap-1">
                             <button
-                              onClick={() => handleSendCommand('Couper Moteur', 'engine_stop', 'RELAY,1#')}
-                              className="bg-rose-950/45 hover:bg-rose-900/65 border border-rose-500/35 text-rose-300 font-bold py-1 px-1.5 rounded-lg text-[9.5px] cursor-pointer whitespace-nowrap"
+                              onClick={() => setPendingEngineCut(true)}
+                              aria-label="Couper le moteur (confirmation requise)"
+                              className="bg-[#D9381E]/10 hover:bg-[#D9381E] border border-[#D9381E]/40 text-[#D9381E] hover:text-white font-semibold py-1 px-1.5 rounded-lg text-[10px] cursor-pointer whitespace-nowrap transition-colors"
                             >
                               Couper
                             </button>
@@ -4640,6 +4650,66 @@ export default function MapView() {
           </AnimatePresence>
         </main>
       </div>
+
+      {/* ─── F1: SAFE ENGINE IMMOBILIZER CONFIRMATION MODAL ─────────────────── */}
+      {pendingEngineCut && selectedVehicle && (
+        <div className="fixed inset-0 z-[3200] bg-[#16263B]/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#FFFFFF] border border-[#DBD8CE] rounded-xl p-6 shadow-2xl space-y-4 text-[#16263B]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-[#D9381E]/10 border border-[#D9381E]/30 flex items-center justify-center text-[#D9381E]">
+                  <Power className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-[#16263B]">Confirmer la coupure moteur</h3>
+                  <p className="text-xs text-[#4A5A6D]">
+                    {selectedVehicle.name} {selectedVehicle.license_plate ? `· ${selectedVehicle.license_plate}` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Fermer"
+                onClick={() => setPendingEngineCut(false)}
+                className="p-1 text-[#6C7A89] hover:text-[#16263B] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {selectedVehicle.speed > 5 ? (
+              <div className="p-3 rounded-lg bg-[#D9381E]/10 border border-[#D9381E]/35 text-xs text-[#D9381E] font-medium">
+                Attention : ce véhicule roule actuellement à{' '}
+                <strong className="font-mono tabular-nums">{selectedVehicle.speed.toFixed(1)} km/h</strong>. Couper le moteur en mouvement présente un risque routier majeur.
+              </div>
+            ) : (
+              <div className="p-3 rounded-lg bg-[#F4F2EC] border border-[#DBD8CE] text-xs text-[#4A5A6D]">
+                Vitesse actuelle : <strong className="font-mono text-[#16263B]">{selectedVehicle.speed.toFixed(1)} km/h</strong>. La commande <code className="font-mono text-[#16263B]">RELAY,1#</code> va immobiliser le véhicule jusqu&apos;à rétablissement manuel.
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingEngineCut(false)}
+                className="h-9 px-4 rounded-lg bg-[#F4F2EC] hover:bg-[#ECE9E0] border border-[#DBD8CE] text-xs font-medium text-[#16263B] cursor-pointer transition-colors"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingEngineCut(false);
+                  handleSendCommand('Couper Moteur', 'engine_stop', 'RELAY,1#');
+                }}
+                className="h-9 px-4 rounded-lg bg-[#D9381E] hover:bg-[#B82C15] text-xs font-semibold text-[#FFFFFF] cursor-pointer transition-colors"
+              >
+                Confirmer la coupure
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ─── FLOATING LIVE FOLLOW ISOLATION HUD BANNER (ULTRA-SLIM) ────────────── */}
       <AnimatePresence>

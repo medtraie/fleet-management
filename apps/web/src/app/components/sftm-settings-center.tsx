@@ -569,23 +569,16 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
     pct >= 85 ? 'bg-rose-500' : pct >= 65 ? 'bg-amber-400' : 'bg-emerald-400';
 
   return (
-    <div className="fixed inset-0 z-[2600] bg-black/75 flex items-center justify-center p-2 sm:p-6">
-      <div className="w-full max-w-6xl h-[92vh] bg-[#141415] rounded-2xl border border-white/[0.08] flex flex-col overflow-hidden">
-        {/* Top Bar */}
-        <div className="px-5 py-4 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#0f0f10]">
+    <div className="fixed inset-0 z-[2600] bg-[#16263B]/55 flex items-center justify-center p-2 sm:p-6">
+      <div className="w-full max-w-6xl h-[92vh] bg-[#F4F2EC] sftm-topo-surface rounded-xl border border-[#DBD8CE] flex flex-col overflow-hidden shadow-2xl">
+        {/* Top Bar — Committed Prussian Navy */}
+        <div className="px-5 py-3.5 border-b border-[#0E1A2A] flex flex-wrap items-center justify-between gap-3 bg-[#16263B]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10]">
+            <div className="w-9 h-9 rounded-lg bg-[#FFFFFF] flex items-center justify-center text-[#16263B]">
               <Settings className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <span className="text-xs text-[#85858b] block leading-none">
-                {isSuperAdmin
-                  ? 'SFTMGPS · Super Admin'
-                  : isReseller
-                    ? 'SFTMGPS · Espace revendeur'
-                    : 'SFTMGPS · Préférences'}
-              </span>
-              <h2 className="text-base sm:text-lg font-medium text-[#ededed] mt-1 leading-none">
+              <h2 className="text-base sm:text-lg font-semibold text-[#FFFFFF] leading-none">
                 {isSuperAdmin
                   ? 'Paramètres globaux et monitoring serveur'
                   : isReseller
@@ -599,28 +592,29 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
             {isReseller && (
               <a
                 href="/dashboard/admin"
-                className="h-9 px-3 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-[#ededed] font-medium text-xs inline-flex items-center cursor-pointer transition-colors"
+                className="h-9 px-3 rounded-lg bg-[#213652] hover:bg-[#2B4568] border border-white/[0.12] text-[#FFFFFF] font-medium text-xs inline-flex items-center cursor-pointer transition-colors"
               >
                 Panel {isSuperAdmin ? 'Super Admin' : 'Revendeur'} ↗
               </a>
             )}
             {toast && (
-              <span className="px-3 py-1.5 rounded-lg bg-[#19191b] border border-[#10b981]/40 text-[#ededed] text-xs font-medium flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981]" strokeWidth={1.5} /> {toast}
+              <span className="px-3 py-1.5 rounded-lg bg-[#213652] border border-[#0F7B55] text-[#FFFFFF] text-xs font-medium flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#34D399]" strokeWidth={1.5} /> {toast}
               </span>
             )}
             <button
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="h-9 px-4 rounded-lg bg-[#ededed] hover:bg-white text-[#0f0f10] font-medium text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="h-9 px-4 rounded-lg bg-[#0F7B55] hover:bg-[#0B6344] text-[#FFFFFF] font-medium text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Save className="w-3.5 h-3.5" strokeWidth={1.75} /> {saving ? 'Enregistrement' : 'Enregistrer et appliquer'}
             </button>
             <button
               type="button"
+              aria-label="Fermer"
               onClick={onClose}
-              className="w-8 h-8 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center cursor-pointer transition-colors"
+              className="w-8 h-8 rounded-lg bg-[#213652] hover:bg-[#D9381E] text-[#E8EEF5] hover:text-[#FFFFFF] flex items-center justify-center cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>

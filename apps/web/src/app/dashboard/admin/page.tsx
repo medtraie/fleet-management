@@ -288,22 +288,22 @@ export default function SuperAdminPanelPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#141415] text-[#ededed] flex flex-col md:flex-row">
-      {/* ─── ADMIN SIDEBAR ─── */}
-      <aside className="md:w-64 bg-[#0f0f10] border-b md:border-b-0 md:border-r border-white/[0.08] flex flex-col shrink-0">
-        <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
+    <div className="min-h-screen bg-[#F4F2EC] text-[#16263B] flex flex-col md:flex-row">
+      {/* ─── TOPOGRAPHIQUE PRUSSIAN NAVY ADMIN SIDEBAR ─── */}
+      <aside className="md:w-64 bg-[#16263B] text-[#E8EEF5] border-b md:border-b-0 md:border-r border-[#0E1A2A] flex flex-col shrink-0">
+        <div className="p-4 border-b border-white/[0.1] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10]">
+            <div className="w-9 h-9 rounded-lg bg-[#FFFFFF] flex items-center justify-center text-[#16263B]">
               <Radio className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-[#ededed]">SFTMGPS</span>
-                <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#232325] text-[#a1a1a6]">
+                <span className="font-semibold text-[#FFFFFF]">SFTMGPS</span>
+                <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#213652] text-[#CBD8E6]">
                   {me?.isSuperAdmin ? 'Super Admin' : 'Revendeur'}
                 </span>
               </div>
-              <p className="text-xs text-[#85858b]">Administration SaaS</p>
+              <p className="text-xs text-[#9BB0C7]">Administration SaaS</p>
             </div>
           </div>
         </div>
@@ -402,9 +402,9 @@ export default function SuperAdminPanelPage() {
       </aside>
 
       {/* ─── MAIN ADMIN WORKSPACE ─── */}
-      <main className="flex-1 flex flex-col min-w-0">
+      <main className="flex-1 flex flex-col min-w-0 sftm-topo-surface bg-[#F4F2EC]">
         {/* Top Header */}
-        <header className="px-6 py-4 border-b border-white/[0.08] bg-[#0f0f10] flex flex-wrap items-center justify-between gap-3">
+        <header className="px-6 py-4 border-b border-[#DBD8CE] bg-[#FFFFFF] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-5 h-5 text-[#10b981]" strokeWidth={1.5} />
             <h1 className="text-base font-medium text-[#ededed]">

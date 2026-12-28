@@ -1164,19 +1164,16 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
   };
 
   return (
-    <div className="fixed inset-0 z-[2580] bg-black/75 flex items-center justify-center p-2 sm:p-6">
-      <div className="w-full max-w-7xl h-[92vh] bg-[#141415] rounded-2xl border border-white/[0.08] flex flex-col overflow-hidden">
-        {/* Top Bar */}
-        <div className="px-5 py-4 border-b border-white/[0.08] bg-[#0f0f10] flex flex-wrap items-center justify-between gap-3">
+    <div className="fixed inset-0 z-[2580] bg-[#16263B]/55 flex items-center justify-center p-2 sm:p-6">
+      <div className="w-full max-w-7xl h-[92vh] bg-[#F4F2EC] sftm-topo-surface rounded-xl border border-[#DBD8CE] flex flex-col overflow-hidden shadow-2xl">
+        {/* Top Bar — Committed Prussian Navy */}
+        <div className="px-5 py-3.5 border-b border-[#0E1A2A] bg-[#16263B] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10]">
+            <div className="w-9 h-9 rounded-lg bg-[#FFFFFF] flex items-center justify-center text-[#16263B]">
               <FileBarChart2 className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <span className="text-xs text-[#85858b] block leading-none">
-                SFTMGPS · Rapports de flotte
-              </span>
-              <h2 className="text-base sm:text-lg font-medium text-[#ededed] mt-1 leading-none">
+              <h2 className="text-base sm:text-lg font-semibold text-[#FFFFFF] leading-none">
                 Générateur multi-rapports et export PDF
               </h2>
             </div>
@@ -1184,16 +1181,16 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
 
           <div className="flex items-center gap-2 flex-wrap">
             {toast && (
-              <span className="px-3 py-1.5 rounded-lg bg-[#19191b] border border-[#10b981]/40 text-[#ededed] text-xs font-medium flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981]" strokeWidth={1.5} /> {toast}
+              <span className="px-3 py-1.5 rounded-lg bg-[#213652] border border-[#0F7B55] text-[#FFFFFF] text-xs font-medium flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#34D399]" strokeWidth={1.5} /> {toast}
               </span>
             )}
-            <div className="flex rounded-lg bg-[#19191b] border border-white/[0.08] p-1 text-xs font-medium">
+            <div className="flex rounded-lg bg-[#0E1A2A] border border-white/[0.12] p-1 text-xs font-medium">
               <button
                 type="button"
                 onClick={() => setViewMode('builder')}
                 className={`px-3 py-1 rounded-md cursor-pointer transition-colors ${
-                  viewMode === 'builder' ? 'bg-[#232325] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
+                  viewMode === 'builder' ? 'bg-[#FFFFFF] text-[#16263B] font-semibold' : 'text-[#B8C7D9] hover:text-[#FFFFFF]'
                 }`}
               >
                 Générateur
@@ -1202,7 +1199,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                 type="button"
                 onClick={() => setViewMode('scheduled')}
                 className={`px-3 py-1 rounded-md cursor-pointer flex items-center gap-1.5 transition-colors ${
-                  viewMode === 'scheduled' ? 'bg-[#232325] text-[#ededed]' : 'text-[#85858b] hover:text-[#ededed]'
+                  viewMode === 'scheduled' ? 'bg-[#FFFFFF] text-[#16263B] font-semibold' : 'text-[#B8C7D9] hover:text-[#FFFFFF]'
                 }`}
               >
                 <CalendarClock className="w-3.5 h-3.5" strokeWidth={1.5} /> Envoi auto Gmail
@@ -1210,8 +1207,9 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
             </div>
             <button
               type="button"
+              aria-label="Fermer"
               onClick={onClose}
-              className="w-8 h-8 rounded-lg bg-[#19191b] hover:bg-[#232325] border border-white/[0.08] text-[#a1a1a6] hover:text-[#ededed] flex items-center justify-center cursor-pointer transition-colors"
+              className="w-8 h-8 rounded-lg bg-[#213652] hover:bg-[#D9381E] text-[#E8EEF5] hover:text-[#FFFFFF] flex items-center justify-center cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" strokeWidth={1.5} />
             </button>

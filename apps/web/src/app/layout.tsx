@@ -1,28 +1,30 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { RootProviders } from "@/providers/root-providers";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const ibmSans = IBM_Plex_Sans({
+  variable: "--font-ibm-sans",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const ibmMono = IBM_Plex_Mono({
+  variable: "--font-ibm-mono",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
-  themeColor: "#10b981",
+  themeColor: "#16263B",
 };
 
 export const metadata: Metadata = {
-  title: "SFTMGPS — Plateforme SaaS de Gestion de Flotte GPS Enterprise",
-  description: "Plateforme cloud native de gestion de flotte GPS en temps réel. Suivi cartographique WebGL, gestion des trajets, carburant, maintenance et alertes.",
+  title: "SFTMGPS — Télématique & Gestion de Flotte GPS",
+  description: "Plateforme cloud de gestion de flotte GPS en temps réel. Suivi cartographique, trajets, radars, carburant, entretien et alertes.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -33,7 +35,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "SFTM Driver",
   },
   other: {
@@ -49,9 +51,9 @@ export default function RootLayout({
   return (
     <html
       lang="fr"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${ibmSans.variable} ${ibmMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-950 text-slate-50">
+      <body className="min-h-full flex flex-col bg-[#F4F2EC] text-[#16263B] sftm-topo">
         <RootProviders>
           {children}
         </RootProviders>

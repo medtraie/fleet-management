@@ -229,7 +229,7 @@ export default function SettingsPage() {
                 <button
                   type="submit"
                   disabled={updateMutation.isPending}
-                  className="rounded-md bg-emerald-600 px-6 py-2 text-sm font-medium text-white hover:bg-emerald-700 transition-colors cursor-pointer shadow-lg"
+                  className="rounded-md bg-emerald-600 px-6 py-2 text-sm font-medium text-white hover:bg-emerald-700 transition-colors cursor-pointer shadow-lg shadow-emerald-950/50"
                 >
                   {updateMutation.isPending ? 'Sauvegarde...' : 'Sauvegarder les Paramètres'}
                 </button>

@@ -70,7 +70,7 @@ export function SftmDiagnosticPanel({
 
   const badge = (ok: boolean, okText = 'OK', failText = 'Alerte') => (
     <span
-      className={`px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase inline-flex items-center gap-1 ${
+      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase inline-flex items-center gap-1 ${
         ok ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
       }`}
     >
@@ -98,7 +98,7 @@ export function SftmDiagnosticPanel({
           <button
             onClick={() => runDiagnostic(vehicleId)}
             disabled={loading || !vehicleId}
-            className="px-3 py-2 rounded-xl bg-[#10b981] text-slate-950 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+            className="px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
           >
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             Scanner
@@ -121,13 +121,13 @@ export function SftmDiagnosticPanel({
                 <p className="text-[10px] uppercase font-bold text-slate-400 flex items-center gap-1.5">
                   <Stethoscope className="w-3.5 h-3.5 text-emerald-400" /> Santé Globale Système
                 </p>
-                <p className="text-2xl font-semibold text-white mt-0.5">{diag.overallScore}%</p>
+                <p className="text-2xl font-black text-white mt-0.5">{diag.overallScore}%</p>
                 <p className="text-[10px] text-slate-400">
                   Vérifié à {new Date(diag.checkedAt).toLocaleTimeString()}
                 </p>
               </div>
               <div
-                className={`w-12 h-12 rounded-2xl flex items-center justify-center font-semibold text-sm border ${
+                className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-sm border ${
                   diag.overallScore >= 85
                     ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
                     : diag.overallScore >= 60
@@ -277,7 +277,7 @@ export function SftmDiagnosticPanel({
             </div>
 
             {/* 5. OBD-II / CANBUS (Codes DTC & Moteur) */}
-            <div className="p-3 rounded-2xl bg-[#19191b] border border-indigo-400/30 space-y-2">
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-indigo-500/15 via-slate-950/90 to-cyan-500/10 border border-indigo-400/30 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-indigo-200 flex items-center gap-1.5">
                   <Wrench className="w-3.5 h-3.5 text-indigo-300" /> OBD-II / CANBUS (Codes DTC)
@@ -321,7 +321,7 @@ export function SftmDiagnosticPanel({
                       key={i}
                       className="p-2 rounded-xl bg-rose-500/15 border border-rose-400/30 flex items-start justify-between gap-2 text-[10px]"
                     >
-                      <span className="font-mono font-semibold text-rose-300 shrink-0">{d.code}</span>
+                      <span className="font-mono font-black text-rose-300 shrink-0">{d.code}</span>
                       <span className="text-rose-100 text-right">{d.description}</span>
                     </div>
                   ))}

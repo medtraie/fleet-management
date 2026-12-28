@@ -250,22 +250,12 @@ export class AuthService {
         );
       }
 
-      // 3. Créer l'entreprise (Tenant) — toujours en compte client (jamais super_admin)
-      const initialSettings = JSON.stringify({
-        saas: {
-          account_type: 'client',
-          plan_name: 'Trial',
-          max_devices: 10,
-          max_sub_accounts: 0,
-          billing_status: 'active',
-          auto_suspend: true,
-        },
-      });
+      // 3. Créer l'entreprise (Tenant)
       const tenantRes = await client.query(
-        `INSERT INTO public.tenants (name, subdomain, subscription_status, settings)
-         VALUES ($1, $2, 'trial', $3::jsonb)
+        `INSERT INTO public.tenants (name, subdomain, subscription_status)
+         VALUES ($1, $2, 'trial')
          RETURNING id`,
-        [dto.companyName, subdomain, initialSettings],
+        [dto.companyName, subdomain],
       );
       const tenantId = tenantRes.rows[0].id;
 

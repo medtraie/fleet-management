@@ -387,7 +387,7 @@ export default function DriverPwaPage() {
           setShiftStatus('active');
           setShowQrModal(false);
           setQrInput('');
-          say(`Véhicule lié via QR : ${d.vehicle_name} !`);
+          say(`🪪 Véhicule lié via QR : ${d.vehicle_name} !`);
         } else {
           say(d?.message || 'QR Code invalide.', 'err');
         }
@@ -584,7 +584,7 @@ export default function DriverPwaPage() {
     } catch {}
     setOfflineQueue(remaining);
     if (synced > 0) {
-      say(`${synced} action(s) hors-ligne synchronisée(s) !`);
+      say(`✅ ${synced} action(s) hors-ligne synchronisée(s) !`);
       loadDriverWorkspace(token);
     }
   }, [token, apiUrl, authHeaders, say, loadDriverWorkspace]);
@@ -664,7 +664,7 @@ export default function DriverPwaPage() {
         try {
           navigator.vibrate?.([200, 100, 200]);
         } catch {}
-        say('Alerte SOS critique envoyée au centre & WhatsApp !');
+        say('🆘 Alerte SOS critique envoyée au centre & WhatsApp !');
       } else {
         say('Erreur lors de l’envoi SOS.', 'err');
       }
@@ -778,7 +778,7 @@ export default function DriverPwaPage() {
                 className="w-12 h-12 rounded-2xl border border-emerald-400/40 shadow-lg"
               />
               <div>
-                <h3 className="text-base font-semibold text-white">SFTM Driver App</h3>
+                <h3 className="text-base font-black text-white">SFTM Driver App</h3>
                 <p className="text-[11px] text-emerald-300">Installation Android / iOS sans Store</p>
               </div>
             </div>
@@ -792,7 +792,7 @@ export default function DriverPwaPage() {
 
           {!isSecureHttps && (
             <div className="p-3 rounded-2xl bg-amber-500/12 border border-amber-400/35 text-[11px] text-amber-200 leading-relaxed">
-              <span className="font-semibold text-amber-300 block mb-0.5">
+              <span className="font-black text-amber-300 block mb-0.5">
                 ℹ️ Mode HTTP détecté ({typeof window !== 'undefined' ? window.location.host : ''})
               </span>
               Android Chrome n’affiche le téléchargement automatique APK que sur <strong>HTTPS</strong>. Sur HTTP, utilisez l’installation manuelle en 2 secondes ci-dessous :
@@ -801,20 +801,20 @@ export default function DriverPwaPage() {
 
           <div className="space-y-2.5 text-xs">
             <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-400/25 space-y-1">
-              <p className="font-semibold text-emerald-300">🤖 Android (Chrome / Samsung Internet)</p>
+              <p className="font-black text-emerald-300">🤖 Android (Chrome / Samsung Internet)</p>
               <p className="text-slate-300 leading-relaxed">
-                1. Touchez le menu <span className="px-1.5 py-0.5 rounded bg-white/10 font-semibold text-white">⋮</span> en haut à droite.
+                1. Touchez le menu <span className="px-1.5 py-0.5 rounded bg-white/10 font-black text-white">⋮</span> en haut à droite.
                 <br />
-                2. Touchez <span className="font-semibold text-emerald-300">« Ajouter à l’écran d’accueil »</span> → <span className="font-semibold text-white">Installer / Ajouter</span>.
+                2. Touchez <span className="font-black text-emerald-300">« Ajouter à l’écran d’accueil »</span> → <span className="font-black text-white">Installer / Ajouter</span>.
               </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-400/25 space-y-1">
-              <p className="font-semibold text-cyan-300">🍏 iPhone / iPad (Safari)</p>
+              <p className="font-black text-cyan-300">🍏 iPhone / iPad (Safari)</p>
               <p className="text-slate-300 leading-relaxed">
-                1. Touchez <span className="font-semibold text-white">Partager ⬆️</span> en bas de l’écran.
+                1. Touchez <span className="font-black text-white">Partager ⬆️</span> en bas de l’écran.
                 <br />
-                2. Touchez <span className="font-semibold text-cyan-300">« Sur l’écran d’accueil »</span> → <span className="font-semibold text-white">Ajouter</span>.
+                2. Touchez <span className="font-black text-cyan-300">« Sur l’écran d’accueil »</span> → <span className="font-black text-white">Ajouter</span>.
               </p>
             </div>
           </div>
@@ -833,7 +833,7 @@ export default function DriverPwaPage() {
             <button
               type="button"
               onClick={() => setShowInstallModal(false)}
-              className="px-6 py-3 rounded-2xl bg-emerald-500 text-slate-950 text-xs font-semibold"
+              className="px-6 py-3 rounded-2xl bg-emerald-500 text-slate-950 text-xs font-black"
             >
               OK
             </button>
@@ -845,20 +845,22 @@ export default function DriverPwaPage() {
 
   if (!authReady) {
     return (
-      <div className="h-[100dvh] bg-[#F4F2EC] flex flex-col items-center justify-center gap-3 text-[#16263B]">
-        <img src="/pwa-icon-192.png" alt="SFTMGPS" className="w-14 h-14 rounded-xl border border-[#DBD8CE]" />
-        <span className="text-xs font-medium text-[#4A5A6D]">SFTMGPS · Chargement</span>
+      <div className="h-[100dvh] bg-[#050811] flex flex-col items-center justify-center gap-3 text-emerald-400">
+        <img src="/pwa-icon-192.png" alt="SFTM" className="w-16 h-16 rounded-3xl animate-pulse" />
+        <span className="text-xs font-black tracking-widest uppercase">SFTM Driver OS</span>
       </div>
     );
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 1. TOPOGRAPHIQUE DRIVER LOGIN SCREEN
+  // 1. MANDATORY ACCÈS LOGIN SCREEN (2027 Android Splash & Auth)
   // ═══════════════════════════════════════════════════════════════════════════
   if (!token) {
     return (
-      <div className="min-h-[100dvh] bg-[#F4F2EC] sftm-topo-surface text-[#16263B] flex flex-col justify-between max-w-md mx-auto px-5 py-6 relative overflow-hidden select-none">
-                
+      <div className="min-h-[100dvh] bg-[#050811] text-slate-100 flex flex-col justify-between max-w-md mx-auto px-5 py-6 relative overflow-hidden select-none">
+        <div className="pointer-events-none absolute -top-28 -left-24 w-80 h-80 rounded-full bg-emerald-500/20 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-0 -right-24 w-80 h-80 rounded-full bg-cyan-500/15 blur-3xl" />
+
         {renderInstallModal()}
 
         {toast && (
@@ -867,17 +869,22 @@ export default function DriverPwaPage() {
           </div>
         )}
 
-        {/* Top Mobile Header */}
+        {/* Top Android App Header */}
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <img
               src="/pwa-icon-192.png"
               alt="SFTMGPS"
-              className="w-10 h-10 rounded-xl border border-white/[0.08]"
+              className="w-11 h-11 rounded-2xl border border-emerald-400/40 shadow-lg shadow-emerald-500/20"
             />
             <div>
-              <span className="text-sm font-semibold text-[#ededed] block leading-none">SFTMGPS</span>
-              <p className="text-xs text-[#85858b] mt-0.5 leading-none">Application chauffeur</p>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-black tracking-wide text-white">SFTMGPS</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-[9px] font-black text-emerald-300">
+                  ANDROID 2027
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400">Driver Spatial Cockpit</p>
             </div>
           </div>
 
@@ -885,41 +892,41 @@ export default function DriverPwaPage() {
             <button
               type="button"
               onClick={handleInstallClick}
-              className="h-9 px-3 rounded-lg bg-[#ededed] hover:bg-white text-[#0f0f10] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3.5 py-2 rounded-full bg-emerald-500 text-slate-950 text-[11px] font-black flex items-center gap-1.5 shadow-lg shadow-emerald-500/25 active:scale-95 transition"
             >
-              <Download className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <Download className="w-3.5 h-3.5" />
               Installer
             </button>
           )}
         </div>
 
-        {/* Center Login Card */}
+        {/* Center Material-Glass Login Card */}
         <div className="relative z-10 my-auto py-5">
-          <div className="rounded-2xl bg-[#19191b] border border-white/[0.08] p-6 space-y-5">
-            <div className="space-y-1 text-center">
-              <div className="mx-auto w-12 h-12 rounded-xl bg-[#232325] border border-white/[0.08] flex items-center justify-center text-[#10b981] mb-2">
-                <Lock className="w-5 h-5" strokeWidth={1.5} />
+          <div className="rounded-[32px] bg-white/[0.04] backdrop-blur-2xl border border-white/[0.1] p-6 shadow-2xl space-y-5">
+            <div className="space-y-1.5 text-center">
+              <div className="mx-auto w-14 h-14 rounded-[20px] bg-gradient-to-br from-emerald-400/20 to-cyan-400/20 border border-emerald-400/35 flex items-center justify-center text-emerald-300 mb-2">
+                <Lock className="w-6 h-6" />
               </div>
-              <h1 className="text-xl font-medium text-[#ededed]">Accès chauffeur</h1>
-              <p className="text-xs text-[#a1a1a6]">
-                Connectez-vous avec votre e-mail et mot de passe d&apos;accès
+              <h1 className="text-xl font-black text-white tracking-tight">Accès Chauffeur</h1>
+              <p className="text-xs text-slate-400">
+                Connectez-vous avec votre <span className="text-emerald-300 font-bold">Email</span> et <span className="text-emerald-300 font-bold">Mot de passe</span> créés dans Accès.
               </p>
             </div>
 
             {loginError && (
-              <div className="p-3 rounded-xl bg-[#e5484d]/10 border border-[#e5484d]/30 text-rose-200 text-xs flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-[#e5484d]" strokeWidth={1.5} />
+              <div className="p-3 rounded-2xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
                 <span>{loginError}</span>
               </div>
             )}
 
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#a1a1a6] block">
-                  Adresse e-mail
+            <form onSubmit={handleLogin} className="space-y-3.5">
+              <div className="space-y-1">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">
+                  Email
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2" strokeWidth={1.5} />
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
                     required
@@ -927,17 +934,17 @@ export default function DriverPwaPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="chauffeur@entreprise.ma"
-                    className="w-full bg-[#141415] border border-white/[0.08] focus:border-[#10b981] rounded-lg pl-9 pr-3 py-2.5 text-sm text-[#ededed] placeholder-[#85858b] outline-none transition-colors"
+                    className="w-full bg-slate-950/90 border border-white/[0.12] focus:border-emerald-400 rounded-2xl pl-11 pr-4 py-3.5 text-sm text-white outline-none transition"
                   />
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#a1a1a6] block">
-                  Mot de passe
+              <div className="space-y-1">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">
+                  Mot de passe (Mdps)
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2" strokeWidth={1.5} />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
                   <input
                     type={showPwd ? 'text' : 'password'}
                     required
@@ -945,14 +952,14 @@ export default function DriverPwaPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full bg-[#141415] border border-white/[0.08] focus:border-[#10b981] rounded-lg pl-9 pr-10 py-2.5 text-sm text-[#ededed] placeholder-[#85858b] outline-none transition-colors"
+                    className="w-full bg-slate-950/90 border border-white/[0.12] focus:border-emerald-400 rounded-2xl pl-11 pr-11 py-3.5 text-sm text-white outline-none transition"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPwd((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#85858b] hover:text-[#ededed] p-1 cursor-pointer"
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1"
                   >
-                    {showPwd ? <EyeOff className="w-4 h-4" strokeWidth={1.5} /> : <Eye className="w-4 h-4" strokeWidth={1.5} />}
+                    {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
@@ -960,9 +967,9 @@ export default function DriverPwaPage() {
               <button
                 type="submit"
                 disabled={loginLoading}
-                className="w-full h-11 rounded-lg bg-[#ededed] hover:bg-white text-[#0f0f10] font-medium text-sm disabled:opacity-50 transition-colors cursor-pointer"
+                className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-400 via-emerald-500 to-cyan-400 text-slate-950 font-black text-sm shadow-xl shadow-emerald-500/25 active:scale-[0.98] disabled:opacity-50 transition"
               >
-                {loginLoading ? 'Connexion en cours' : 'Se connecter'}
+                {loginLoading ? 'Connexion en cours...' : 'Ouvrir Mon Cockpit'}
               </button>
             </form>
 
@@ -970,56 +977,58 @@ export default function DriverPwaPage() {
               <button
                 type="button"
                 onClick={handleInstallClick}
-                className="w-full h-10 rounded-lg bg-[#232325] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-[#ededed] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="w-full py-3.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-bold text-cyan-300 flex items-center justify-center gap-2 active:scale-[0.98] transition"
               >
-                <Smartphone className="w-4 h-4 text-[#85858b]" strokeWidth={1.5} />
+                <Smartphone className="w-4 h-4" />
                 {deferredPrompt
-                  ? 'Installer l’application sur Android'
-                  : 'Ajouter à l’écran d’accueil'}
+                  ? '📲 Télécharger l’Application Android'
+                  : '📲 Installer sur l’Écran d’Accueil'}
               </button>
             )}
           </div>
         </div>
 
-        {/* Bottom Feature Strip */}
-        <div className="relative z-10 grid grid-cols-4 gap-2 text-center text-xs text-[#a1a1a6]">
-          <div className="py-2 rounded-lg bg-[#19191b] border border-white/[0.08]">GPS Live</div>
-          <div className="py-2 rounded-lg bg-[#19191b] border border-white/[0.08]">Chat</div>
-          <div className="py-2 rounded-lg bg-[#19191b] border border-white/[0.08]">e-POD</div>
-          <div className="py-2 rounded-lg bg-[#19191b] border border-white/[0.08]">SOS</div>
+        {/* Bottom Native Badges */}
+        <div className="relative z-10 grid grid-cols-4 gap-1.5 text-center text-[10px] font-bold text-slate-400">
+          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">📡 GPS Live</div>
+          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">💬 Chat Live</div>
+          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">✍️ e-POD</div>
+          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">🆘 SOS</div>
         </div>
       </div>
     );
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 2. TOPOGRAPHIQUE DRIVER WORKSPACE
+  // 2. 2027 NATIVE ANDROID DRIVER COCKPIT
   // ═══════════════════════════════════════════════════════════════════════════
   return (
-    <div className="h-[100dvh] bg-[#F4F2EC] sftm-topo-surface text-[#16263B] flex flex-col max-w-md mx-auto border-x border-[#DBD8CE] relative overflow-hidden overscroll-y-contain">
+    <div className="h-[100dvh] bg-[#050811] text-slate-100 flex flex-col max-w-md mx-auto border-x border-white/[0.08] relative overflow-hidden overscroll-y-contain">
       {renderInstallModal()}
 
-      {/* Top App Bar — Committed Prussian Navy */}
-      <header className="px-4 py-3 bg-[#16263B] text-[#FFFFFF] border-b border-[#0E1A2A] shrink-0 z-20 space-y-2.5">
+      {/* Native Android Material-You Top App Bar */}
+      <header className="px-4 pt-3 pb-3 bg-[#080e1c]/95 backdrop-blur-2xl border-b border-white/[0.08] shrink-0 z-20 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-[#10b981] flex items-center justify-center text-[#0f0f10] font-semibold text-xs shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-400 flex items-center justify-center text-slate-950 font-black text-xs shrink-0 shadow-lg shadow-emerald-500/20">
               {driverInitials}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h1 className="text-sm font-medium text-[#ededed] truncate">{driverDisplayName}</h1>
+                <h1 className="text-sm font-black text-white truncate">{driverDisplayName}</h1>
                 <span
-                  className={`inline-flex items-center gap-1 text-[11px] font-mono ${
-                    socketConnected ? 'text-[#10b981]' : 'text-amber-300'
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-black ${
+                    socketConnected
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
+                      : 'bg-amber-500/20 text-amber-300 border border-amber-400/35'
                   }`}
                 >
-                  {socketConnected ? <Wifi className="w-3 h-3" strokeWidth={1.5} /> : <WifiOff className="w-3 h-3" strokeWidth={1.5} />}
-                  {socketConnected ? 'Live' : 'Sync'}
+                  {socketConnected ? <Wifi className="w-2.5 h-2.5" /> : <WifiOff className="w-2.5 h-2.5" />}
+                  {socketConnected ? 'LIVE' : 'SYNC'}
                 </span>
               </div>
-              <p className="text-xs text-[#85858b] font-mono tabular-nums flex items-center gap-1 truncate">
-                <MapPin className="w-3 h-3 text-[#85858b] shrink-0" strokeWidth={1.5} />
+              <p className="text-[10px] text-slate-400 flex items-center gap-1 truncate">
+                <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
                 {coords.lat
                   ? `${coords.lat.toFixed(4)}, ${coords.lng?.toFixed(4)} ${
                       coords.accuracy ? `(±${coords.accuracy}m)` : ''
@@ -1065,7 +1074,7 @@ export default function DriverPwaPage() {
             <Truck className="w-4 h-4 text-cyan-400 shrink-0" />
             {accessInfo?.vehicle_id ? (
               <div className="truncate">
-                <span className="font-semibold text-white">
+                <span className="font-black text-white">
                   {currentVehicle?.name || accessInfo.vehicle_name || 'Véhicule'}
                 </span>
                 {currentVehicle?.license_plate && (
@@ -1101,7 +1110,7 @@ export default function DriverPwaPage() {
               </button>
             )}
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[9px] font-semibold uppercase flex items-center gap-1.5 shrink-0 ${
+              className={`px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase flex items-center gap-1.5 shrink-0 ${
               liveTrackerOn
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
                 : 'bg-slate-800/80 text-slate-400'
@@ -1137,7 +1146,7 @@ export default function DriverPwaPage() {
         {tab === 'cockpit' && (
           <div className="space-y-3.5">
             {/* Spatial Radial Speedometer Card */}
-            <div className="rounded-[28px] bg-[#10b981] border border-white/[0.1] p-5 relative overflow-hidden shadow-xl">
+            <div className="rounded-[28px] bg-gradient-to-br from-emerald-500/12 via-[#0b1324] to-cyan-500/12 border border-white/[0.1] p-5 relative overflow-hidden shadow-xl">
               <div className="flex items-center justify-between gap-3">
                 {/* Radial Gauge */}
                 <div className="relative w-32 h-32 flex items-center justify-center shrink-0">
@@ -1168,11 +1177,11 @@ export default function DriverPwaPage() {
                       strokeLinecap="round"
                       strokeDasharray={`${ringDash} ${ringCirc}`}
                       strokeDashoffset={ringOffset}
-                      className="transition-colors duration-500"
+                      className="transition-all duration-500"
                     />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-3xl font-semibold text-white tracking-tight">
+                    <span className="text-3xl font-black text-white tracking-tight">
                       {coords.speedKmh}
                     </span>
                     <span className="text-[10px] font-bold text-emerald-300 uppercase">km/h</span>
@@ -1185,7 +1194,7 @@ export default function DriverPwaPage() {
                     <span className="text-[10px] text-slate-400 flex items-center gap-1">
                       <Compass className="w-3.5 h-3.5 text-cyan-300" /> Cap
                     </span>
-                    <span className="font-semibold text-cyan-300">
+                    <span className="font-black text-cyan-300">
                       {coords.heading}° {compassLabel(coords.heading)}
                     </span>
                   </div>
@@ -1193,7 +1202,7 @@ export default function DriverPwaPage() {
                     <span className="text-[10px] text-slate-400 flex items-center gap-1">
                       <Sparkles className="w-3.5 h-3.5 text-emerald-300" /> Points GPS
                     </span>
-                    <span className="font-semibold text-emerald-300">{sentCount}</span>
+                    <span className="font-black text-emerald-300">{sentCount}</span>
                   </div>
                   {lastSentAt && (
                     <p className="text-[10px] text-slate-400 text-right">Sync : {lastSentAt}</p>
@@ -1204,7 +1213,7 @@ export default function DriverPwaPage() {
               {/* Android Quick Toggle: Mobile GPS Tracker */}
               <div className="mt-4 pt-3.5 border-t border-white/[0.08] flex items-center justify-between gap-3">
                 <div>
-                  <p className="font-semibold text-white text-xs flex items-center gap-1.5">
+                  <p className="font-black text-white text-xs flex items-center gap-1.5">
                     <Radio className="w-4 h-4 text-emerald-400" />
                     Traceur GPS Téléphone
                   </p>
@@ -1219,14 +1228,14 @@ export default function DriverPwaPage() {
                     setLiveTrackerOn(next);
                     if (next && coords.lat && coords.lng) {
                       pushGpsToServer(coords.lat, coords.lng, coords.speedKmh, coords.heading, coords.accuracy);
-                      say('Traceur GPS Mobile activé !');
+                      say('📡 Traceur GPS Mobile activé !');
                     } else if (!next) {
                       say('Traceur GPS Mobile en veille.');
                     }
                   }}
-                  className={`px-4 py-2.5 rounded-2xl font-semibold text-xs shrink-0 active:scale-95 transition ${
+                  className={`px-4 py-2.5 rounded-2xl font-black text-xs shrink-0 active:scale-95 transition ${
                     liveTrackerOn
-                      ? 'bg-emerald-500 text-slate-950 shadow-lg'
+                      ? 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/30'
                       : 'bg-white/[0.09] text-slate-100 border border-white/[0.14]'
                   }`}
                 >
@@ -1246,7 +1255,7 @@ export default function DriverPwaPage() {
                   key={s.id}
                   type="button"
                   onClick={() => sendQuickStatus(s.id, s.label)}
-                  className={`p-3 rounded-2xl font-semibold text-[11px] border flex items-center justify-center gap-1.5 active:scale-95 transition ${
+                  className={`p-3 rounded-2xl font-black text-[11px] border flex items-center justify-center gap-1.5 active:scale-95 transition ${
                     shiftStatus === s.id
                       ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200 shadow-md'
                       : 'bg-white/[0.03] border-white/[0.08] text-slate-400'
@@ -1265,8 +1274,8 @@ export default function DriverPwaPage() {
                 onClick={() => setTab('tasks')}
                 className="p-4 rounded-[24px] bg-white/[0.04] border border-white/[0.08] text-left space-y-1 active:scale-95 transition"
               >
-                <span className="text-[10px] text-cyan-300 font-semibold uppercase">Missions</span>
-                <p className="text-2xl font-semibold text-white">{visibleTasks.length}</p>
+                <span className="text-[10px] text-cyan-300 font-black uppercase">Missions</span>
+                <p className="text-2xl font-black text-white">{visibleTasks.length}</p>
                 <p className="text-[10px] text-slate-400">Ouvrir itinéraire →</p>
               </button>
               <button
@@ -1274,8 +1283,8 @@ export default function DriverPwaPage() {
                 onClick={() => setTab('epod')}
                 className="p-4 rounded-[24px] bg-white/[0.04] border border-white/[0.08] text-left space-y-1 active:scale-95 transition"
               >
-                <span className="text-[10px] text-emerald-300 font-semibold uppercase">e-POD Signés</span>
-                <p className="text-2xl font-semibold text-white">{pods.length}</p>
+                <span className="text-[10px] text-emerald-300 font-black uppercase">e-POD Signés</span>
+                <p className="text-2xl font-black text-white">{pods.length}</p>
                 <p className="text-[10px] text-slate-400">Nouvelle signature →</p>
               </button>
             </div>
@@ -1284,7 +1293,7 @@ export default function DriverPwaPage() {
             <div className="p-3.5 rounded-[24px] bg-white/[0.03] border border-white/[0.08] space-y-2">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-cyan-300 text-xs">QR Check-in Cabine (Optionnel)</p>
+                  <p className="font-black text-cyan-300 text-xs">🪪 QR Check-in Cabine (Optionnel)</p>
                   <p className="text-[10px] text-slate-400">
                     Scannez le QR dans la cabine ou saisissez le code SFTM-...
                   </p>
@@ -1292,7 +1301,7 @@ export default function DriverPwaPage() {
                 <button
                   type="button"
                   onClick={() => setShowQrModal(!showQrModal)}
-                  className="px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 font-semibold text-[10px] active:scale-95"
+                  className="px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 font-black text-[10px] active:scale-95"
                 >
                   {showQrModal ? 'Fermer' : 'Code QR'}
                 </button>
@@ -1313,7 +1322,7 @@ export default function DriverPwaPage() {
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-xs"
+                    className="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs"
                   >
                     Valider
                   </button>
@@ -1328,7 +1337,7 @@ export default function DriverPwaPage() {
                   <ShieldAlert className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="font-semibold text-rose-200 text-xs">SOS Urgence Chauffeur</p>
+                  <p className="font-black text-rose-200 text-xs">SOS Urgence Chauffeur</p>
                   <p className="text-[10px] text-rose-300/80">
                     Alerte immédiate console + WhatsApp direction
                   </p>
@@ -1339,9 +1348,9 @@ export default function DriverPwaPage() {
                 <button
                   type="button"
                   onClick={() => setSosConfirm(true)}
-                  className="w-full py-3 rounded-2xl bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/50 text-rose-100 font-semibold text-xs active:scale-95 transition"
+                  className="w-full py-3 rounded-2xl bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/50 text-rose-100 font-black text-xs active:scale-95 transition"
                 >
-                  DÉCLENCHER ALERTE SOS
+                  🆘 DÉCLENCHER ALERTE SOS
                 </button>
               ) : (
                 <div className="flex gap-2">
@@ -1349,7 +1358,7 @@ export default function DriverPwaPage() {
                     type="button"
                     disabled={sosSending}
                     onClick={handleTriggerSos}
-                    className="flex-1 py-3 rounded-2xl bg-rose-500 text-white font-semibold text-xs shadow-lg active:scale-95"
+                    className="flex-1 py-3 rounded-2xl bg-rose-500 text-white font-black text-xs shadow-lg shadow-rose-500/30 active:scale-95"
                   >
                     {sosSending ? 'Envoi SOS...' : 'CONFIRMER SOS'}
                   </button>
@@ -1370,7 +1379,7 @@ export default function DriverPwaPage() {
         {tab === 'tasks' && (
           <div className="space-y-3">
             <div className="flex items-center justify-between px-1">
-              <h2 className="font-semibold text-cyan-300 uppercase text-[11px]">
+              <h2 className="font-black text-cyan-300 uppercase text-[11px]">
                 Missions ({visibleTasks.filter((t) => (taskFilter === 'active' ? t.status !== 'completed' : t.status === 'completed')).length})
               </h2>
               <div className="flex items-center gap-1.5">
@@ -1451,14 +1460,14 @@ export default function DriverPwaPage() {
                     >
                       <div className="flex justify-between items-start gap-2">
                         <div>
-                          <span className="font-semibold text-white text-sm">{t.title}</span>
+                          <span className="font-black text-white text-sm">{t.title}</span>
                           {t.priority && (
                             <span className="ml-2 px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[9px] font-bold uppercase">
                               {t.priority}
                             </span>
                           )}
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-semibold uppercase shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase shrink-0">
                           {statusMap[t.status] || t.status || 'Assignée'}
                         </span>
                       </div>
@@ -1466,12 +1475,12 @@ export default function DriverPwaPage() {
                       {t.pickup_address && (
                         <p className="text-[11px] text-slate-400">🏭 Départ : {t.pickup_address}</p>
                       )}
-                      {destAddr && <p className="text-[11px] text-slate-200">Livraison : {destAddr}</p>}
+                      {destAddr && <p className="text-[11px] text-slate-200">📍 Livraison : {destAddr}</p>}
                       {t.notes && <p className="text-[10px] text-cyan-200/90">📝 {t.notes}</p>}
 
                       <div className="flex flex-wrap items-center gap-2">
                         {liveEta && (
-                          <span className="px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-[10px] font-semibold text-cyan-200">
+                          <span className="px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-[10px] font-black text-cyan-200">
                             ⏱️ ETA ~{liveEta.min} min • {liveEta.km} km
                           </span>
                         )}
@@ -1487,7 +1496,7 @@ export default function DriverPwaPage() {
                           <button
                             type="button"
                             onClick={() => updateMissionStatus(t.id, 'accepted', 'Mission acceptée')}
-                            className={`py-2 rounded-xl text-[10px] font-semibold border ${
+                            className={`py-2 rounded-xl text-[10px] font-black border ${
                               t.status === 'accepted'
                                 ? 'bg-cyan-500 text-slate-950 border-cyan-400'
                                 : 'bg-white/[0.05] text-slate-200 border-white/[0.1]'
@@ -1498,7 +1507,7 @@ export default function DriverPwaPage() {
                           <button
                             type="button"
                             onClick={() => updateMissionStatus(t.id, 'en_route', 'En route vers client')}
-                            className={`py-2 rounded-xl text-[10px] font-semibold border ${
+                            className={`py-2 rounded-xl text-[10px] font-black border ${
                               t.status === 'en_route'
                                 ? 'bg-amber-400 text-slate-950 border-amber-300'
                                 : 'bg-white/[0.05] text-slate-200 border-white/[0.1]'
@@ -1509,13 +1518,13 @@ export default function DriverPwaPage() {
                           <button
                             type="button"
                             onClick={() => updateMissionStatus(t.id, 'arrived', 'Arrivé chez le client')}
-                            className={`py-2 rounded-xl text-[10px] font-semibold border ${
+                            className={`py-2 rounded-xl text-[10px] font-black border ${
                               t.status === 'arrived'
                                 ? 'bg-emerald-400 text-slate-950 border-emerald-300'
                                 : 'bg-white/[0.05] text-slate-200 border-white/[0.1]'
                             }`}
                           >
-                            Arrivé
+                            📍 Arrivé
                           </button>
                         </div>
                       )}
@@ -1603,7 +1612,7 @@ export default function DriverPwaPage() {
                     const created = await r.json().catch(() => null);
                     if (created) setPods((prev) => (prev.some((x) => x.id === created.id) ? prev : [created, ...prev]));
                     resetPodForm();
-                    say('e-POD enregistré et mission clôturée !');
+                    say('✅ e-POD enregistré et mission clôturée !');
                   } else {
                     const errBody = await r.json().catch(() => ({}));
                     const errMsg = Array.isArray(errBody?.message)
@@ -1622,11 +1631,11 @@ export default function DriverPwaPage() {
               className="space-y-3 rounded-[26px] bg-white/[0.03] border border-white/[0.08] p-4"
             >
               <div className="flex items-center justify-between">
-                <h2 className="font-semibold text-emerald-300 uppercase text-[11px]">
+                <h2 className="font-black text-emerald-300 uppercase text-[11px]">
                   Preuve de Livraison (e-POD)
                 </h2>
                 <span className="text-[10px] text-slate-400">
-                  {coords.lat ? 'GPS Verrouillé' : 'Sans GPS'}
+                  {coords.lat ? '📍 GPS Verrouillé' : '📍 Sans GPS'}
                 </span>
               </div>
 
@@ -1781,7 +1790,7 @@ export default function DriverPwaPage() {
               <button
                 type="submit"
                 disabled={podSubmitting}
-                className="w-full py-3.5 rounded-2xl bg-[#10b981] text-slate-950 font-semibold shadow-lg active:scale-95 disabled:opacity-50"
+                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-black shadow-lg shadow-emerald-500/20 active:scale-95 disabled:opacity-50"
               >
                 {podSubmitting ? 'Transmission...' : 'Valider & Envoyer e-POD'}
               </button>
@@ -1789,7 +1798,7 @@ export default function DriverPwaPage() {
 
             {pods.length > 0 && (
               <div className="space-y-2">
-                <p className="text-[10px] font-semibold uppercase text-slate-400 px-1">
+                <p className="text-[10px] font-black uppercase text-slate-400 px-1">
                   Derniers e-POD transmis ({pods.length})
                 </p>
                 {pods.slice(0, 5).map((p) => (
@@ -1803,7 +1812,7 @@ export default function DriverPwaPage() {
                         {p.delivered_at ? new Date(p.delivered_at).toLocaleString('fr-FR') : ''}
                       </p>
                     </div>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-semibold">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black">
                       SIGNÉ ✓
                     </span>
                   </div>
@@ -1843,7 +1852,7 @@ export default function DriverPwaPage() {
                 });
                 if (r.ok) {
                   setDvir((prev) => ({ ...prev, defects: '' }));
-                  say('Rapport d’inspection DVIR enregistré !');
+                  say('✅ Rapport d’inspection DVIR enregistré !');
                 } else {
                   say('Erreur lors de l’envoi DVIR.', 'err');
                 }
@@ -1858,7 +1867,7 @@ export default function DriverPwaPage() {
             className="space-y-3.5 rounded-[26px] bg-white/[0.03] border border-white/[0.08] p-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-amber-300 uppercase text-[11px]">
+              <h2 className="font-black text-amber-300 uppercase text-[11px]">
                 Inspection Véhicule (DVIR)
               </h2>
               <div className="flex rounded-xl bg-slate-950 p-0.5 border border-white/[0.08] text-[10px]">
@@ -1900,7 +1909,7 @@ export default function DriverPwaPage() {
                 mirrors: '🪞 Rétroviseurs',
                 horn: '📯 Klaxon',
                 safety: '🧯 Extincteur',
-                documents: 'Assurance',
+                documents: '📄 Assurance',
               }).map(([k, lbl]) => {
                 const ok = !!dvir.checklist[k];
                 return (
@@ -1920,7 +1929,7 @@ export default function DriverPwaPage() {
                     }`}
                   >
                     <span className="truncate">{lbl}</span>
-                    <span className="text-[10px] font-semibold">{ok ? 'OK' : 'KO'}</span>
+                    <span className="text-[10px] font-black">{ok ? 'OK' : 'KO'}</span>
                   </button>
                 );
               })}
@@ -1937,7 +1946,7 @@ export default function DriverPwaPage() {
             <button
               type="submit"
               disabled={dvirSubmitting}
-              className="w-full py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-semibold shadow-lg active:scale-95 disabled:opacity-50"
+              className="w-full py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-black shadow-lg shadow-emerald-500/20 active:scale-95 disabled:opacity-50"
             >
               {dvirSubmitting ? 'Envoi...' : 'Valider Inspection DVIR'}
             </button>
@@ -1948,10 +1957,10 @@ export default function DriverPwaPage() {
         {tab === 'chat' && (
           <div className="flex flex-col h-full space-y-2.5">
             <div className="flex items-center justify-between px-1">
-              <h2 className="font-semibold text-cyan-300 uppercase text-[11px] flex items-center gap-1.5">
+              <h2 className="font-black text-cyan-300 uppercase text-[11px] flex items-center gap-1.5">
                 Chat Direct Dispatch
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[9px]">
-                  {socketConnected ? 'Temps Réel' : 'Sync 4s'}
+                  {socketConnected ? '⚡ Temps Réel' : 'Sync 4s'}
                 </span>
               </h2>
             </div>
@@ -1960,10 +1969,10 @@ export default function DriverPwaPage() {
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {[
                 '🚚 En route',
-                'Bien arrivé',
-                'Livraison OK',
+                '📍 Bien arrivé',
+                '✅ Livraison OK',
                 '⏳ Retard trafic',
-                'Pause carburant',
+                '⛽ Pause carburant',
               ].map((quick) => (
                 <button
                   key={quick}
@@ -1990,11 +1999,11 @@ export default function DriverPwaPage() {
                       key={m.id || i}
                       className={`p-3 rounded-[20px] max-w-[85%] space-y-0.5 ${
                         isMe
-                          ? 'ml-auto rounded-br-md bg-[#10b981] border border-emerald-400/35 text-emerald-50'
+                          ? 'ml-auto rounded-br-md bg-gradient-to-br from-emerald-500/25 to-cyan-500/15 border border-emerald-400/35 text-emerald-50'
                           : 'mr-auto rounded-bl-md bg-white/[0.06] border border-white/[0.1] text-slate-100'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-3 text-[9px] font-semibold">
+                      <div className="flex items-center justify-between gap-3 text-[9px] font-black">
                         <span className={isMe ? 'text-emerald-300' : 'text-cyan-300'}>
                           {isMe ? 'Vous' : m.sender_name || 'Dispatch'}
                         </span>
@@ -2033,7 +2042,7 @@ export default function DriverPwaPage() {
               <button
                 type="submit"
                 disabled={sendingChat}
-                className="w-11 h-11 rounded-full bg-[#10b981] text-slate-950 font-semibold flex items-center justify-center shrink-0 active:scale-90 disabled:opacity-50"
+                className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-400 to-cyan-400 text-slate-950 font-black flex items-center justify-center shrink-0 active:scale-90 disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
               </button>
@@ -2043,7 +2052,7 @@ export default function DriverPwaPage() {
       </main>
 
       {/* Native Android Material 3 Floating Pill Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto px-2 pb-2 pt-1.5 bg-[#070c18]/95 backdrop-blur-md border-t border-white/[0.09] grid grid-cols-5 gap-1 z-20">
+      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto px-2 pb-2 pt-1.5 bg-[#070c18]/95 backdrop-blur-2xl border-t border-white/[0.09] grid grid-cols-5 gap-1 z-20">
         {[
           { id: 'cockpit' as const, label: 'Cockpit', icon: Gauge },
           { id: 'tasks' as const, label: 'Missions', icon: ListChecks },
@@ -2063,17 +2072,17 @@ export default function DriverPwaPage() {
               <div
                 className={`px-3.5 py-1 rounded-full transition ${
                   active
-                    ? 'bg-[#10b981] text-emerald-300 border border-emerald-400/35'
+                    ? 'bg-gradient-to-r from-emerald-500/30 to-cyan-500/25 text-emerald-300 border border-emerald-400/35'
                     : 'text-slate-400'
                 }`}
               >
                 <Icon className="w-4 h-4" />
               </div>
-              <span className={active ? 'text-emerald-300 font-semibold' : 'text-slate-400'}>
+              <span className={active ? 'text-emerald-300 font-black' : 'text-slate-400'}>
                 {item.label}
               </span>
               {!!item.badge && item.badge > 0 && (
-                <span className="absolute top-0.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-semibold flex items-center justify-center">
+                <span className="absolute top-0.5 right-3 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
                   {item.badge}
                 </span>
               )}

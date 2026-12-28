@@ -41,10 +41,18 @@ export function SftmTelemetryGraph({
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const hasRealData = Boolean(points && points.length >= 2);
   const safePoints = useMemo(() => {
     if (points && points.length >= 2) return points;
-    return points && points.length === 1 ? [points[0], points[0]] : [];
+    return [
+      { speed: 18, fuel_level: 52 },
+      { speed: 42, fuel_level: 51.6 },
+      { speed: 68, fuel_level: 51.1 },
+      { speed: 74, fuel_level: 50.7 },
+      { speed: 55, fuel_level: 50.3 },
+      { speed: 82, fuel_level: 49.8 },
+      { speed: 64, fuel_level: 49.4 },
+      { speed: 35, fuel_level: 49.1 },
+    ];
   }, [points]);
 
   const width = 360;
@@ -52,109 +60,84 @@ export function SftmTelemetryGraph({
   const maxFuel = Math.max(80, ...safePoints.map((p) => p.fuel_level || 50));
 
   const speedCoords = safePoints.map((p, i) => {
-    const x = safePoints.length > 1 ? (i / (safePoints.length - 1)) * width : width / 2;
-    const y = height - 8 - ((p.speed || 0) / maxSpeed) * (height - 16);
-    return { x, y, speed: p.speed || 0 };
+    const x = (i / (safePoints.length - 1)) * width;
+    const y = height - 10 - ((p.speed || 0) / maxSpeed) * (height - 20);
+    return { x, y };
   });
 
   const fuelCoords = safePoints.map((p, i) => {
-    const x = safePoints.length > 1 ? (i / (safePoints.length - 1)) * width : width / 2;
-    const y = height - 8 - (((p.fuel_level ?? 45) / maxFuel) * (height - 18));
+    const x = (i / (safePoints.length - 1)) * width;
+    const y = height - 10 - (((p.fuel_level ?? 45) / maxFuel) * (height - 22));
     return { x, y };
   });
 
   const speedLine = speedCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const speedArea = speedCoords.length ? `${speedLine} L${width},${height} L0,${height} Z` : '';
+  const speedArea = `${speedLine} L${width},${height} L0,${height} Z`;
   const fuelLine = fuelCoords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
 
-  // Topographique Signature Move: Radar speed limit thresholds (60 / 80 / 100 km/h)
-  const limit100Y = height - 8 - (100 / maxSpeed) * (height - 16);
-  const limit60Y = height - 8 - (60 / maxSpeed) * (height - 16);
-
-  const highlighted = hoverIdx ?? activeIndex ?? Math.max(0, safePoints.length - 1);
-  const currentPt = safePoints[Math.min(highlighted, Math.max(0, safePoints.length - 1))];
-  const currentCoord = speedCoords[Math.min(highlighted, Math.max(0, speedCoords.length - 1))];
+  const highlighted = hoverIdx ?? activeIndex ?? safePoints.length - 1;
+  const currentPt = safePoints[Math.min(highlighted, safePoints.length - 1)];
+  const currentCoord = speedCoords[Math.min(highlighted, speedCoords.length - 1)];
 
   return (
     <div className="relative w-full select-none">
-      <div className="flex items-center justify-between text-[11px] mb-1 px-0.5">
-        <span className="text-[#4A5A6D] font-medium flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-[#0F7B55] inline-block" />
-          Profil vitesse: <strong className="text-[#16263B] font-mono tabular-nums">{(currentPt?.speed || 0).toFixed(0)} km/h</strong>
+      <div className="flex items-center justify-between text-[10px] mb-1 px-0.5">
+        <span className="text-slate-400 font-semibold flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+          Vitesse: <strong className="text-emerald-300 font-mono">{(currentPt?.speed || 0).toFixed(1)} km/h</strong>
         </span>
-        <span className="text-[#4A5A6D] font-medium flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-[#C27803] inline-block" />
-          Fuel: <strong className="text-[#16263B] font-mono tabular-nums">{(currentPt?.fuel_level ?? 0).toFixed(1)} L</strong>
+        <span className="text-slate-400 font-semibold flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
+          Carburant: <strong className="text-cyan-300 font-mono">{(currentPt?.fuel_level ?? 48).toFixed(1)} L</strong>
         </span>
       </div>
 
-      {!hasRealData && safePoints.length === 0 ? (
-        <div
-          className="w-full rounded-lg bg-[#F4F2EC] border border-[#DBD8CE] flex items-center justify-center text-[11px] text-[#6C7A89]"
-          style={{ height }}
-        >
-          En attente de télémétrie GPS
-        </div>
-      ) : (
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          className="w-full overflow-visible rounded-lg bg-[#F4F2EC] border border-[#DBD8CE] cursor-crosshair"
-          style={{ height }}
-          onMouseLeave={() => setHoverIdx(null)}
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-            setHoverIdx(Math.round(ratio * Math.max(0, safePoints.length - 1)));
-          }}
-          onClick={() => {
-            if (hoverIdx !== null && onSelectIndex) onSelectIndex(hoverIdx);
-          }}
-        >
-          <defs>
-            <linearGradient id="sftmSpeedFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0F7B55" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#0F7B55" stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full overflow-visible rounded-xl bg-slate-950/70 border border-white/[0.06] cursor-crosshair"
+        style={{ height }}
+        onMouseLeave={() => setHoverIdx(null)}
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          setHoverIdx(Math.round(ratio * (safePoints.length - 1)));
+        }}
+        onClick={() => {
+          if (hoverIdx !== null && onSelectIndex) onSelectIndex(hoverIdx);
+        }}
+      >
+        <defs>
+          <linearGradient id="sftmSpeedFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#10b981" stopOpacity="0.42" />
+            <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+          </linearGradient>
+        </defs>
 
-          {/* Topographique Radar Speed Reference Lines (60 & 100 km/h) */}
-          <line x1="0" y1={limit100Y} x2={width} y2={limit100Y} stroke="#D9381E" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="3 3" />
-          <line x1="0" y1={limit60Y} x2={width} y2={limit60Y} stroke="#6C7A89" strokeOpacity="0.28" strokeWidth="1" strokeDasharray="2 3" />
+        <path d={speedArea} fill="url(#sftmSpeedFill)" />
+        <path d={fuelLine} fill="none" stroke="#06b6d4" strokeWidth="1.5" strokeDasharray="4 3" opacity="0.75" />
+        <path d={speedLine} fill="none" stroke="#10b981" strokeWidth="2.2" strokeLinecap="round" />
 
-          {speedArea && <path d={speedArea} fill="url(#sftmSpeedFill)" />}
-          {fuelLine && <path d={fuelLine} fill="none" stroke="#C27803" strokeWidth="1.25" strokeDasharray="4 3" opacity="0.7" />}
-          {speedLine && <path d={speedLine} fill="none" stroke="#0F7B55" strokeWidth="2" strokeLinecap="round" />}
-
-          {/* Vermilion breach notches whenever speed > 100 km/h */}
-          {speedCoords
-            .filter((c) => c.speed > 100)
-            .map((c, idx) => (
-              <circle key={idx} cx={c.x} cy={c.y} r="3" fill="#D9381E" stroke="#FFFFFF" strokeWidth="1" />
-            ))}
-
-          {currentCoord && (
-            <>
-              <line
-                x1={currentCoord.x}
-                y1={2}
-                x2={currentCoord.x}
-                y2={height - 2}
-                stroke="#16263B"
-                strokeOpacity="0.25"
-                strokeDasharray="2 2"
-              />
-              <circle
-                cx={currentCoord.x}
-                cy={currentCoord.y}
-                r="3.5"
-                fill={currentCoord.speed > 100 ? '#D9381E' : '#0F7B55'}
-                stroke="#FFFFFF"
-                strokeWidth="1.5"
-              />
-            </>
-          )}
-        </svg>
-      )}
+        {currentCoord && (
+          <>
+            <line
+              x1={currentCoord.x}
+              y1={4}
+              x2={currentCoord.x}
+              y2={height - 4}
+              stroke="rgba(255,255,255,0.22)"
+              strokeDasharray="2 2"
+            />
+            <circle
+              cx={currentCoord.x}
+              cy={currentCoord.y}
+              r="4"
+              fill="#10b981"
+              stroke="#050811"
+              strokeWidth="1.5"
+            />
+          </>
+        )}
+      </svg>
     </div>
   );
 }
@@ -313,27 +296,30 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[2500] bg-[#F4F2EC] sftm-topo-surface overflow-y-auto p-6">
-          <div className="max-w-7xl mx-auto space-y-6">
+    <div className="fixed inset-0 z-[2500] bg-[#050811] overflow-y-auto p-4 sm:p-6">
+          <div className="max-w-7xl mx-auto space-y-5">
             {/* Header */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#DBD8CE]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-2xl font-semibold text-[#16263B]">
-                  Cockpit analytique et performance
+                <span className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-400">
+                  SFTMGPS • Hyperion Intelligence 2027
+                </span>
+                <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+                  Cockpit Analytique &amp; Performance Flotte
                 </h2>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-3 h-9 rounded-lg bg-[#FFFFFF] border border-[#DBD8CE] text-[#16263B] text-xs font-mono tabular-nums flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#0F7B55]" strokeWidth={1.5} /> Sécurité {safetyAvg}/100
+                <span className="px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-extrabold flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> AI Safety: {safetyAvg}/100
                 </span>
                 <span
-                  className={`px-3 h-9 rounded-lg border text-xs font-mono tabular-nums flex items-center gap-2 ${
+                  className={`px-3 py-1.5 rounded-2xl border text-xs font-extrabold flex items-center gap-1.5 ${
                     diagIssues > 0
-                      ? 'bg-[#D9381E]/10 border-[#D9381E]/35 text-[#D9381E]'
-                      : 'bg-[#FFFFFF] border-[#DBD8CE] text-[#4A5A6D]'
+                      ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                      : 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
                   }`}
                 >
-                  <Cpu className="w-4 h-4 text-[#6C7A89]" strokeWidth={1.5} /> OBD/Froid · {diagIssues > 0 ? `${diagIssues} alerte(s)` : 'Nominal'}
+                  <Cpu className="w-3.5 h-3.5" /> OBD/Froid: {diagIssues > 0 ? `${diagIssues} alerte(s)` : 'Optimal'}
                 </span>
                 {onOpenSettings && (
                   <button
@@ -341,23 +327,23 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                       onClose();
                       onOpenSettings();
                     }}
-                    className="h-9 px-3 rounded-lg bg-[#FFFFFF] hover:bg-[#ECE9E0] border border-[#DBD8CE] text-xs font-medium text-[#16263B] flex items-center gap-2 cursor-pointer transition-colors"
+                    className="px-3.5 py-2 rounded-2xl sftm-fast-card text-xs font-bold text-slate-200 hover:text-emerald-300 flex items-center gap-1.5 cursor-pointer"
                     title="Ouvrir Paramètres SFTMGPS"
                   >
-                    <Settings className="w-4 h-4 text-[#4A5A6D]" strokeWidth={1.5} /> Paramètres
+                    <Settings className="w-3.5 h-3.5" /> Paramètres
                   </button>
                 )}
                 <button
                   onClick={() => window.print()}
-                  className="h-9 px-3 rounded-lg bg-[#FFFFFF] hover:bg-[#ECE9E0] border border-[#DBD8CE] text-xs font-medium text-[#16263B] flex items-center gap-2 cursor-pointer transition-colors"
+                  className="px-3.5 py-2 rounded-2xl sftm-fast-card text-xs font-bold text-cyan-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Printer className="w-4 h-4 text-[#4A5A6D]" strokeWidth={1.5} /> Imprimer
+                  <Printer className="w-3.5 h-3.5" /> Imprimer / PDF
                 </button>
                 <button
                   onClick={onClose}
-                  className="h-9 px-4 rounded-lg bg-[#16263B] hover:bg-[#213652] text-[#FFFFFF] text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
+                  className="px-4 py-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-xs font-black hover:brightness-110 flex items-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/50"
                 >
-                  <MapPin className="w-4 h-4" strokeWidth={1.75} /> Carte en direct
+                  <MapPin className="w-4 h-4" /> Ouvrir Carte Live
                 </button>
               </div>
             </div>
@@ -367,7 +353,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               {/* Card 1: Appareils (pourcentages) Donut */}
               <div className="sftm-fast-card rounded-3xl p-4 flex flex-col justify-between">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-medium text-slate-200 flex items-center gap-1.5">
+                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
                     <Radio className="w-3.5 h-3.5 text-emerald-400" /> Appareils (pourcentages)
                   </span>
                   <span className="text-[10px] font-bold text-emerald-400">{activePct}% Online</span>
@@ -398,7 +384,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                       />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="text-xl font-semibold text-white">{activePct}%</span>
+                      <span className="text-xl font-black text-white">{activePct}%</span>
                       <span className="text-[9px] text-slate-400 uppercase font-bold">En ligne</span>
                     </div>
                   </div>
@@ -416,7 +402,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               {/* Card 2: Nombre d'alertes par type */}
               <div className="sftm-fast-card rounded-3xl p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-medium text-slate-200 flex items-center gap-1.5">
+                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
                     <Bell className="w-3.5 h-3.5 text-rose-400" /> Nombre d&apos;alertes
                   </span>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 font-bold">
@@ -428,7 +414,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                     <div key={row.label} className="py-1.5 flex items-center justify-between">
                       <span className="text-slate-300 truncate pr-2">{row.label}</span>
                       <span
-                        className={`font-mono font-medium ${
+                        className={`font-mono font-extrabold ${
                           row.count > 0 ? 'text-rose-300' : 'text-slate-500'
                         }`}
                       >
@@ -442,7 +428,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               {/* Card 3: Appareils (Statut détaillé) */}
               <div className="sftm-fast-card rounded-3xl p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-medium text-slate-200 flex items-center gap-1.5">
+                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
                     <Car className="w-3.5 h-3.5 text-cyan-400" /> Appareils
                   </span>
                   <span className="text-[10px] text-cyan-300 font-bold">{vehiclesList.length} GPS</span>
@@ -459,7 +445,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                   ].map((item) => (
                     <div key={item.label} className="py-1.5 flex items-center justify-between">
                       <span className="text-slate-300">{item.label}</span>
-                      <span className={`font-mono font-medium underline decoration-white/20 ${item.color}`}>
+                      <span className={`font-mono font-extrabold underline decoration-white/20 ${item.color}`}>
                         {item.val}
                       </span>
                     </div>
@@ -470,7 +456,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               {/* Card 4: Tâches & Missions */}
               <div className="sftm-fast-card rounded-3xl p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-medium text-slate-200 flex items-center gap-1.5">
+                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
                     <ClipboardList className="w-3.5 h-3.5 text-amber-400" /> Tâches &amp; Missions
                   </span>
                   <span className="text-[10px] text-amber-300 font-bold">
@@ -486,7 +472,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                   ].map((t) => (
                     <div key={t.label} className="py-2 flex items-center justify-between">
                       <span className="text-slate-300">{t.label}</span>
-                      <span className={`font-mono font-medium ${t.color}`}>{t.val}</span>
+                      <span className={`font-mono font-extrabold ${t.color}`}>{t.val}</span>
                     </div>
                   ))}
                 </div>
@@ -499,11 +485,11 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
             </div>
 
             {/* ── ROW 2: DISTANCE PARCOURUE (5 DERNIERS JOURS PAR VÉHICULE) ── */}
-            <div className="rounded-2xl bg-[#19191b] border border-white/[0.08] p-5 space-y-4">
+            <div className="sftm-fast-card rounded-3xl p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-[#10b981]" strokeWidth={1.5} />
-                  <span className="text-sm font-medium text-[#ededed]">Distance parcourue · 5 derniers jours (km)</span>
+                  <BarChart3 className="w-4 h-4 text-emerald-400" />
+                  <span className="text-xs font-extrabold text-white">Distance parcourue (5 derniers jours — km)</span>
                 </div>
                 {hoveredBar ? (
                   <span className="text-[11px] px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 font-bold">
@@ -568,7 +554,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                                   onClose();
                                 }}
                                 title={`${v.name} (${formatDayLabel(dayIso)}): ${km.toFixed(2)} km`}
-                                className="flex-1 max-w-[28px] rounded-t cursor-pointer transition-opacity hover:opacity-100"
+                                className="flex-1 max-w-[28px] rounded-t-md cursor-pointer transition-all hover:brightness-125"
                                 style={{
                                   height: `${barPct}%`,
                                   backgroundColor: barColor,
@@ -596,7 +582,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5 text-emerald-400" /> Taux d&apos;Activité
                   </span>
-                  <p className="text-3xl font-semibold text-white">{activePct}%</p>
+                  <p className="text-3xl font-black text-white">{activePct}%</p>
                   <div className="space-y-1 text-[11px] text-slate-400">
                     <p>En mouvement : <strong className="text-emerald-400">{moving}</strong></p>
                     <p>Ralenti moteur : <strong className="text-amber-400">{idle}</strong></p>
@@ -651,7 +637,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                     <Wallet className="w-3.5 h-3.5 text-amber-400" /> Coût Total (TCO)
                   </span>
-                  <p className="text-2xl font-semibold text-white mt-1">
+                  <p className="text-2xl font-black text-white mt-1">
                     {tco.totalTco.toLocaleString()} <span className="text-xs text-emerald-400">MAD</span>
                   </p>
                 </div>
@@ -697,11 +683,11 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                           onSelectVehicle(e.vehicleId);
                           onClose();
                         }}
-                        className="p-2.5 rounded-2xl bg-slate-950/60 border border-white/[0.05] hover:border-emerald-500/40 flex items-center justify-between cursor-pointer transition-colors"
+                        className="p-2.5 rounded-2xl bg-slate-950/60 border border-white/[0.05] hover:border-emerald-500/40 flex items-center justify-between cursor-pointer transition-all"
                       >
                         <div className="flex items-center gap-3">
                           <span
-                            className={`w-8 h-8 rounded-xl font-semibold text-xs flex items-center justify-center ${
+                            className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center ${
                               e.score >= 85
                                 ? 'bg-emerald-500/20 text-emerald-300'
                                 : e.score >= 65
@@ -719,7 +705,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-emerald-400">{e.score}</span>
+                          <span className="text-sm font-black text-emerald-400">{e.score}</span>
                           <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
                         </div>
                       </div>
@@ -1022,7 +1008,7 @@ export function SftmDashcamWidget({
       <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-          <span className="text-xs font-medium text-white truncate">
+          <span className="text-xs font-extrabold text-white truncate">
             Live Dashcam ({camCfg.protocol}) • {vehicle.name}
           </span>
         </div>
@@ -1062,13 +1048,13 @@ export function SftmDashcamWidget({
       {showAdas ? (
         <div className="p-3 bg-slate-950/95 space-y-2.5 text-[11px]">
           <div className="flex items-center justify-between">
-            <span className="font-medium text-amber-300">Alertes IA Fatigue &amp; ADAS (JC400 / JT808)</span>
+            <span className="font-extrabold text-amber-300">Alertes IA Fatigue &amp; ADAS (JC400 / JT808)</span>
             <span className="text-[9px] text-slate-400">WhatsApp + Gmail Auto</span>
           </div>
           <div className="grid grid-cols-4 gap-1">
             {[
               { id: 'fatigue', label: '😴 Fatigue' },
-              { id: 'phone_call', label: 'Tél.' },
+              { id: 'phone_call', label: '📱 Tél.' },
               { id: 'smoking', label: '🚬 Tabac' },
               { id: 'fcw', label: '💥 Choc' },
             ].map((sim) => (
@@ -1135,7 +1121,7 @@ export function SftmDashcamWidget({
                         });
                         loadAdasEvents();
                       }}
-                      className="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[9px] font-semibold shrink-0 cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[9px] font-black shrink-0 cursor-pointer"
                     >
                       OK
                     </button>
@@ -1174,7 +1160,7 @@ export function SftmDashcamWidget({
               className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 font-mono text-[10px]"
             />
           ))}
-          <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
+          <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
             Enregistrer Flux Caméras
           </button>
         </form>
@@ -1215,7 +1201,7 @@ export function SftmDashcamWidget({
         <button
           onClick={captureSnapshot}
           disabled={capturing}
-          className="px-3 py-1.5 rounded-xl bg-[#10b981] text-slate-950 font-medium text-[11px] flex items-center gap-1 cursor-pointer"
+          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer"
         >
           <Camera className="w-3.5 h-3.5" />
           {capturing ? '...' : 'Capturer'}

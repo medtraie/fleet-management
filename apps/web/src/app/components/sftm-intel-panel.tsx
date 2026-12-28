@@ -541,10 +541,10 @@ export function SftmIntelPanel({
       } else {
         const err = await res.json().catch(() => ({}));
         const msg = Array.isArray(err?.message) ? err.message.join(', ') : err?.message || `Erreur HTTP ${res.status}`;
-        say(`⚠️ ${msg}`);
+        say(`${msg}`);
       }
     } catch {
-      say('⚠️ Impossible de joindre le serveur pour enregistrer la règle.');
+      say('Impossible de joindre le serveur pour enregistrer la règle.');
     }
   };
 
@@ -984,7 +984,7 @@ export function SftmIntelPanel({
           return (
             <>
               {/* Maintenance KPI Strip */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/12 via-slate-950/80 to-amber-500/10 border border-white/[0.1] space-y-2">
+              <div className="p-3 rounded-2xl bg-[#19191b] border border-white/[0.1] space-y-2">
                 <div className="grid grid-cols-4 gap-1 text-center text-[9px] font-semibold">
                   <div className="p-1.5 rounded-xl bg-white/[0.05] text-slate-200">
                     <span className="text-xs block text-white">{intervals.length}</span>
@@ -1194,7 +1194,7 @@ export function SftmIntelPanel({
                             onClick={() => act(`/service-intervals/${s.id}/done`, 'PUT', 'Entretien effectué, compteur remis à zéro.')}
                             className="flex-1 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold cursor-pointer"
                           >
-                            ✅ Entretien effectué
+                            Entretien effectué
                           </button>
                           <button
                             onClick={() => act(`/service-intervals/${s.id}`, 'DELETE', 'Intervalle supprimé.')}
@@ -1485,7 +1485,7 @@ export function SftmIntelPanel({
                 <button
                   type="button"
                   onClick={() => setShowForm(!showForm)}
-                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2 rounded-xl bg-[#10b981] text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" /> Ajouter une révision
                 </button>
@@ -2410,7 +2410,7 @@ export function SftmIntelPanel({
         {/* ── SAMSARA OBD-II / EV + NAVIXY COLD-CHAIN DIAGNOSTICS ── */}
         {sub === 'diagnostics' && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-blue-500/10 border border-cyan-400/30 space-y-1">
+            <div className="p-3 rounded-2xl bg-[#19191b] border border-cyan-400/30 space-y-1">
               <p className="font-semibold text-cyan-300 flex items-center gap-1.5">
                 <Cpu className="w-4 h-4" /> OBD-II / EV & Chaîne du Froid
               </p>
@@ -2794,7 +2794,7 @@ export function SftmIntelPanel({
                   {vehiclesList.length === 0 && <option value="">-- Aucun véhicule --</option>}
                   {vehiclesList.map((v) => (
                     <option key={v.vehicleId} value={v.vehicleId}>
-                      🚗 {v.name}
+                      {v.name}
                     </option>
                   ))}
                 </select>
@@ -3203,7 +3203,7 @@ export function SftmIntelPanel({
                   <option value="">-- Lier à un véhicule (opt. / requis PWA) --</option>
                   {vehiclesList.map((v) => (
                     <option key={v.vehicleId} value={v.vehicleId}>
-                      🚗 {v.name}
+                      {v.name}
                     </option>
                   ))}
                 </select>
@@ -3220,7 +3220,7 @@ export function SftmIntelPanel({
                   </p>
                   <p className="text-[10px] text-slate-400 truncate">{u.email}</p>
                   {u.vehicle_name && (
-                    <p className="text-[10px] text-emerald-300 font-semibold mt-0.5">🚗 {u.vehicle_name}</p>
+                    <p className="text-[10px] text-emerald-300 font-semibold mt-0.5">{u.vehicle_name}</p>
                   )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -3528,17 +3528,17 @@ export function SftmIntelPanel({
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 text-[10px]">
                   {[
-                    { key: 'radar', label: '📡 Radar / Survitesse' },
-                    { key: 'sos', label: '🆘 SOS Chauffeur' },
-                    { key: 'tow', label: '🚨 Remorquage (ACC OFF)' },
-                    { key: 'immobilizer', label: '🔒 Coupure Nocturne' },
-                    { key: 'geofence', label: '📍 Entrée/Sortie Zone' },
-                    { key: 'fuel_theft', label: '⛽ Vol / Chute Carburant' },
-                    { key: 'documents', label: '📄 Documents Expirants' },
+                    { key: 'radar', label: 'Radar / Survitesse' },
+                    { key: 'sos', label: 'SOS Chauffeur' },
+                    { key: 'tow', label: 'Remorquage (ACC OFF)' },
+                    { key: 'immobilizer', label: 'Coupure Nocturne' },
+                    { key: 'geofence', label: 'Entrée/Sortie Zone' },
+                    { key: 'fuel_theft', label: 'Vol / Chute Carburant' },
+                    { key: 'documents', label: 'Documents Expirants' },
                     { key: 'maintenance', label: '🛠️ Entretien / Vidange' },
-                    { key: 'dvir', label: '🔧 Défaut DVIR' },
+                    { key: 'dvir', label: 'Défaut DVIR' },
                     { key: 'epod', label: '📦 Livraison e-POD' },
-                    { key: 'cold_chain', label: '❄️ Chaîne du Froid' },
+                    { key: 'cold_chain', label: 'Chaîne du Froid' },
                     { key: 'adas_dms', label: '👁️ ADAS / DMS Fatigue' },
                   ].map((ev) => {
                     const checked = saasData.whatsapp_events?.[ev.key] !== false;
@@ -3614,7 +3614,7 @@ export function SftmIntelPanel({
               className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 space-y-2"
             >
               <div className="flex items-center justify-between">
-                <p className="font-bold text-cyan-300 text-xs">📧 Rapports &amp; Alertes Gratuits via Gmail</p>
+                <p className="font-bold text-cyan-300 text-xs">Rapports &amp; Alertes Gratuits via Gmail</p>
                 <input
                   type="checkbox"
                   checked={!!saasData.gmail_enabled}
@@ -4130,7 +4130,7 @@ export function SftmIntelPanel({
 
           return (
             <div className="space-y-3">
-              <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/20 via-slate-950/90 to-emerald-500/15 border border-amber-400/35 flex items-center justify-between gap-2">
+              <div className="p-3.5 rounded-2xl bg-[#19191b] border border-amber-400/35 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[9px] font-semibold uppercase tracking-widest text-amber-300">
                     Fuel Intelligence 2027
@@ -4327,7 +4327,7 @@ export function SftmIntelPanel({
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-semibold cursor-pointer"
+                  className="w-full py-2 rounded-xl bg-[#10b981] text-slate-950 font-semibold cursor-pointer"
                 >
                   Enregistrer &amp; Calculer Estimation
                 </button>
@@ -4521,7 +4521,7 @@ export function SftmIntelPanel({
                 {vehiclesList.length === 0 && <option value="">-- Aucun véhicule --</option>}
                 {vehiclesList.map((v) => (
                   <option key={v.vehicleId} value={v.vehicleId}>
-                    🚗 {v.name} {v.licensePlate ? `(${v.licensePlate})` : ''}
+                    {v.name} {v.licensePlate ? `(${v.licensePlate})` : ''}
                   </option>
                 ))}
               </select>
@@ -4975,12 +4975,12 @@ export function SftmIntelPanel({
           });
 
           const docTypeLabels: Record<string, string> = {
-            assurance: '🛡️ Assurance',
-            visite_technique: '🔧 Visite Technique',
+            assurance: 'Assurance',
+            visite_technique: 'Visite Technique',
             vignette: '🏷️ Vignette',
-            carte_grise: '🪪 Carte Grise',
+            carte_grise: 'Carte Grise',
             autorisation: '📜 Agrément / Mأذونية',
-            permis: '🚗 Permis Conduire',
+            permis: 'Permis Conduire',
             extincteur: '🧯 Extincteur',
             tachygraphe: '⏱️ Tachygraphe',
           };
@@ -5090,12 +5090,12 @@ export function SftmIntelPanel({
                       onChange={(e) => setDocForm({ ...docForm, doc_type: e.target.value })}
                       className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                     >
-                      <option value="assurance">🛡️ Assurance</option>
-                      <option value="visite_technique">🔧 Visite Technique</option>
+                      <option value="assurance">Assurance</option>
+                      <option value="visite_technique">Visite Technique</option>
                       <option value="vignette">🏷️ Vignette</option>
-                      <option value="carte_grise">🪪 Carte Grise</option>
+                      <option value="carte_grise">Carte Grise</option>
                       <option value="autorisation">📜 Agrément / Mأذونية</option>
-                      <option value="permis">🚗 Permis de conduire</option>
+                      <option value="permis">Permis de conduire</option>
                       <option value="extincteur">🧯 Extincteur</option>
                       <option value="tachygraphe">⏱️ Tachygraphe</option>
                     </select>
@@ -5309,7 +5309,7 @@ export function SftmIntelPanel({
                       }}
                       className="py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10px] font-bold cursor-pointer"
                     >
-                      📲 Rappel Maintenant
+                      Rappel Maintenant
                     </button>
                   </div>
                 </div>
@@ -5324,7 +5324,7 @@ export function SftmIntelPanel({
         {/* ── ADVANCED ANTI-THEFT (TOW ALERT & NIGHT AUTO-IMMOBILIZER) ── */}
         {sub === 'security' && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-rose-500/15 to-amber-500/10 border border-rose-400/35 space-y-1">
+            <div className="p-3 rounded-2xl bg-[#19191b] border border-rose-400/35 space-y-1">
               <p className="font-semibold text-rose-300 flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4" /> Protection Anti-Vol Avancée
               </p>
@@ -5439,7 +5439,7 @@ export function SftmIntelPanel({
         {sub === 'epod' && (
           <>
             {/* Client Logistics Portal & Webhook API */}
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-violet-500/15 via-slate-950/90 to-cyan-500/15 border border-violet-400/30 space-y-2.5">
+            <div className="p-3 rounded-2xl bg-[#19191b] border border-violet-400/30 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-violet-200 text-[11px] flex items-center gap-1.5">
                   <ExternalLink className="w-3.5 h-3.5 text-violet-300" /> Portail Client &amp; Webhook API
@@ -5677,7 +5677,7 @@ export function SftmIntelPanel({
                         }}
                         className="px-2 py-0.5 rounded-lg bg-white/[0.08] text-slate-200 font-bold cursor-pointer"
                       >
-                        📋 Copier ETA
+                        Copier ETA
                       </button>
                     </div>
                   )}
@@ -5913,7 +5913,7 @@ export function SftmIntelPanel({
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 text-[10px] text-cyan-300 hover:underline"
                     >
-                      📍 {Number(p.latitude).toFixed(4)}, {Number(p.longitude).toFixed(4)}
+                      {Number(p.latitude).toFixed(4)}, {Number(p.longitude).toFixed(4)}
                     </a>
                   )}
                   {p.signature_data && (
@@ -5957,7 +5957,7 @@ export function SftmIntelPanel({
                   }}
                   className="py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-slate-100 font-bold text-xs cursor-pointer"
                 >
-                  📋 Copier Lien
+                  Copier Lien
                 </button>
               </div>
             </div>

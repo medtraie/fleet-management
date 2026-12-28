@@ -387,7 +387,7 @@ export default function DriverPwaPage() {
           setShiftStatus('active');
           setShowQrModal(false);
           setQrInput('');
-          say(`🪪 Véhicule lié via QR : ${d.vehicle_name} !`);
+          say(`Véhicule lié via QR : ${d.vehicle_name} !`);
         } else {
           say(d?.message || 'QR Code invalide.', 'err');
         }
@@ -584,7 +584,7 @@ export default function DriverPwaPage() {
     } catch {}
     setOfflineQueue(remaining);
     if (synced > 0) {
-      say(`✅ ${synced} action(s) hors-ligne synchronisée(s) !`);
+      say(`${synced} action(s) hors-ligne synchronisée(s) !`);
       loadDriverWorkspace(token);
     }
   }, [token, apiUrl, authHeaders, say, loadDriverWorkspace]);
@@ -664,7 +664,7 @@ export default function DriverPwaPage() {
         try {
           navigator.vibrate?.([200, 100, 200]);
         } catch {}
-        say('🆘 Alerte SOS critique envoyée au centre & WhatsApp !');
+        say('Alerte SOS critique envoyée au centre & WhatsApp !');
       } else {
         say('Erreur lors de l’envoi SOS.', 'err');
       }
@@ -858,9 +858,7 @@ export default function DriverPwaPage() {
   if (!token) {
     return (
       <div className="min-h-[100dvh] bg-[#0f0f10] text-slate-100 flex flex-col justify-between max-w-md mx-auto px-5 py-6 relative overflow-hidden select-none">
-        <div className="pointer-events-none absolute -top-28 -left-24 w-80 h-80 rounded-full bg-emerald-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute bottom-0 -right-24 w-80 h-80 rounded-full bg-cyan-500/15 blur-3xl" />
-
+                
         {renderInstallModal()}
 
         {toast && (
@@ -1221,7 +1219,7 @@ export default function DriverPwaPage() {
                     setLiveTrackerOn(next);
                     if (next && coords.lat && coords.lng) {
                       pushGpsToServer(coords.lat, coords.lng, coords.speedKmh, coords.heading, coords.accuracy);
-                      say('📡 Traceur GPS Mobile activé !');
+                      say('Traceur GPS Mobile activé !');
                     } else if (!next) {
                       say('Traceur GPS Mobile en veille.');
                     }
@@ -1286,7 +1284,7 @@ export default function DriverPwaPage() {
             <div className="p-3.5 rounded-[24px] bg-white/[0.03] border border-white/[0.08] space-y-2">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="font-semibold text-cyan-300 text-xs">🪪 QR Check-in Cabine (Optionnel)</p>
+                  <p className="font-semibold text-cyan-300 text-xs">QR Check-in Cabine (Optionnel)</p>
                   <p className="text-[10px] text-slate-400">
                     Scannez le QR dans la cabine ou saisissez le code SFTM-...
                   </p>
@@ -1343,7 +1341,7 @@ export default function DriverPwaPage() {
                   onClick={() => setSosConfirm(true)}
                   className="w-full py-3 rounded-2xl bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/50 text-rose-100 font-semibold text-xs active:scale-95 transition"
                 >
-                  🆘 DÉCLENCHER ALERTE SOS
+                  DÉCLENCHER ALERTE SOS
                 </button>
               ) : (
                 <div className="flex gap-2">
@@ -1468,7 +1466,7 @@ export default function DriverPwaPage() {
                       {t.pickup_address && (
                         <p className="text-[11px] text-slate-400">🏭 Départ : {t.pickup_address}</p>
                       )}
-                      {destAddr && <p className="text-[11px] text-slate-200">📍 Livraison : {destAddr}</p>}
+                      {destAddr && <p className="text-[11px] text-slate-200">Livraison : {destAddr}</p>}
                       {t.notes && <p className="text-[10px] text-cyan-200/90">📝 {t.notes}</p>}
 
                       <div className="flex flex-wrap items-center gap-2">
@@ -1517,7 +1515,7 @@ export default function DriverPwaPage() {
                                 : 'bg-white/[0.05] text-slate-200 border-white/[0.1]'
                             }`}
                           >
-                            📍 Arrivé
+                            Arrivé
                           </button>
                         </div>
                       )}
@@ -1605,7 +1603,7 @@ export default function DriverPwaPage() {
                     const created = await r.json().catch(() => null);
                     if (created) setPods((prev) => (prev.some((x) => x.id === created.id) ? prev : [created, ...prev]));
                     resetPodForm();
-                    say('✅ e-POD enregistré et mission clôturée !');
+                    say('e-POD enregistré et mission clôturée !');
                   } else {
                     const errBody = await r.json().catch(() => ({}));
                     const errMsg = Array.isArray(errBody?.message)
@@ -1628,7 +1626,7 @@ export default function DriverPwaPage() {
                   Preuve de Livraison (e-POD)
                 </h2>
                 <span className="text-[10px] text-slate-400">
-                  {coords.lat ? '📍 GPS Verrouillé' : '📍 Sans GPS'}
+                  {coords.lat ? 'GPS Verrouillé' : 'Sans GPS'}
                 </span>
               </div>
 
@@ -1845,7 +1843,7 @@ export default function DriverPwaPage() {
                 });
                 if (r.ok) {
                   setDvir((prev) => ({ ...prev, defects: '' }));
-                  say('✅ Rapport d’inspection DVIR enregistré !');
+                  say('Rapport d’inspection DVIR enregistré !');
                 } else {
                   say('Erreur lors de l’envoi DVIR.', 'err');
                 }
@@ -1902,7 +1900,7 @@ export default function DriverPwaPage() {
                 mirrors: '🪞 Rétroviseurs',
                 horn: '📯 Klaxon',
                 safety: '🧯 Extincteur',
-                documents: '📄 Assurance',
+                documents: 'Assurance',
               }).map(([k, lbl]) => {
                 const ok = !!dvir.checklist[k];
                 return (
@@ -1953,7 +1951,7 @@ export default function DriverPwaPage() {
               <h2 className="font-semibold text-cyan-300 uppercase text-[11px] flex items-center gap-1.5">
                 Chat Direct Dispatch
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[9px]">
-                  {socketConnected ? '⚡ Temps Réel' : 'Sync 4s'}
+                  {socketConnected ? 'Temps Réel' : 'Sync 4s'}
                 </span>
               </h2>
             </div>
@@ -1962,10 +1960,10 @@ export default function DriverPwaPage() {
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {[
                 '🚚 En route',
-                '📍 Bien arrivé',
-                '✅ Livraison OK',
+                'Bien arrivé',
+                'Livraison OK',
                 '⏳ Retard trafic',
-                '⛽ Pause carburant',
+                'Pause carburant',
               ].map((quick) => (
                 <button
                   key={quick}
@@ -2045,7 +2043,7 @@ export default function DriverPwaPage() {
       </main>
 
       {/* Native Android Material 3 Floating Pill Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto px-2 pb-2 pt-1.5 bg-[#070c18]/95 backdrop-blur-2xl border-t border-white/[0.09] grid grid-cols-5 gap-1 z-20">
+      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto px-2 pb-2 pt-1.5 bg-[#070c18]/95 backdrop-blur-md border-t border-white/[0.09] grid grid-cols-5 gap-1 z-20">
         {[
           { id: 'cockpit' as const, label: 'Cockpit', icon: Gauge },
           { id: 'tasks' as const, label: 'Missions', icon: ListChecks },

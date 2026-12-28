@@ -1189,9 +1189,9 @@ export function SftmModulePanel({
                   >
                     <option value="client">👤 Client</option>
                     <option value="depot">🏭 Dépôt / Entrepôt</option>
-                    <option value="station">⛽ Station Service</option>
+                    <option value="station">Station Service</option>
                     <option value="parking">🅿️ Parking</option>
-                    <option value="danger">⚠️ Zone Danger</option>
+                    <option value="danger">Zone Danger</option>
                   </select>
                   <input
                     type="color"
@@ -2099,7 +2099,7 @@ export function SftmModulePanel({
                       }}
                       className="w-full bg-slate-900 border border-cyan-500/30 rounded-xl px-2.5 py-2 text-cyan-200"
                     >
-                      <option value="">📍 Remplir destination depuis un POI...</option>
+                      <option value="">Remplir destination depuis un POI...</option>
                       {pois.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} ({Number(p.latitude).toFixed(3)}, {Number(p.longitude).toFixed(3)})
@@ -2152,7 +2152,7 @@ export function SftmModulePanel({
                       }}
                       className="py-1.5 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-[10px] font-bold cursor-pointer"
                     >
-                      📍 Votre position actuelle
+                      Votre position actuelle
                     </button>
                     {!pickingMissionPickup ? (
                       <button
@@ -2265,7 +2265,7 @@ export function SftmModulePanel({
                         </div>
                       </div>
                       {t.delivery_address && (
-                        <p className="text-[11px] text-slate-300">📍 {t.delivery_address}</p>
+                        <p className="text-[11px] text-slate-300">{t.delivery_address}</p>
                       )}
                       {t.notes && <p className="text-[10px] text-slate-400">📝 {t.notes}</p>}
                       {etaBadge && (
@@ -2843,7 +2843,7 @@ export function SftmModulePanel({
                   >
                     <div className="flex justify-between gap-2 text-[9px] font-bold">
                       <span className={isDriver ? 'text-cyan-300' : 'text-emerald-300'}>
-                        {isDriver ? `🚚 ${m.vehicle_name || 'Chauffeur'}` : `📡 Dispatch • ${m.vehicle_name || 'Flotte'}`}
+                        {isDriver ? `🚚 ${m.vehicle_name || 'Chauffeur'}` : `Dispatch • ${m.vehicle_name || 'Flotte'}`}
                       </span>
                       <span className="text-slate-400">
                         {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -3015,7 +3015,7 @@ export function SftmModulePanel({
                     <span>{new Date(snap.created_at).toLocaleString('fr-FR')}</span>
                     {snap.latitude && (
                       <span className="text-emerald-300">
-                        📍 {Number(snap.latitude).toFixed(3)}, {Number(snap.longitude).toFixed(3)}
+                        {Number(snap.latitude).toFixed(3)}, {Number(snap.longitude).toFixed(3)}
                       </span>
                     )}
                   </div>

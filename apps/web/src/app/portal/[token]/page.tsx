@@ -81,12 +81,12 @@ export default function ClientLogisticsPortalPage() {
 
   return (
     <div className="min-h-screen bg-[#050811] text-slate-100 p-4 md:p-8 max-w-5xl mx-auto space-y-6">
-      <header className="p-5 rounded-3xl bg-gradient-to-br from-emerald-500/15 via-slate-900/90 to-cyan-500/15 border border-emerald-400/30 flex flex-wrap items-center justify-between gap-4">
+      <header className="p-5 rounded-3xl bg-[#19191b] border border-emerald-400/30 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="text-[10px] font-black uppercase tracking-widest text-emerald-300">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300">
             SFTMGPS Logistics Portal • {data?.tenant_name}
           </span>
-          <h1 className="text-xl md:text-2xl font-black text-white mt-0.5">
+          <h1 className="text-xl md:text-2xl font-semibold text-white mt-0.5">
             Suivi Expéditions — {data?.client_name}
           </h1>
           <p className="text-xs text-slate-300">
@@ -102,7 +102,7 @@ export default function ClientLogisticsPortalPage() {
       </header>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-black uppercase tracking-wider text-cyan-300 flex items-center gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-cyan-300 flex items-center gap-2">
           <Truck className="w-4 h-4" /> Expéditions &amp; Live ETA ({tasks.length})
         </h2>
         {tasks.length === 0 ? (
@@ -118,12 +118,12 @@ export default function ClientLogisticsPortalPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-black text-white text-sm">{t.title}</p>
+                    <p className="font-semibold text-white text-sm">{t.title}</p>
                     <p className="text-[11px] text-cyan-300">
                       {t.vehicle_name || 'Véhicule'} {t.license_plate ? `• ${t.license_plate}` : ''}
                     </p>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black uppercase">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold uppercase">
                     {t.status || 'Assignée'}
                   </span>
                 </div>
@@ -155,7 +155,7 @@ export default function ClientLogisticsPortalPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-black uppercase tracking-wider text-emerald-300 flex items-center gap-2">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-emerald-300 flex items-center gap-2">
           <Package className="w-4 h-4" /> Preuves de Livraison Signées — e-POD ({pods.length})
         </h2>
         {pods.length === 0 ? (
@@ -182,7 +182,7 @@ export default function ClientLogisticsPortalPage() {
                 </div>
                 <button
                   onClick={() => printPodPdf(p)}
-                  className="px-3 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="px-3 py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <Printer className="w-3.5 h-3.5" /> PDF
                 </button>

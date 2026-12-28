@@ -83,7 +83,7 @@ export default function PublicSharePage() {
       <div className="w-screen h-screen bg-[#060b16] text-slate-100 flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-3">
           <AlertTriangle className="w-12 h-12 text-rose-400 mx-auto" />
-          <h1 className="text-lg font-extrabold">Lien de suivi indisponible</h1>
+          <h1 className="text-lg font-medium">Lien de suivi indisponible</h1>
           <p className="text-xs text-slate-400">{error}</p>
         </div>
       </div>
@@ -94,11 +94,11 @@ export default function PublicSharePage() {
     <div className="w-screen h-screen flex flex-col bg-[#060b16] text-slate-100 overflow-hidden">
       <header className="h-14 bg-[#080f1e] border-b border-slate-800 px-5 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center text-slate-950">
+          <div className="w-9 h-9 rounded-xl bg-[#10b981] flex items-center justify-center text-slate-950">
             <Radar className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-sm font-black tracking-wider">SFTMGPS LIVE SHARE</h1>
+            <h1 className="text-sm font-semibold tracking-wider">SFTMGPS LIVE SHARE</h1>
             <p className="text-[10px] text-emerald-400">{shareData?.label || 'Suivi Client Temps Réel'}</p>
           </div>
         </div>
@@ -116,7 +116,7 @@ export default function PublicSharePage() {
         {shareData?.position && (
           <div className="absolute bottom-5 left-5 right-5 md:right-auto md:w-96 z-[1000] bg-[#080f1e]/95 backdrop-blur-xl border border-slate-800 rounded-2xl p-4 shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-extrabold text-white">{shareData.vehicleName}</span>
+              <span className="text-sm font-medium text-white">{shareData.vehicleName}</span>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">
                 Direct 5s
               </span>

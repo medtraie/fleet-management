@@ -761,7 +761,7 @@ export default function SuperAdminPanelPage() {
                       loadAll();
                     }
                   }}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#10b981] text-slate-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Zap className="w-4 h-4" /> Optimiser &amp; Accélérer Serveur
                 </button>

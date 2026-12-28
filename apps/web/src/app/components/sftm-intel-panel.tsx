@@ -649,7 +649,7 @@ export function SftmIntelPanel({
   const stat = (label: string, value: React.ReactNode, tone = 'text-white') => (
     <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.08]">
       <span className="text-[9px] uppercase font-bold text-slate-400 block">{label}</span>
-      <span className={`text-sm font-black ${tone}`}>{value}</span>
+      <span className={`text-sm font-semibold ${tone}`}>{value}</span>
     </div>
   );
 
@@ -663,9 +663,9 @@ export function SftmIntelPanel({
               <button
                 key={s.id}
                 onClick={() => setSub(s.id)}
-                className={`px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 cursor-pointer shrink-0 transition-all ${
+                className={`px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 cursor-pointer shrink-0 transition-colors ${
                   sub === s.id
-                    ? 'bg-gradient-to-b from-emerald-500/30 to-cyan-500/20 text-emerald-200 border border-emerald-400/45 shadow'
+                    ? 'bg-[#10b981] text-emerald-200 border border-emerald-400/45 shadow'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
                 }`}
               >
@@ -818,10 +818,10 @@ export function SftmIntelPanel({
         {/* ── CO2 SUSTAINABILITY ── */}
         {sub === 'co2' && co2Data && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 border border-emerald-500/30 flex items-center justify-between">
+            <div className="p-3 rounded-2xl bg-[#10b981] border border-emerald-500/30 flex items-center justify-between">
               <div>
                 <span className="text-[9px] uppercase font-bold text-slate-400 block">Empreinte totale</span>
-                <span className="text-xl font-black text-emerald-300">{co2Data.totalCo2Kg} kg CO₂</span>
+                <span className="text-xl font-semibold text-emerald-300">{co2Data.totalCo2Kg} kg CO₂</span>
               </div>
               <div className="text-right text-[10px] text-slate-400">
                 <TreePine className="w-5 h-5 text-emerald-400 ml-auto" />
@@ -938,7 +938,7 @@ export function SftmIntelPanel({
                     </p>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                    className={`px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase ${
                       i.status === 'ok'
                         ? 'bg-emerald-500/20 text-emerald-300'
                         : i.status === 'resolved'
@@ -985,7 +985,7 @@ export function SftmIntelPanel({
             <>
               {/* Maintenance KPI Strip */}
               <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/12 via-slate-950/80 to-amber-500/10 border border-white/[0.1] space-y-2">
-                <div className="grid grid-cols-4 gap-1 text-center text-[9px] font-black">
+                <div className="grid grid-cols-4 gap-1 text-center text-[9px] font-semibold">
                   <div className="p-1.5 rounded-xl bg-white/[0.05] text-slate-200">
                     <span className="text-xs block text-white">{intervals.length}</span>
                     Intervalles
@@ -1006,7 +1006,7 @@ export function SftmIntelPanel({
               </div>
 
               {/* Sub-tabs: Intervalles vs Interventions */}
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/[0.08] text-[10px] font-black">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/[0.08] text-[10px] font-semibold">
                 <button
                   type="button"
                   onClick={() => {
@@ -1149,7 +1149,7 @@ export function SftmIntelPanel({
                             </p>
                           </div>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase ${
                               s.status === 'overdue'
                                 ? 'bg-rose-500/25 text-rose-300'
                                 : s.status === 'soon'
@@ -1438,13 +1438,13 @@ export function SftmIntelPanel({
           return (
             <div className="space-y-3">
               {/* KPI Summary */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/90 to-cyan-500/15 border border-emerald-400/30 space-y-2">
+              <div className="p-3 rounded-2xl bg-[#10b981] border border-emerald-400/30 space-y-2">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
+                    <span className="text-[9px] font-semibold uppercase tracking-widest text-emerald-300">
                       GPSWOX+ Maintenance Engine
                     </span>
-                    <h4 className="text-xs font-extrabold text-white">Révisions &amp; Rappels Automatiques</h4>
+                    <h4 className="text-xs font-medium text-white">Révisions &amp; Rappels Automatiques</h4>
                   </div>
                   <button
                     type="button"
@@ -1485,7 +1485,7 @@ export function SftmIntelPanel({
                 <button
                   type="button"
                   onClick={() => setShowForm(!showForm)}
-                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" /> Ajouter une révision
                 </button>
@@ -1676,7 +1676,7 @@ export function SftmIntelPanel({
                   </div>
 
                   <div className="flex gap-1.5 pt-1">
-                    <button type="submit" className="flex-1 py-2 rounded-xl bg-rose-500 text-white font-black cursor-pointer">
+                    <button type="submit" className="flex-1 py-2 rounded-xl bg-rose-500 text-white font-semibold cursor-pointer">
                       Enregistrer
                     </button>
                     <button
@@ -1714,7 +1714,7 @@ export function SftmIntelPanel({
                         </p>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-black shrink-0 ${
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-semibold shrink-0 ${
                           r.status === 'expired'
                             ? 'bg-rose-500/25 text-rose-200'
                             : r.status === 'reminder'
@@ -1728,7 +1728,7 @@ export function SftmIntelPanel({
 
                     <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden border border-white/[0.06]">
                       <div
-                        className={`h-full rounded-full transition-all ${
+                        className={`h-full rounded-full transition-colors ${
                           r.status === 'expired' ? 'bg-rose-500' : r.status === 'reminder' ? 'bg-amber-400' : 'bg-emerald-400'
                         }`}
                         style={{ width: `${r.progressPct}%` }}
@@ -2028,10 +2028,10 @@ export function SftmIntelPanel({
           return (
             <div className="space-y-3">
               {/* Server Info Banner */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/85 to-cyan-500/15 border border-emerald-400/35 space-y-1.5">
+              <div className="p-3 rounded-2xl bg-[#10b981] border border-emerald-400/35 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase text-emerald-300">Serveur Contabo SFTMGPS</span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black">
+                  <span className="text-[10px] font-semibold uppercase text-emerald-300">Serveur Contabo SFTMGPS</span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-semibold">
                     ✓ Actif • Auto-Détection
                   </span>
                 </div>
@@ -2044,7 +2044,7 @@ export function SftmIntelPanel({
                     onClick={printActivationSheet}
                     className="px-2 py-0.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[9px] font-bold cursor-pointer"
                   >
-                    🖨 Fiche Tech
+                    Fiche Tech
                   </button>
                 </div>
               </div>
@@ -2052,7 +2052,7 @@ export function SftmIntelPanel({
               {/* Search + Manufacturer Selector */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-black uppercase text-slate-400">
+                  <label className="text-[10px] font-semibold uppercase text-slate-400">
                     Fabricant / Modèle ({filteredBrands.length}/{Object.keys(protocols).length})
                   </label>
                 </div>
@@ -2074,7 +2074,7 @@ export function SftmIntelPanel({
                           : 'bg-slate-950/60 border-white/[0.08] text-slate-300 hover:border-white/20'
                       }`}
                     >
-                      <span className="block font-black text-xs">{info.brand}</span>
+                      <span className="block font-semibold text-xs">{info.brand}</span>
                       <span className="text-[9px] text-slate-400 truncate block">{info.protocol}</span>
                     </button>
                   ))}
@@ -2084,7 +2084,7 @@ export function SftmIntelPanel({
               {/* Models & SIM APN + Interval Config */}
               <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-xs">
                 <div>
-                  <span className="text-[10px] text-cyan-300 font-black uppercase">Modèles compatibles :</span>
+                  <span className="text-[10px] text-cyan-300 font-semibold uppercase">Modèles compatibles :</span>
                   <p className="text-[11px] text-slate-200 font-semibold mt-0.5">{cur.models}</p>
                 </div>
 
@@ -2129,10 +2129,10 @@ export function SftmIntelPanel({
                       className="bg-slate-900 border border-white/[0.1] rounded-xl px-1.5 py-1 text-[10px] text-cyan-300 font-bold"
                       title="Intervalle d'envoi GPS"
                     >
-                      <option value="10">⏱ 10s</option>
-                      <option value="20">⏱ 20s</option>
-                      <option value="30">⏱ 30s</option>
-                      <option value="60">⏱ 60s</option>
+                      <option value="10">10s</option>
+                      <option value="20">20s</option>
+                      <option value="30">30s</option>
+                      <option value="60">60s</option>
                     </select>
                   </div>
                   <div className="flex gap-1.5">
@@ -2147,9 +2147,9 @@ export function SftmIntelPanel({
                         type="button"
                         disabled={sendingBatchSms}
                         onClick={sendAllSmsSequence}
-                        className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-[9.5px] font-black cursor-pointer shrink-0 disabled:opacity-50"
+                        className="px-2.5 py-1.5 rounded-xl bg-[#10b981] text-slate-950 text-[9.5px] font-semibold cursor-pointer shrink-0 disabled:opacity-50"
                       >
-                        {sendingBatchSms ? 'Envoi...' : '⚡ Tout SMS'}
+                        {sendingBatchSms ? 'Envoi...' : 'Envoyer tout (SMS)'}
                       </button>
                     )}
                   </div>
@@ -2159,7 +2159,7 @@ export function SftmIntelPanel({
               {/* Activation Progress Bar */}
               <div className="p-2.5 rounded-2xl bg-slate-950/75 border border-white/[0.08] space-y-1.5">
                 <div className="flex items-center justify-between text-[10px]">
-                  <span className="font-black uppercase text-emerald-300">
+                  <span className="font-semibold uppercase text-emerald-300">
                     Commandes d&apos;activation ({doneCount}/{cur.commands.length})
                   </span>
                   <button
@@ -2168,14 +2168,14 @@ export function SftmIntelPanel({
                       navigator.clipboard?.writeText(cur.commands.map((c) => c.cmd).join('\n'));
                       say('Toutes les commandes copiées !');
                     }}
-                    className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[9px] font-black cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[9px] font-semibold cursor-pointer"
                   >
-                    📋 Tout copier
+                    Tout copier
                   </button>
                 </div>
                 <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all"
+                    className="h-full bg-[#10b981] transition-colors"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -2208,7 +2208,7 @@ export function SftmIntelPanel({
                             title="Marquer comme envoyée"
                           />
                           <div className="min-w-0">
-                            <span className="text-[9px] font-black text-slate-500 uppercase mr-1.5">#{idx + 1}</span>
+                            <span className="text-[9px] font-semibold text-slate-500 uppercase mr-1.5">#{idx + 1}</span>
                             <code className="text-[11px] font-mono text-cyan-300 break-all select-all">
                               {item.cmd}
                             </code>
@@ -2275,8 +2275,8 @@ export function SftmIntelPanel({
         {/* ── HOS / TACHOGRAPH DRIVING HOURS ── */}
         {sub === 'hos' && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/10 to-emerald-500/10 border border-cyan-500/30 space-y-1">
-              <p className="font-extrabold text-cyan-300 flex items-center gap-1.5">
+            <div className="p-3 rounded-2xl bg-[#10b981] border border-cyan-500/30 space-y-1">
+              <p className="font-medium text-cyan-300 flex items-center gap-1.5">
                 <Clock className="w-4 h-4" /> Heures de Conduite & Conformité (HOS)
               </p>
               <p className="text-[10px] text-slate-400">
@@ -2294,7 +2294,7 @@ export function SftmIntelPanel({
                       <p className="text-[10px] text-slate-500">{h.licensePlate}</p>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase ${
                         h.complianceStatus === 'exceeded'
                           ? 'bg-rose-500/20 text-rose-300'
                           : h.complianceStatus === 'warning'
@@ -2334,9 +2334,9 @@ export function SftmIntelPanel({
             : 100;
           return (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/30 flex items-center justify-between gap-2">
+            <div className="p-3 rounded-2xl bg-[#10b981] border border-emerald-400/30 flex items-center justify-between gap-2">
               <div>
-                <p className="font-black text-emerald-300 flex items-center gap-1.5">
+                <p className="font-semibold text-emerald-300 flex items-center gap-1.5">
                   <Award className="w-4 h-4" /> AI Safety Score &amp; Eco-Coaching
                 </p>
                 <p className="text-[10px] text-slate-400">
@@ -2345,7 +2345,7 @@ export function SftmIntelPanel({
               </div>
               <div className="px-2.5 py-1 rounded-xl bg-slate-950/80 border border-emerald-400/30 text-center shrink-0">
                 <span className="text-[8px] text-slate-400 block uppercase">Moy. Flotte</span>
-                <strong className="text-xs font-black text-emerald-300">{avgScore}/100</strong>
+                <strong className="text-xs font-semibold text-emerald-300">{avgScore}/100</strong>
               </div>
             </div>
             {safetyData.length === 0 && !loading ? (
@@ -2360,7 +2360,7 @@ export function SftmIntelPanel({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span
-                        className={`px-2.5 py-1 rounded-xl text-xs font-black font-mono ${
+                        className={`px-2.5 py-1 rounded-xl text-xs font-semibold font-mono ${
                           s.safetyScore >= 85
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35'
                             : s.safetyScore >= 70
@@ -2371,7 +2371,7 @@ export function SftmIntelPanel({
                         {s.safetyScore}/100 ({s.grade})
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-lg text-[9px] font-black uppercase ${
+                        className={`px-2 py-0.5 rounded-lg text-[9px] font-semibold uppercase ${
                           s.safetyScore >= 85
                             ? 'bg-emerald-500/20 text-emerald-300'
                             : s.safetyScore >= 70
@@ -2411,7 +2411,7 @@ export function SftmIntelPanel({
         {sub === 'diagnostics' && (
           <>
             <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-blue-500/10 border border-cyan-400/30 space-y-1">
-              <p className="font-black text-cyan-300 flex items-center gap-1.5">
+              <p className="font-semibold text-cyan-300 flex items-center gap-1.5">
                 <Cpu className="w-4 h-4" /> OBD-II / EV & Chaîne du Froid
               </p>
               <p className="text-[10px] text-slate-400">
@@ -2429,7 +2429,7 @@ export function SftmIntelPanel({
                       <p className="text-[10px] text-slate-400">{d.licensePlate || 'OBD-II Connected'}</p>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase ${
                         d.dtcCount > 0 ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
                       }`}
                     >
@@ -2479,7 +2479,7 @@ export function SftmIntelPanel({
           };
           return (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/90 to-cyan-500/15 border border-emerald-400/30 grid grid-cols-3 gap-1.5 text-center text-[10px]">
+            <div className="p-3 rounded-2xl bg-[#10b981] border border-emerald-400/30 grid grid-cols-3 gap-1.5 text-center text-[10px]">
               <div className="p-1.5 rounded-xl bg-slate-950/80">
                 <span className="text-slate-400 block text-[9px]">Total Règles</span>
                 <strong className="text-white">{rulesData.length}</strong>
@@ -2496,7 +2496,7 @@ export function SftmIntelPanel({
 
             <button
               onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-[#10b981] border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Nouvelle Règle Automatique
             </button>
@@ -2596,7 +2596,7 @@ export function SftmIntelPanel({
                     Webhook
                   </label>
                 </div>
-                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                   Activer la Règle
                 </button>
               </form>
@@ -2608,7 +2608,7 @@ export function SftmIntelPanel({
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => act(`/rules/${r.id}/toggle`, 'PUT', r.is_active ? 'Règle mise en pause.' : 'Règle activée.')}
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-semibold cursor-pointer ${
                         r.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
                       }`}
                     >
@@ -2744,9 +2744,9 @@ export function SftmIntelPanel({
 
           return (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-cyan-500/10 via-slate-950/90 to-emerald-500/10 border border-cyan-400/25 space-y-2.5">
+            <div className="p-3 rounded-2xl bg-[#10b981] border border-cyan-400/25 space-y-2.5">
               <div className="flex items-center justify-between">
-                <p className="font-black text-cyan-300 flex items-center gap-1.5">
+                <p className="font-semibold text-cyan-300 flex items-center gap-1.5">
                   <FileText className="w-4 h-4" /> Générateur de Rapports
                 </p>
                 <div className="flex items-center gap-1.5">
@@ -2772,12 +2772,12 @@ export function SftmIntelPanel({
                     }}
                     className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold cursor-pointer"
                   >
-                    📧 Gmail
+                    Gmail
                   </button>
                   <button
                     type="button"
                     onClick={exportReportPdf}
-                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Printer className="w-3 h-3" /> PDF Pro
                   </button>
@@ -2879,7 +2879,7 @@ export function SftmIntelPanel({
                   <button
                     type="button"
                     onClick={load}
-                    className="rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] cursor-pointer"
+                    className="rounded-xl bg-[#10b981] text-slate-950 font-semibold text-[11px] cursor-pointer"
                   >
                     Générer Rapport
                   </button>
@@ -2902,7 +2902,7 @@ export function SftmIntelPanel({
                       <div key={idx} className="flex items-center gap-2 text-[9px]">
                         <span className="w-20 truncate text-slate-300">{String((labelCol ? r[labelCol] : `#${idx + 1}`) || `#${idx + 1}`)}</span>
                         <div className="flex-1 h-2 bg-slate-900 rounded-full overflow-hidden">
-                          <div className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full" style={{ width: `${pct}%` }} />
+                          <div className="h-full bg-[#10b981] rounded-full" style={{ width: `${pct}%` }} />
                         </div>
                         <span className="w-12 text-right font-mono text-white font-bold">{r[chartCol]}</span>
                       </div>
@@ -2949,7 +2949,7 @@ export function SftmIntelPanel({
           <>
             <button
               onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-[#10b981] border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Planifier un Rapport Automatique
             </button>
@@ -3000,7 +3000,7 @@ export function SftmIntelPanel({
                   required
                   className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
                 />
-                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                   Enregistrer le Planning
                 </button>
               </form>
@@ -3012,7 +3012,7 @@ export function SftmIntelPanel({
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => act(`/scheduled-reports/${s.id}/toggle`, 'PUT', s.is_active ? 'Planning mis en pause.' : 'Planning activé.')}
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-semibold cursor-pointer ${
                         s.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
                       }`}
                     >
@@ -3048,7 +3048,7 @@ export function SftmIntelPanel({
           <>
             <button
               onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-[#10b981] border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Enregistrer un Trajet (Carnet)
             </button>
@@ -3099,7 +3099,7 @@ export function SftmIntelPanel({
                   placeholder="Client / Motif du trajet"
                   className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
                 />
-                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                   Ajouter au Carnet
                 </button>
               </form>
@@ -3110,7 +3110,7 @@ export function SftmIntelPanel({
                   <span className="font-bold text-white">{l.vehicle_name}</span>
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-semibold uppercase ${
                         l.category === 'business'
                           ? 'bg-emerald-500/20 text-emerald-300'
                           : l.category === 'client'
@@ -3144,7 +3144,7 @@ export function SftmIntelPanel({
           <>
             <button
               onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-[#10b981] border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Créer un Sous-utilisateur
             </button>
@@ -3207,7 +3207,7 @@ export function SftmIntelPanel({
                     </option>
                   ))}
                 </select>
-                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                   Créer le Compte
                 </button>
               </form>
@@ -3224,7 +3224,7 @@ export function SftmIntelPanel({
                   )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[9px] font-black uppercase">
+                  <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[9px] font-semibold uppercase">
                     {u.role}
                   </span>
                   {u.role !== 'tenant_admin' && u.role !== 'admin' && (
@@ -3245,7 +3245,7 @@ export function SftmIntelPanel({
         {sub === 'commands' && (
           <>
             <form onSubmit={submitCommand} className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
-              <p className="font-black text-emerald-300 flex items-center gap-1.5">
+              <p className="font-semibold text-emerald-300 flex items-center gap-1.5">
                 <Terminal className="w-4 h-4" /> Envoyer Commande GPRS / Modèles
               </p>
               <select
@@ -3288,7 +3288,7 @@ export function SftmIntelPanel({
                   required
                   className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 font-mono"
                 />
-                <button type="submit" className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                   Envoyer
                 </button>
               </div>
@@ -3309,7 +3309,7 @@ export function SftmIntelPanel({
                   <p className="font-bold text-white">{c.vehicle_name || 'Véhicule'}</p>
                   <p className="text-[10px] text-cyan-300 font-mono">{c.command_payload}</p>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-semibold uppercase">
                   {c.status}
                 </span>
               </div>
@@ -3323,12 +3323,12 @@ export function SftmIntelPanel({
         {/* ── SAAS SUPER ADMIN / BILLING / DEVICE QUOTA / SMS GATEWAY ── */}
         {sub === 'saas' && saasData && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/30 space-y-2">
+            <div className="p-3 rounded-2xl bg-[#10b981] border border-emerald-400/30 space-y-2">
               <div className="flex justify-between items-center">
-                <p className="font-black text-white flex items-center gap-1.5">
+                <p className="font-semibold text-white flex items-center gap-1.5">
                   <CreditCard className="w-4 h-4 text-emerald-400" /> {saasData.name}
                 </p>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-semibold uppercase">
                   {saasData.plan_name} • {saasData.billing_status}
                 </span>
               </div>
@@ -3363,7 +3363,7 @@ export function SftmIntelPanel({
                       say(`Plan mis à jour : ${plan}`);
                       load();
                     }}
-                    className={`py-1.5 rounded-xl text-[10px] font-black border cursor-pointer ${
+                    className={`py-1.5 rounded-xl text-[10px] font-semibold border cursor-pointer ${
                       saasData.plan_name === plan
                         ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
                         : 'bg-slate-900 border-white/[0.08] text-slate-300'
@@ -3404,7 +3404,7 @@ export function SftmIntelPanel({
                 placeholder="https://api.sms.com/send?to={phone}&msg={message}"
                 className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
               />
-              <button type="submit" className="w-full py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black cursor-pointer">
+              <button type="submit" className="w-full py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-semibold cursor-pointer">
                 Enregistrer Passerelle SMS
               </button>
               <div className="flex gap-1.5 pt-1">
@@ -3572,7 +3572,7 @@ export function SftmIntelPanel({
               </div>
 
               <div className="flex gap-1.5">
-                <button type="submit" className="flex-1 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="flex-1 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                   Enregistrer WhatsApp
                 </button>
                 <button
@@ -3651,7 +3651,7 @@ export function SftmIntelPanel({
                 />
               </label>
               <div className="flex gap-1.5">
-                <button type="submit" className="flex-1 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="flex-1 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-semibold cursor-pointer">
                   Enregistrer Gmail
                 </button>
                 <button
@@ -3677,10 +3677,10 @@ export function SftmIntelPanel({
         {/* ── AI FUEL THEFT & IDLE AUDIT ── */}
         {sub === 'ai_fuel' && aiFuelData && (
           <div className="space-y-3">
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-rose-500/15 via-slate-950/85 to-amber-500/15 border border-rose-400/35 space-y-2">
+            <div className="p-3 rounded-2xl bg-[#19191b] border border-rose-400/35 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase text-amber-300">Audit IA Carburant ({aiFuelData.days}j)</span>
-                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[9px] font-black">
+                <span className="text-[10px] font-semibold uppercase text-amber-300">Audit IA Carburant ({aiFuelData.days}j)</span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[9px] font-semibold">
                   {aiFuelData.totalTheftEvents} Vol(s) suspect(s)
                 </span>
               </div>
@@ -3712,8 +3712,8 @@ export function SftmIntelPanel({
                 }`}
               >
                 <div className="flex justify-between items-center">
-                  <span className="font-black text-white">{v.vehicle_name}</span>
-                  <span className="text-xs font-black text-rose-300">-{v.wastedMad} MAD</span>
+                  <span className="font-semibold text-white">{v.vehicle_name}</span>
+                  <span className="text-xs font-semibold text-rose-300">-{v.wastedMad} MAD</span>
                 </div>
                 <p className="text-[10px] text-slate-400">
                   {v.distanceKm} km • Ralenti : <strong>{v.idleMinutes} min</strong> ({v.idleWastedLiters} L) • Chutes :{' '}
@@ -3794,18 +3794,18 @@ export function SftmIntelPanel({
 
           return (
           <div className="space-y-3">
-            <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-slate-950/90 to-cyan-500/20 border border-emerald-400/35 shadow-lg shadow-emerald-950/30 space-y-2.5">
+            <div className="relative overflow-hidden p-3.5 rounded-2xl bg-[#10b981] border border-emerald-400/35 shadow-lg space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
+                  <span className="text-[9px] font-semibold uppercase tracking-widest text-emerald-300">
                     FinTech Engine 2027
                   </span>
-                  <h4 className="text-xs font-extrabold text-white">Rentabilité P&amp;L &amp; Péages Jawaz</h4>
+                  <h4 className="text-xs font-medium text-white">Rentabilité P&amp;L &amp; Péages Jawaz</h4>
                 </div>
                 <button
                   type="button"
                   onClick={() => exportPnlPdf(filteredTrips, 'Rapport P&L Jawaz')}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 text-emerald-200 text-[10px] font-extrabold flex items-center gap-1 transition cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 text-emerald-200 text-[10px] font-medium flex items-center gap-1 transition cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" /> PDF
                 </button>
@@ -3831,11 +3831,11 @@ export function SftmIntelPanel({
               <div className="space-y-1">
                 <div className="flex justify-between text-[9px] text-slate-300">
                   <span>Marge Nette Moyenne</span>
-                  <span className="font-black text-emerald-300">{tripPnlData.avgMarginPct}%</span>
+                  <span className="font-semibold text-emerald-300">{tripPnlData.avgMarginPct}%</span>
                 </div>
                 <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden border border-white/[0.06]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-400 transition-all duration-500"
+                    className="h-full rounded-full bg-[#10b981] transition-colors duration-500"
                     style={{ width: `${marginPct}%` }}
                   />
                 </div>
@@ -3851,7 +3851,7 @@ export function SftmIntelPanel({
               />
               <button
                 onClick={() => setShowForm(!showForm)}
-                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-[11px] font-black flex items-center gap-1 cursor-pointer shrink-0"
+                className="px-3 py-1.5 rounded-xl bg-[#10b981] text-slate-950 text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" /> Nouveau
               </button>
@@ -3936,7 +3936,7 @@ export function SftmIntelPanel({
                     onChange={(e) => setPnlForm({ ...pnlForm, include_jawaz: e.target.checked })}
                   />
                 </label>
-                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                   Calculer &amp; Enregistrer P&amp;L
                 </button>
               </form>
@@ -3961,7 +3961,7 @@ export function SftmIntelPanel({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-semibold ${
                           t.net_profit_mad >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
                         }`}
                       >
@@ -4132,10 +4132,10 @@ export function SftmIntelPanel({
             <div className="space-y-3">
               <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/20 via-slate-950/90 to-emerald-500/15 border border-amber-400/35 flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-amber-300">
+                  <span className="text-[9px] font-semibold uppercase tracking-widest text-amber-300">
                     Fuel Intelligence 2027
                   </span>
-                  <h4 className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                  <h4 className="text-xs font-medium text-white flex items-center gap-1.5">
                     <Droplets className="w-3.5 h-3.5 text-amber-300" /> Estimation Carburant &amp; Coûts
                   </h4>
                   <p className="text-[10px] text-slate-300">
@@ -4145,7 +4145,7 @@ export function SftmIntelPanel({
                 <button
                   type="button"
                   onClick={exportFuelEstPdf}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-amber-500 hover:text-slate-950 text-amber-200 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-amber-500 hover:text-slate-950 text-amber-200 text-[10px] font-medium flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <Printer className="w-3.5 h-3.5" /> PDF
                 </button>
@@ -4205,12 +4205,12 @@ export function SftmIntelPanel({
                 const drvCost = Math.round(drvL * Number(sel.cost_per_liter ?? 15) * 100) / 100;
                 return (
                 <div className="space-y-1.5">
-                  <div className="p-2.5 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/15 border border-cyan-400/35 flex items-center justify-between">
+                  <div className="p-2.5 rounded-2xl bg-[#10b981] border border-cyan-400/35 flex items-center justify-between">
                     <div>
-                      <span className="text-[9px] uppercase font-black text-cyan-300 block">
+                      <span className="text-[9px] uppercase font-semibold text-cyan-300 block">
                         Consommation Estimée ({sel.distance_km} km)
                       </span>
-                      <span className="text-sm font-black text-white">
+                      <span className="text-sm font-semibold text-white">
                         {drvL.toFixed(2)} L <span className="text-emerald-300">• {drvCost.toLocaleString()} MAD</span>
                       </span>
                     </div>
@@ -4221,19 +4221,19 @@ export function SftmIntelPanel({
                   <div className="grid grid-cols-4 gap-1.5 text-center">
                     <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
                       <div className="text-[9px] text-slate-400">Distance</div>
-                      <div className="text-xs font-extrabold text-cyan-300">{sel.distance_km} km</div>
+                      <div className="text-xs font-medium text-cyan-300">{sel.distance_km} km</div>
                     </div>
                     <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
                       <div className="text-[9px] text-slate-400">Carburant</div>
-                      <div className="text-xs font-extrabold text-amber-300">{sel.estimated_liters} L</div>
+                      <div className="text-xs font-medium text-amber-300">{sel.estimated_liters} L</div>
                     </div>
                     <div className="p-2 rounded-xl bg-white/[0.04] border border-emerald-400/25">
                       <div className="text-[9px] text-slate-400">Coût Estimé</div>
-                      <div className="text-xs font-extrabold text-emerald-300">{sel.estimated_cost_mad} MAD</div>
+                      <div className="text-xs font-medium text-emerald-300">{sel.estimated_cost_mad} MAD</div>
                     </div>
                     <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
                       <div className="text-[9px] text-slate-400">Coût / km</div>
-                      <div className="text-xs font-extrabold text-white">{sel.cost_per_km_mad} DH</div>
+                      <div className="text-xs font-medium text-white">{sel.cost_per_km_mad} DH</div>
                     </div>
                   </div>
                 </div>
@@ -4327,14 +4327,14 @@ export function SftmIntelPanel({
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-black cursor-pointer"
+                  className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-semibold cursor-pointer"
                 >
                   Enregistrer &amp; Calculer Estimation
                 </button>
               </form>
 
               {/* Live Quick Simulator */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-cyan-500/10 to-emerald-500/10 border border-cyan-400/25 space-y-2 text-[11px]">
+              <div className="p-3 rounded-2xl bg-[#10b981] border border-cyan-400/25 space-y-2 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-cyan-200">Simulateur Rapide</span>
                   <div className="flex items-center gap-1">
@@ -4353,11 +4353,11 @@ export function SftmIntelPanel({
                 <div className="grid grid-cols-2 gap-2 text-center">
                   <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
                     <span className="text-[9px] text-slate-400 block">Consommation Estimée</span>
-                    <strong className="text-amber-300 font-black">{simLiters.toFixed(2)} L</strong>
+                    <strong className="text-amber-300 font-semibold">{simLiters.toFixed(2)} L</strong>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-950/75 border border-emerald-400/25">
                     <span className="text-[9px] text-slate-400 block">Coût Estimé</span>
-                    <strong className="text-emerald-300 font-black">{simCostMad.toFixed(2)} MAD</strong>
+                    <strong className="text-emerald-300 font-semibold">{simCostMad.toFixed(2)} MAD</strong>
                   </div>
                 </div>
               </div>
@@ -4399,7 +4399,7 @@ export function SftmIntelPanel({
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-black text-amber-300">{f.estimated_liters} L</p>
+                      <p className="font-semibold text-amber-300">{f.estimated_liters} L</p>
                       <p className="text-[9px] text-emerald-300 font-bold">{f.estimated_cost_mad} MAD</p>
                     </div>
                   </div>
@@ -4463,13 +4463,13 @@ export function SftmIntelPanel({
 
           return (
             <div className="space-y-3">
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/90 to-cyan-500/15 border border-emerald-400/30 space-y-2.5">
+              <div className="p-3 rounded-2xl bg-[#10b981] border border-emerald-400/30 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
+                    <span className="text-[9px] font-semibold uppercase tracking-widest text-emerald-300">
                       Traceur Studio 2027 Pro
                     </span>
-                    <h4 className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <h4 className="text-xs font-medium text-white flex items-center gap-1.5">
                       <Navigation className="w-3.5 h-3.5 text-emerald-300" /> Icônes 3D, Anti-Dérive &amp; Précision
                     </h4>
                   </div>
@@ -4545,9 +4545,9 @@ export function SftmIntelPanel({
                         key={ic.id}
                         type="button"
                         onClick={() => setTraceurForm({ ...traceurForm, iconType: ic.id })}
-                        className={`p-2 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer transition-all ${
+                        className={`p-2 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
                           active
-                            ? 'bg-emerald-500/20 border-emerald-400 shadow-lg shadow-emerald-950/40'
+                            ? 'bg-emerald-500/20 border-emerald-400 shadow-lg'
                             : 'bg-white/[0.03] border-white/[0.08] hover:border-white/25'
                         }`}
                       >
@@ -4692,7 +4692,7 @@ export function SftmIntelPanel({
                 <button
                   type="button"
                   onClick={() => saveTraceur(false)}
-                  className="py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] cursor-pointer"
+                  className="py-2 rounded-xl bg-[#10b981] text-slate-950 font-semibold text-[11px] cursor-pointer"
                 >
                   Enregistrer Véhicule
                 </button>
@@ -4734,12 +4734,12 @@ export function SftmIntelPanel({
 
           return (
             <div className="space-y-3">
-              <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-cyan-500/20 via-slate-950/90 to-sky-500/20 border border-cyan-400/35 shadow-lg shadow-cyan-950/30 flex items-center justify-between gap-2">
+              <div className="relative overflow-hidden p-3.5 rounded-2xl bg-[#10b981] border border-cyan-400/35 shadow-lg flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-cyan-300">
+                  <span className="text-[9px] font-semibold uppercase tracking-widest text-cyan-300">
                     Cryo-Guard AI 2027
                   </span>
-                  <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                  <div className="text-xs font-medium text-white flex items-center gap-1.5">
                     <Thermometer className="w-3.5 h-3.5 text-cyan-300" />
                     Chaîne du Froid (Pharma / Agro)
                   </div>
@@ -4748,7 +4748,7 @@ export function SftmIntelPanel({
                   </div>
                 </div>
                 <span
-                  className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                  className={`px-2.5 py-1 rounded-full text-[9px] font-semibold uppercase shrink-0 ${
                     stats.inBreachNow
                       ? 'bg-rose-500/25 text-rose-200 border border-rose-400/50 animate-pulse'
                       : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
@@ -4798,25 +4798,25 @@ export function SftmIntelPanel({
               <div className="grid grid-cols-4 gap-1.5 text-center">
                 <div className="p-2 rounded-xl bg-white/[0.04] border border-cyan-400/20">
                   <div className="text-[9px] text-slate-400">Actuelle</div>
-                  <div className={`text-xs font-extrabold ${stats.inBreachNow ? 'text-rose-400' : 'text-cyan-300'}`}>
+                  <div className={`text-xs font-medium ${stats.inBreachNow ? 'text-rose-400' : 'text-cyan-300'}`}>
                     {stats.currentTempC !== null && stats.currentTempC !== undefined ? `${stats.currentTempC}°C` : '--'}
                   </div>
                 </div>
                 <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
                   <div className="text-[9px] text-slate-400">Min</div>
-                  <div className="text-xs font-extrabold text-sky-300">
+                  <div className="text-xs font-medium text-sky-300">
                     {stats.minObserved !== null && stats.minObserved !== undefined ? `${stats.minObserved}°C` : '--'}
                   </div>
                 </div>
                 <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
                   <div className="text-[9px] text-slate-400">Max</div>
-                  <div className="text-xs font-extrabold text-amber-300">
+                  <div className="text-xs font-medium text-amber-300">
                     {stats.maxObserved !== null && stats.maxObserved !== undefined ? `${stats.maxObserved}°C` : '--'}
                   </div>
                 </div>
                 <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
                   <div className="text-[9px] text-slate-400">Moyenne</div>
-                  <div className="text-xs font-extrabold text-emerald-300">
+                  <div className="text-xs font-medium text-emerald-300">
                     {stats.avgObserved !== null && stats.avgObserved !== undefined ? `${stats.avgObserved}°C` : '--'}
                   </div>
                 </div>
@@ -4864,7 +4864,7 @@ export function SftmIntelPanel({
 
               {coldChainData?.recentAlerts?.length > 0 && (
                 <div className="p-2.5 rounded-2xl bg-rose-500/10 border border-rose-400/25 space-y-1.5">
-                  <div className="text-[10px] font-black text-rose-200 uppercase">
+                  <div className="text-[10px] font-semibold text-rose-200 uppercase">
                     Dernières Alertes Hors-Seuil ({coldChainData.recentAlerts.length})
                   </div>
                   {coldChainData.recentAlerts.slice(0, 3).map((al: any) => (
@@ -4934,7 +4934,7 @@ export function SftmIntelPanel({
                       load();
                     }
                   }}
-                  className="w-full py-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:opacity-95 text-slate-950 font-black cursor-pointer"
+                  className="w-full py-1.5 rounded-xl bg-[#10b981] hover:opacity-95 text-slate-950 font-semibold cursor-pointer"
                 >
                   Enregistrer Seuils &amp; Alerte WhatsApp/Gmail
                 </button>
@@ -4988,26 +4988,26 @@ export function SftmIntelPanel({
           return (
             <>
               {/* Smart Compliance Score & KPI Bar */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/12 via-slate-950/80 to-cyan-500/12 border border-white/[0.1] space-y-2">
+              <div className="p-3 rounded-2xl bg-[#10b981] border border-white/[0.1] space-y-2">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-black uppercase text-cyan-300">Conformité Flotte</span>
-                    <p className="text-lg font-black text-white">{compliancePct}% Conforme</p>
+                    <span className="text-[10px] font-semibold uppercase text-cyan-300">Conformité Flotte</span>
+                    <p className="text-lg font-semibold text-white">{compliancePct}% Conforme</p>
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] text-slate-400 block">Budget Annuel Docs</span>
-                    <strong className="text-xs font-black text-emerald-300">{totalCost.toLocaleString()} MAD</strong>
+                    <strong className="text-xs font-semibold text-emerald-300">{totalCost.toLocaleString()} MAD</strong>
                   </div>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
                   <div
-                    className={`h-full transition-all ${
+                    className={`h-full transition-colors ${
                       compliancePct >= 85 ? 'bg-emerald-400' : compliancePct >= 60 ? 'bg-amber-400' : 'bg-rose-500'
                     }`}
                     style={{ width: `${compliancePct}%` }}
                   />
                 </div>
-                <div className="grid grid-cols-4 gap-1 text-center text-[9px] font-black pt-0.5">
+                <div className="grid grid-cols-4 gap-1 text-center text-[9px] font-semibold pt-0.5">
                   <div className="p-1.5 rounded-xl bg-rose-500/15 text-rose-300">{expiredCnt} Expirés</div>
                   <div className="p-1.5 rounded-xl bg-orange-500/15 text-orange-300">{crit7Cnt} ≤7j</div>
                   <div className="p-1.5 rounded-xl bg-amber-500/15 text-amber-300">{soon30Cnt} ≤30j</div>
@@ -5019,7 +5019,7 @@ export function SftmIntelPanel({
               <div className="flex gap-1.5">
                 <button
                   onClick={() => setShowForm(!showForm)}
-                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2 rounded-xl bg-[#10b981] border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Ajouter Document
                 </button>
@@ -5200,7 +5200,7 @@ export function SftmIntelPanel({
                       className="mt-1 block w-full text-[10px] text-slate-400"
                     />
                   </label>
-                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                     Enregistrer Document
                   </button>
                 </form>
@@ -5247,12 +5247,12 @@ export function SftmIntelPanel({
                   }`}
                 >
                   <div className="flex justify-between items-center gap-2">
-                    <span className="font-black text-white text-xs">
+                    <span className="font-semibold text-white text-xs">
                       {docTypeLabels[d.doc_type] || d.doc_type.replace('_', ' ')}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-semibold ${
                           d.daysRemaining <= 0
                             ? 'bg-rose-500 text-white'
                             : d.daysRemaining <= 7
@@ -5325,7 +5325,7 @@ export function SftmIntelPanel({
         {sub === 'security' && (
           <>
             <div className="p-3 rounded-2xl bg-gradient-to-r from-rose-500/15 to-amber-500/10 border border-rose-400/35 space-y-1">
-              <p className="font-black text-rose-300 flex items-center gap-1.5">
+              <p className="font-semibold text-rose-300 flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4" /> Protection Anti-Vol Avancée
               </p>
               <p className="text-[10px] text-slate-300">
@@ -5417,7 +5417,7 @@ export function SftmIntelPanel({
                 />
               </label>
 
-              <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+              <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                 Sauvegarder Protection
               </button>
               <button
@@ -5441,7 +5441,7 @@ export function SftmIntelPanel({
             {/* Client Logistics Portal & Webhook API */}
             <div className="p-3 rounded-2xl bg-gradient-to-br from-violet-500/15 via-slate-950/90 to-cyan-500/15 border border-violet-400/30 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="font-black text-violet-200 text-[11px] flex items-center gap-1.5">
+                <span className="font-semibold text-violet-200 text-[11px] flex items-center gap-1.5">
                   <ExternalLink className="w-3.5 h-3.5 text-violet-300" /> Portail Client &amp; Webhook API
                 </span>
                 <span className="text-[9px] px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-200 font-bold">
@@ -5575,8 +5575,8 @@ export function SftmIntelPanel({
             </div>
 
             {/* Live ETA Calculator */}
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/10 border border-cyan-400/30 space-y-2">
-              <p className="font-black text-cyan-300 flex items-center gap-1.5">
+            <div className="p-3 rounded-2xl bg-[#10b981] border border-cyan-400/30 space-y-2">
+              <p className="font-semibold text-cyan-300 flex items-center gap-1.5">
                 <Clock className="w-4 h-4" /> Calculateur ETA Temps Réel
               </p>
               {epodTasks.filter((t) => t.status !== 'completed' && t.vehicle_id && t.delivery_lat && t.delivery_lng).length > 0 && (
@@ -5640,7 +5640,7 @@ export function SftmIntelPanel({
                   );
                   if (r.ok) setEtaRes(await r.json());
                 }}
-                className="w-full py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black cursor-pointer"
+                className="w-full py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-semibold cursor-pointer"
               >
                 Calculer Temps Restant (ETA)
               </button>
@@ -5650,7 +5650,7 @@ export function SftmIntelPanel({
                     <span className="text-slate-300">
                       Distance : <strong className="text-white">{etaRes.distanceKm} km</strong> • {etaRes.currentSpeed} km/h
                     </span>
-                    <span className="text-emerald-300 font-black">ETA : ~{etaRes.etaMinutes} min</span>
+                    <span className="text-emerald-300 font-semibold">ETA : ~{etaRes.etaMinutes} min</span>
                   </div>
                   {etaRes.arrivalTimeIso && (
                     <div className="flex justify-between items-center text-[10px]">
@@ -5838,7 +5838,7 @@ export function SftmIntelPanel({
                     className="mt-1 block w-full text-[10px] text-slate-400"
                   />
                 </label>
-                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                   Valider e-POD
                 </button>
               </form>
@@ -5930,8 +5930,8 @@ export function SftmIntelPanel({
         {/* ── DRIVER PWA & CLOUD ROUTE ARCHIVE ── */}
         {sub === 'archive' && (
           <>
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/35 space-y-2.5">
-              <p className="font-black text-emerald-300 flex items-center gap-1.5">
+            <div className="p-3.5 rounded-2xl bg-[#10b981] border border-emerald-400/35 space-y-2.5">
+              <p className="font-semibold text-emerald-300 flex items-center gap-1.5">
                 <Smartphone className="w-4 h-4" /> Application Chauffeur Mobile (PWA)
               </p>
               <p className="text-[10px] text-slate-300 leading-relaxed">
@@ -5944,7 +5944,7 @@ export function SftmIntelPanel({
                   href="/driver"
                   target="_blank"
                   rel="noreferrer"
-                  className="py-2 rounded-xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center gap-1.5 text-xs"
+                  className="py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold flex items-center justify-center gap-1.5 text-xs"
                 >
                   <ExternalLink className="w-3.5 h-3.5" /> Ouvrir /driver
                 </a>
@@ -5963,7 +5963,7 @@ export function SftmIntelPanel({
             </div>
 
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2.5">
-              <p className="font-black text-cyan-300 flex items-center gap-1.5">
+              <p className="font-semibold text-cyan-300 flex items-center gap-1.5">
                 <Database className="w-4 h-4" /> Archive Cloud PostgreSQL
               </p>
               <div className="p-2.5 rounded-xl bg-slate-950/75 flex justify-between text-xs">
@@ -5992,7 +5992,7 @@ export function SftmIntelPanel({
                     say(`Archive terminée : ${d.deletedPoints || 0} points nettoyés.`);
                     load();
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-semibold cursor-pointer"
                 >
                   Compresser
                 </button>

@@ -328,6 +328,13 @@ export class FleetToolsService {
 
   async createShareLink(tenantId: string, dto: any) {
     if (!dto.vehicle_id) throw new BadRequestException('Véhicule requis pour le lien de partage.');
+    const owned = await this.db.queryOne<{ id: string }>(
+      `SELECT id FROM public.vehicles WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL LIMIT 1`,
+      [dto.vehicle_id, tenantId],
+    );
+    if (!owned) {
+      throw new BadRequestException('Véhicule introuvable ou accès refusé pour cette entreprise.');
+    }
     const token = randomBytes(16).toString('hex');
     let expiresAt: string | null = null;
     if (dto.duration_minutes && Number(dto.duration_minutes) > 0) {
@@ -359,7 +366,7 @@ export class FleetToolsService {
       `SELECT s.id, s.vehicle_id, s.label, s.expires_at, s.is_active,
               v.name AS vehicle_name, v.license_plate
        FROM public.share_links s
-       JOIN public.vehicles v ON v.id = s.vehicle_id
+       JOIN public.vehicles v ON v.id = s.vehicle_id AND v.tenant_id = s.tenant_id
        WHERE s.token = $1 AND s.is_active = true AND v.deleted_at IS NULL
        LIMIT 1`,
       [token],
@@ -419,6 +426,13 @@ export class FleetToolsService {
   async sendCommand(tenantId: string, dto: any) {
     if (!dto.vehicle_id || !dto.command_type) {
       throw new BadRequestException('Véhicule et commande requis.');
+    }
+    const owned = await this.db.queryOne<{ id: string }>(
+      `SELECT id FROM public.vehicles WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL LIMIT 1`,
+      [dto.vehicle_id, tenantId],
+    );
+    if (!owned) {
+      throw new BadRequestException('Véhicule introuvable ou accès refusé pour cette entreprise.');
     }
     return this.db.queryOne(
       `INSERT INTO public.command_logs
@@ -960,7 +974,9 @@ export class FleetToolsService {
       [tenantId],
     );
     const meta = this.extractSaasMeta(t);
-    const isSuperAdmin = !meta.parent_tenant_id || user?.role === 'super_admin' || meta.account_type === 'super_admin';
+    const isSuperAdmin =
+      user?.role === 'super_admin' ||
+      (meta.account_type === 'super_admin' && !meta.parent_tenant_id);
     const accountType = isSuperAdmin ? 'super_admin' : meta.account_type;
     const isReseller = isSuperAdmin || accountType === 'reseller' || accountType === 'sub_reseller';
     const isClient = !isReseller;

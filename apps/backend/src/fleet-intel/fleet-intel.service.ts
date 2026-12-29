@@ -132,10 +132,10 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       `UPDATE public.command_logs
        SET status = 'queued'
        WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= now()
-       RETURNING id, vehicle_id, command_payload`,
+       RETURNING id, tenant_id, vehicle_id, command_payload`,
     );
     for (const cmd of dueCmds) {
-      await this.dispatchCommandToTcp(cmd.id, cmd.vehicle_id, cmd.command_payload);
+      await this.dispatchCommandToTcp(cmd.id, cmd.vehicle_id, cmd.command_payload, cmd.tenant_id);
     }
 
     // 1b. Check Document Expiries (30 / 15 / 7 days) & Anti-Theft across tenants
@@ -1349,6 +1349,13 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     if (!dto.vehicle_id || !dto.command_payload) {
       throw new BadRequestException('Véhicule et commande requis.');
     }
+    const ownedVehicle = await this.db.queryOne<{ id: string }>(
+      `SELECT id FROM public.vehicles WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
+      [dto.vehicle_id, tenantId],
+    );
+    if (!ownedVehicle) {
+      throw new BadRequestException('Véhicule introuvable ou non autorisé pour ce compte.');
+    }
     const sched = dto.scheduled_at ? new Date(dto.scheduled_at) : null;
     const isFuture = sched && sched.getTime() > Date.now() + 15_000;
     const created = await this.db.queryOne<any>(
@@ -1365,17 +1372,22 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       ],
     );
     if (created && !isFuture) {
-      await this.dispatchCommandToTcp(created.id, dto.vehicle_id, dto.command_payload);
+      await this.dispatchCommandToTcp(created.id, dto.vehicle_id, dto.command_payload, tenantId);
     }
     return created;
   }
 
-  async dispatchCommandToTcp(logId: string, vehicleId: string, commandPayload: string) {
+  async dispatchCommandToTcp(logId: string, vehicleId: string, commandPayload: string, tenantId?: string) {
     if (!this.gprsQueue) return;
-    const dev = await this.db.queryOne<{ imei: string }>(
-      `SELECT imei FROM public.gps_devices WHERE vehicle_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`,
-      [vehicleId],
-    );
+    const dev = tenantId
+      ? await this.db.queryOne<{ imei: string }>(
+          `SELECT imei FROM public.gps_devices WHERE vehicle_id = $1 AND tenant_id = $2 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+          [vehicleId, tenantId],
+        )
+      : await this.db.queryOne<{ imei: string }>(
+          `SELECT imei FROM public.gps_devices WHERE vehicle_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1`,
+          [vehicleId],
+        );
     if (!dev?.imei) {
       await this.db.query(`UPDATE public.command_logs SET status = 'no_device' WHERE id = $1`, [logId]);
       return;
@@ -1412,7 +1424,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     adas_dms: true,
   };
 
-  async getSaasAdmin(tenantId: string) {
+  async getSaasAdmin(tenantId: string, includeSecrets = false) {
     const tenant = await this.db.queryOne<any>(
       `SELECT id, name, subdomain, settings FROM public.tenants WHERE id = $1`,
       [tenantId],
@@ -1442,7 +1454,8 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       gmail_enabled: !!s.gmail_enabled,
       gmail_alerts_enabled: s.gmail_alerts_enabled !== false,
       gmail_user: s.gmail_user || '',
-      gmail_app_pass: s.gmail_app_pass || '',
+      gmail_app_pass: includeSecrets ? s.gmail_app_pass || '' : '',
+      has_gmail_app_pass: Boolean(s.gmail_app_pass),
       gmail_to: s.gmail_to || '',
       preferred_language: s.preferred_language || 'fr',
       usedDevices: Number(devCount?.cnt || 0),
@@ -1487,7 +1500,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
         dto.gmail_alerts_enabled !== undefined ? !!dto.gmail_alerts_enabled : cur.gmail_alerts_enabled !== false,
       gmail_user: dto.gmail_user !== undefined ? String(dto.gmail_user).trim() : cur.gmail_user || '',
       gmail_app_pass:
-        dto.gmail_app_pass !== undefined
+        dto.gmail_app_pass !== undefined && String(dto.gmail_app_pass).trim() !== ''
           ? String(dto.gmail_app_pass).replace(/\s+/g, '')
           : cur.gmail_app_pass || '',
       gmail_to: dto.gmail_to !== undefined ? String(dto.gmail_to).trim() : cur.gmail_to || '',
@@ -1897,7 +1910,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
 
   // ─── Free Gmail SMTP (Reports + Automatic Alerts) ────────────────────────
   async getTenantSmtpConfig(tenantId: string) {
-    const admin = await this.getSaasAdmin(tenantId);
+    const admin = await this.getSaasAdmin(tenantId, true);
     if (admin.gmail_enabled && admin.gmail_user && admin.gmail_app_pass) {
       return {
         host: 'smtp.gmail.com',
@@ -3291,9 +3304,50 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     return settings.webhook;
   }
 
+  private isBlockedWebhookUrl(rawUrl: string): boolean {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return true;
+      const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (
+        host === 'localhost' ||
+        host === '0.0.0.0' ||
+        host === '::1' ||
+        host === 'metadata.google.internal' ||
+        host.endsWith('.local') ||
+        host.endsWith('.internal')
+      ) {
+        return true;
+      }
+      const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+      if (ipv4) {
+        const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+        if (
+          a === 10 ||
+          a === 127 ||
+          a === 0 ||
+          (a === 169 && b === 254) ||
+          (a === 172 && b >= 16 && b <= 31) ||
+          (a === 192 && b === 168)
+        ) {
+          return true;
+        }
+      }
+      if (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80')) {
+        return true;
+      }
+      return false;
+    } catch {
+      return true;
+    }
+  }
+
   async dispatchWebhook(tenantId: string, event: string, data: any) {
     const cfg = await this.getWebhookConfig(tenantId);
     if (!cfg.enabled || !cfg.url) return { sent: false, reason: 'disabled' };
+    if (this.isBlockedWebhookUrl(cfg.url)) {
+      return { sent: false, reason: 'blocked_ssrf_url' };
+    }
     if (cfg.events.length && !cfg.events.includes(event) && event !== 'webhook_test') {
       return { sent: false, reason: 'event_filtered' };
     }
@@ -3307,6 +3361,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
           ...(signature ? { 'X-SFTM-Signature': `sha256=${signature}` } : {}),
         },
         body: payload,
+        signal: AbortSignal.timeout(8000),
       });
       return { sent: resp.ok, status: resp.status };
     } catch (e: any) {

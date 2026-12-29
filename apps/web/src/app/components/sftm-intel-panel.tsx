@@ -263,6 +263,23 @@ export function SftmIntelPanel({
   });
   const [activationBrand, setActivationBrand] = useState('coban');
   const [activationSearch, setActivationSearch] = useState('');
+  const [universalProtocols, setUniversalProtocols] = useState<{
+    total: number;
+    portRange?: string;
+    serverIp?: string;
+    protocols: { protocol: string; customPort: number; legacyPort: number }[];
+  } | null>(null);
+  const [universalProtoQuery, setUniversalProtoQuery] = useState('');
+
+  useEffect(() => {
+    if (sub !== 'activation' || universalProtocols !== null) return;
+    fetch(`${apiUrl}/api/v1/telemetry/protocol-ports`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.protocols)) setUniversalProtocols(d);
+      })
+      .catch(() => {});
+  }, [sub, apiUrl, universalProtocols]);
   const [activationApn, setActivationApn] = useState('internet.iam.ma');
   const [activationPass, setActivationPass] = useState('123456');
   const [activationSimPhone, setActivationSimPhone] = useState('');
@@ -2373,6 +2390,71 @@ export function SftmIntelPanel({
                     </div>
                   );
                 })}
+              </div>
+
+              {/* ── 200+ Universal Protocol & Custom Port Directory (7001-7350) ── */}
+              <div className="p-3 rounded-2xl bg-[#111827] border border-white/[0.1] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-white">
+                      Annuaire Universel ({universalProtocols?.total || '200+'} Protocoles)
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Ports dédiés personnalisés SFTMGPS ({universalProtocols?.portRange || '7001-7350'})
+                    </p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
+                    Actif
+                  </span>
+                </div>
+
+                <input
+                  value={universalProtoQuery}
+                  onChange={(e) => setUniversalProtoQuery(e.target.value)}
+                  placeholder="Rechercher un protocole (teltonika, ruptela, galileosky, navtelecom, calamp...)"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/[0.1] text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-emerald-500/50"
+                />
+
+                <div className="max-h-52 overflow-y-auto space-y-1 pr-1">
+                  {(universalProtocols?.protocols || [])
+                    .filter((p) => {
+                      const q = universalProtoQuery.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        p.protocol.toLowerCase().includes(q) ||
+                        String(p.customPort).includes(q)
+                      );
+                    })
+                    .slice(0, 60)
+                    .map((p) => (
+                      <div
+                        key={p.protocol}
+                        className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-white/[0.06] text-[11px]"
+                      >
+                        <span className="font-medium text-slate-200 uppercase">{p.protocol}</span>
+                        <div className="flex items-center gap-2">
+                          <code className="font-mono text-emerald-300">
+                            {serverIp}:{p.customPort}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(`${serverIp}:${p.customPort}`);
+                              say(`Copié : ${serverIp}:${p.customPort} (${p.protocol})`);
+                            }}
+                            className="px-2 py-0.5 rounded bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 cursor-pointer"
+                          >
+                            Copier
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  {universalProtocols && universalProtocols.protocols.length === 0 && (
+                    <p className="text-[11px] text-slate-400 text-center py-2">
+                      Catalogue en cours de chargement...
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           );

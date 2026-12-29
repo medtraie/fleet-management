@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import {
   Controller,
   Post,
@@ -337,5 +339,128 @@ export class TelemetryController {
 
     this.telemetryGateway.broadcastTelemetry(tenantId, updatePayload);
     return { success: true, data: updatePayload };
+  }
+
+  /**
+   * Headless Multi-Protocol Bridge (200+ Traccar Protocols on Custom Ports 7001-7350).
+   * Receives decoded GPS + multi-sensor payloads (CANBUS, OBD-II, Fuel LLS, Cold-Chain Temp, RFID, Alarms)
+   * from the local headless sftm-protocol-engine container and injects them directly into SFTMGPS.
+   */
+  @Post('traccar-bridge')
+  async ingestFromProtocolEngine(
+    @Headers('x-bridge-secret') bridgeSecret: string,
+    @Body() body: any,
+  ) {
+    const expected =
+      this.configService.get<string>('TRACCAR_BRIDGE_SECRET') ||
+      this.configService.get<string>('JWT_SECRET') ||
+      'motwakilin-contabo-super-secret-jwt-key-change-in-prod';
+    if (!bridgeSecret || bridgeSecret !== expected) {
+      throw new UnauthorizedException('Invalid protocol bridge secret.');
+    }
+
+    const pos = body?.position || body || {};
+    const dev = body?.device || {};
+    const imei = String(dev.uniqueId || pos.uniqueId || pos.imei || '').trim();
+    const lat = Number(pos.latitude);
+    const lng = Number(pos.longitude);
+    if (!imei || !Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+      return { accepted: false, reason: 'invalid_coordinates_or_imei' };
+    }
+
+    const device = await this.db.queryOne<{
+      id: string;
+      tenant_id: string;
+      vehicle_id: string | null;
+    }>(
+      `SELECT id, tenant_id, vehicle_id FROM public.gps_devices WHERE imei = $1 AND deleted_at IS NULL LIMIT 1`,
+      [imei],
+    );
+    if (!device || !device.vehicle_id) {
+      return { accepted: false, reason: 'unregistered_imei', imei };
+    }
+
+    const vehicle = await this.db.queryOne<{ name: string; license_plate: string }>(
+      `SELECT name, license_plate FROM public.vehicles WHERE id = $1 LIMIT 1`,
+      [device.vehicle_id],
+    );
+
+    const attrs = (pos.attributes && typeof pos.attributes === 'object' ? pos.attributes : {}) as Record<string, any>;
+    // Traccar reports speed in knots; convert to km/h
+    const speedKmh = Number(((Number(pos.speed || 0)) * 1.852).toFixed(1));
+    const course = Number(pos.course || 0);
+    const altitude = Number(pos.altitude || 0);
+    const satellites = Number(attrs.sat ?? attrs.satellites ?? 0) || null;
+    const fuelRaw = attrs.fuel ?? attrs.fuelLevel ?? attrs.io89 ?? attrs.lls1;
+    const fuelLevel = fuelRaw !== undefined && Number.isFinite(Number(fuelRaw)) ? Number(fuelRaw) : null;
+    const odoMeters = attrs.totalDistance ?? attrs.odometer;
+    const odometer =
+      odoMeters !== undefined && Number.isFinite(Number(odoMeters))
+        ? Number((Number(odoMeters) / 1000).toFixed(2))
+        : null;
+    const ignition = attrs.ignition !== undefined ? Boolean(attrs.ignition) : speedKmh > 2;
+    const timestamp = pos.fixTime || pos.deviceTime || new Date().toISOString();
+    const wkt = `SRID=4326;POINT(${lng} ${lat})`;
+
+    await this.db.query(
+      `INSERT INTO public.gps_telemetry
+         (vehicle_id, imei, timestamp, latitude, longitude, speed, course, altitude, satellites, fuel_level, odometer, ignition, geom)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, ST_GeogFromText($13))`,
+      [
+        device.vehicle_id,
+        imei,
+        timestamp,
+        lat,
+        lng,
+        speedKmh,
+        course,
+        altitude,
+        satellites,
+        fuelLevel,
+        odometer,
+        ignition,
+        wkt,
+      ],
+    );
+
+    const updatePayload = {
+      vehicleId: device.vehicle_id,
+      name: vehicle?.name || dev.name || imei,
+      license_plate: vehicle?.license_plate,
+      latitude: lat,
+      longitude: lng,
+      speed: speedKmh,
+      course,
+      altitude,
+      satellites: satellites ?? undefined,
+      fuel_level: fuelLevel ?? undefined,
+      odometer: odometer ?? undefined,
+      ignition,
+      protocol: pos.protocol || 'universal',
+      timestamp,
+    };
+
+    this.telemetryGateway.broadcastTelemetry(device.tenant_id, updatePayload);
+    return { accepted: true, protocol: pos.protocol || 'universal', vehicleId: device.vehicle_id };
+  }
+
+  /**
+   * Returns the complete live catalog of all 200+ custom protocol ports (7001-7350 + native 6001-6022 + 5001).
+   */
+  @Get('protocol-ports')
+  async getProtocolPortsCatalog() {
+    const candidates = [
+      path.resolve(process.cwd(), 'deploy', 'protocol-ports.json'),
+      path.resolve(process.cwd(), '..', '..', 'deploy', 'protocol-ports.json'),
+      '/root/fleet-management/deploy/protocol-ports.json',
+    ];
+    for (const p of candidates) {
+      if (fs.existsSync(p)) {
+        try {
+          return JSON.parse(fs.readFileSync(p, 'utf8'));
+        } catch {}
+      }
+    }
+    return { total: 0, portOffset: 2000, serverIp: '212.56.41.133', protocols: [] };
   }
 }

@@ -2149,311 +2149,351 @@ export function SftmIntelPanel({
           };
 
           return (
-            <div className="space-y-3">
-              {/* Server Info Banner */}
-              <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black uppercase text-emerald-300">Serveur Contabo SFTMGPS</span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black">
-                     Actif • Auto-Détection
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-mono text-white">
-                    IP : <strong>{serverIp}</strong> • Port : <strong className="text-cyan-300">{serverPort}</strong>
+            <div className="space-y-4">
+              {/* Top Server & Port Architecture Strip */}
+              <div className="p-4 rounded-2xl bg-[#111827] border border-emerald-500/30 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <span className="text-xs font-semibold text-white">Serveur GPS SFTMGPS (Contabo)</span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
+                      {universalProtocols?.total || 268} Protocoles Actifs
+                    </span>
+                  </div>
+                  <p className="text-xs font-mono text-slate-300">
+                    IP : <strong className="text-white">{serverIp}</strong> • Port Universel :{' '}
+                    <strong className="text-emerald-400">{serverPort}</strong> • Ports Dédiés :{' '}
+                    <strong className="text-slate-200">6001–6022</strong> &amp;{' '}
+                    <strong className="text-slate-200">{universalProtocols?.portRange || '7001–7269'}</strong>
                   </p>
-                  <button
-                    type="button"
-                    onClick={printActivationSheet}
-                    className="px-2 py-0.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[11px] font-bold cursor-pointer"
-                  >
-                     Fiche Tech
-                  </button>
                 </div>
-              </div>
-
-              {/* Search + Manufacturer Selector */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-black uppercase text-slate-400">
-                    Fabricant / Modèle ({filteredBrands.length}/{Object.keys(protocols).length})
-                  </label>
-                </div>
-                <input
-                  value={activationSearch}
-                  onChange={(e) => setActivationSearch(e.target.value)}
-                  placeholder="Rechercher modèle (ex: FMB920, TK303, GT06, Sinotrack...)"
-                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[11px] text-slate-100"
-                />
-                <div className="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
-                  {filteredBrands.map(([k, info]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setActivationBrand(k)}
-                      className={`p-2 rounded-xl border text-left text-[11px] font-bold cursor-pointer transition ${
-                        activationBrand === k
-                          ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                          : 'bg-slate-950/60 border-white/[0.08] text-slate-300 hover:border-white/20'
-                      }`}
-                    >
-                      <span className="block font-black text-xs">{info.brand}</span>
-                      <span className="text-[11px] text-slate-400 truncate block">{info.protocol}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Models & SIM APN + Interval Config */}
-              <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-xs">
-                <div>
-                  <span className="text-[11px] text-cyan-300 font-black uppercase">Modèles compatibles :</span>
-                  <p className="text-[11px] text-slate-200 font-semibold mt-0.5">{cur.models}</p>
-                </div>
-
-                <div className="space-y-1.5 pt-1 border-t border-white/[0.06]">
-                  <span className="text-[11px] text-slate-400 font-bold">Opérateur SIM Maroc (APN) :</span>
-                  <div className="grid grid-cols-3 gap-1">
-                    {[
-                      { lbl: 'Maroc Telecom', apn: 'internet.iam.ma' },
-                      { lbl: 'Orange', apn: 'internet.orange.ma' },
-                      { lbl: 'Inwi', apn: 'www.inwi.ma' },
-                    ].map((op) => (
-                      <button
-                        key={op.apn}
-                        type="button"
-                        onClick={() => setActivationApn(op.apn)}
-                        className={`py-1 px-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                          activationApn === op.apn
-                            ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-200'
-                            : 'bg-slate-900 border-white/[0.08] text-slate-400'
-                        }`}
-                      >
-                        {op.lbl}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5 pt-0.5">
-                    <input
-                      value={activationApn}
-                      onChange={(e) => setActivationApn(e.target.value)}
-                      placeholder="APN"
-                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[11px] text-slate-100 font-mono"
-                    />
-                    <input
-                      value={activationPass}
-                      onChange={(e) => setActivationPass(e.target.value)}
-                      placeholder="Pass (123456)"
-                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[11px] text-slate-100 font-mono"
-                    />
-                    <select
-                      value={activationInterval}
-                      onChange={(e) => setActivationInterval(e.target.value)}
-                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-1.5 py-1 text-[11px] text-cyan-300 font-bold"
-                      title="Intervalle d'envoi GPS"
-                    >
-                      <option value="10"> 10s</option>
-                      <option value="20"> 20s</option>
-                      <option value="30"> 30s</option>
-                      <option value="60"> 60s</option>
-                    </select>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <input
-                      value={activationSimPhone}
-                      onChange={(e) => setActivationSimPhone(e.target.value)}
-                      placeholder="N° SIM du boîtier (ex: +2126XXXXXXXX)"
-                      className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[11px] text-slate-100 font-mono"
-                    />
-                    {activationSimPhone.trim() && (
-                      <button
-                        type="button"
-                        disabled={sendingBatchSms}
-                        onClick={sendAllSmsSequence}
-                        className="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-slate-950 text-[11px] font-black cursor-pointer shrink-0 disabled:opacity-50"
-                      >
-                        {sendingBatchSms ? 'Envoi...' : ' Tout SMS'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Activation Progress Bar */}
-              <div className="p-2.5 rounded-2xl bg-slate-950/75 border border-white/[0.08] space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-black uppercase text-emerald-300">
-                    Commandes d&apos;activation ({doneCount}/{cur.commands.length})
-                  </span>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard?.writeText(cur.commands.map((c) => c.cmd).join('\n'));
-                      say('Toutes les commandes copiées !');
+                      navigator.clipboard?.writeText(`${serverIp}:${cur.port.split(' ')[0] || serverPort}`);
+                      say(`Serveur copié : ${serverIp}:${cur.port.split(' ')[0] || serverPort}`);
                     }}
-                    className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[11px] font-black cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-slate-200 text-xs font-medium cursor-pointer"
                   >
-                     Tout copier
+                    Copier IP:Port
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg =
+                        `*Activation GPS SFTMGPS — ${cur.brand}*\n` +
+                        `Serveur: ${serverIp} | Port: ${cur.port}\n` +
+                        `APN: ${apn}\n\n` +
+                        cur.commands.map((c, i) => `${i + 1}. ${c.cmd}`).join('\n');
+                      window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium cursor-pointer"
+                  >
+                    Partager WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={printActivationSheet}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Fiche PDF
                   </button>
                 </div>
-                <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-600 transition-all"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
               </div>
 
-              {/* Commands List + Checklist + Native SMS App + Gateway SMS */}
-              <div className="space-y-2">
-                {cur.commands.map((item, idx) => {
-                  const key = `${activationBrand}_${idx}`;
-                  const checked = !!activationChecked[key];
-                  const cleanPhone = activationSimPhone.trim().replace(/\s+/g, '');
-                  return (
-                    <div
-                      key={idx}
-                      className={`p-2.5 rounded-2xl border space-y-1.5 transition-colors ${
-                        checked
-                          ? 'bg-emerald-500/10 border-emerald-400/40'
-                          : 'bg-slate-950/75 border-white/[0.08]'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setActivationChecked((prev) => ({ ...prev, [key]: !prev[key] }))
-                            }
-                            className="mt-0.5 accent-emerald-500 cursor-pointer shrink-0"
-                            title="Marquer comme envoyée"
-                          />
-                          <div className="min-w-0">
-                            <span className="text-[11px] font-black text-slate-500 uppercase mr-1.5">#{idx + 1}</span>
-                            <code className="text-[11px] font-mono text-cyan-300 break-all select-all">
-                              {item.cmd}
-                            </code>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(item.cmd);
-                              setActivationChecked((prev) => ({ ...prev, [key]: true }));
-                              say(`Commande #${idx + 1} copiée !`);
-                            }}
-                            className="px-1.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[11px] font-bold cursor-pointer"
-                            title="Copier la commande"
-                          >
-                            
-                          </button>
-                          <a
-                            href={`sms:${cleanPhone}?body=${encodeURIComponent(item.cmd)}`}
-                            onClick={() => setActivationChecked((prev) => ({ ...prev, [key]: true }))}
-                            className="px-1.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-[11px] font-bold"
-                            title="Ouvrir dans l'app SMS du téléphone"
-                          >
-                            
-                          </a>
-                          {cleanPhone && (
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const r = await fetch(`${base}/test-sms`, {
-                                  method: 'POST',
-                                  headers: headers(),
-                                  body: JSON.stringify({
-                                    phone: cleanPhone,
-                                    message: item.cmd,
-                                  }),
-                                });
-                                const d = await r.json().catch(() => ({}));
-                                if (r.ok && d.sent) {
-                                  setActivationChecked((prev) => ({ ...prev, [key]: true }));
-                                  say(`SMS #${idx + 1} envoyé au boîtier !`);
-                                } else {
-                                  say(d.detail || d.error || 'SMS échoué');
-                                }
-                              }}
-                              className="px-1.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold cursor-pointer"
-                              title="Envoyer via Passerelle SMS"
-                            >
-                              
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed pl-5">{item.desc}</p>
+              {/* Wide 2-Column Provisioning Studio */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                {/* LEFT COLUMN: Brands + 268 Universal Custom Port Directory */}
+                <div className="lg:col-span-5 space-y-4">
+                  {/* Manufacturer Selector */}
+                  <div className="p-3.5 rounded-2xl bg-[#111827] border border-white/[0.08] space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-white">
+                        Modèles SMS Préconfigurés ({filteredBrands.length}/{Object.keys(protocols).length})
+                      </label>
                     </div>
-                  );
-                })}
-              </div>
-
-              {/* ── 200+ Universal Protocol & Custom Port Directory (7001-7350) ── */}
-              <div className="p-3 rounded-2xl bg-[#111827] border border-white/[0.1] space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-semibold text-white">
-                      Annuaire Universel ({universalProtocols?.total || '200+'} Protocoles)
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Ports dédiés personnalisés SFTMGPS ({universalProtocols?.portRange || '7001-7350'})
-                    </p>
+                    <input
+                      value={activationSearch}
+                      onChange={(e) => setActivationSearch(e.target.value)}
+                      placeholder="Rechercher fabricant (Teltonika, Concox, Ruptela, GalileoSky...)"
+                      className="w-full bg-slate-950 border border-white/[0.1] rounded-xl px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-emerald-500/50"
+                    />
+                    <div className="grid grid-cols-2 gap-1.5 max-h-60 overflow-y-auto pr-1">
+                      {filteredBrands.map(([k, info]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setActivationBrand(k)}
+                          className={`p-2.5 rounded-xl border text-left cursor-pointer transition-colors ${
+                            activationBrand === k
+                              ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
+                              : 'bg-slate-950/60 border-white/[0.08] text-slate-300 hover:border-white/20'
+                          }`}
+                        >
+                          <span className="block font-semibold text-xs truncate">{info.brand}</span>
+                          <span className="text-[11px] text-slate-400 truncate block">Port {info.port}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
-                    Actif
-                  </span>
+
+                  {/* 268 Universal Protocol & Custom Port Directory */}
+                  <div className="p-3.5 rounded-2xl bg-[#111827] border border-white/[0.08] space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-white">
+                          Annuaire Universel ({universalProtocols?.total || 268} Protocoles)
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          Ports personnalisés SFTMGPS ({universalProtocols?.portRange || '7001-7269'})
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-medium">
+                        Actif
+                      </span>
+                    </div>
+
+                    <input
+                      value={universalProtoQuery}
+                      onChange={(e) => setUniversalProtoQuery(e.target.value)}
+                      placeholder="Rechercher parmi les 268 protocoles ou port (ex: 7225, navtelecom...)"
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/[0.1] text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-emerald-500/50"
+                    />
+
+                    <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
+                      {(universalProtocols?.protocols || [])
+                        .filter((p) => {
+                          const q = universalProtoQuery.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            p.protocol.toLowerCase().includes(q) ||
+                            String(p.customPort).includes(q)
+                          );
+                        })
+                        .slice(0, 80)
+                        .map((p) => (
+                          <div
+                            key={p.protocol}
+                            className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-white/[0.06] text-[11px]"
+                          >
+                            <span className="font-medium text-slate-200 uppercase">{p.protocol}</span>
+                            <div className="flex items-center gap-2">
+                              <code className="font-mono text-emerald-300">
+                                {serverIp}:{p.customPort}
+                              </code>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(`${serverIp}:${p.customPort}`);
+                                  say(`Copié : ${serverIp}:${p.customPort} (${p.protocol})`);
+                                }}
+                                className="px-2 py-0.5 rounded bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 cursor-pointer"
+                              >
+                                Copier
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
                 </div>
 
-                <input
-                  value={universalProtoQuery}
-                  onChange={(e) => setUniversalProtoQuery(e.target.value)}
-                  placeholder="Rechercher un protocole (teltonika, ruptela, galileosky, navtelecom, calamp...)"
-                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/[0.1] text-xs text-slate-100 placeholder:text-slate-500 outline-none focus:border-emerald-500/50"
-                />
+                {/* RIGHT COLUMN: SIM Config + Interactive SMS Command Sequence */}
+                <div className="lg:col-span-7 space-y-4">
+                  {/* Selected Hardware Profile & SIM APN Config */}
+                  <div className="p-4 rounded-2xl bg-[#111827] border border-white/[0.08] space-y-3 text-xs">
+                    <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
+                      <div>
+                        <h3 className="text-sm font-semibold text-white">{cur.brand}</h3>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{cur.models}</p>
+                      </div>
+                      <div className="text-right">
+                        <span className="inline-block px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono text-[11px] font-semibold">
+                          Port : {cur.port}
+                        </span>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{cur.protocol}</p>
+                      </div>
+                    </div>
 
-                <div className="max-h-52 overflow-y-auto space-y-1 pr-1">
-                  {(universalProtocols?.protocols || [])
-                    .filter((p) => {
-                      const q = universalProtoQuery.trim().toLowerCase();
-                      if (!q) return true;
-                      return (
-                        p.protocol.toLowerCase().includes(q) ||
-                        String(p.customPort).includes(q)
-                      );
-                    })
-                    .slice(0, 60)
-                    .map((p) => (
-                      <div
-                        key={p.protocol}
-                        className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-white/[0.06] text-[11px]"
-                      >
-                        <span className="font-medium text-slate-200 uppercase">{p.protocol}</span>
-                        <div className="flex items-center gap-2">
-                          <code className="font-mono text-emerald-300">
-                            {serverIp}:{p.customPort}
-                          </code>
+                    <div className="space-y-2">
+                      <span className="text-[11px] text-slate-400 font-medium block">Opérateur SIM Maroc (APN)</span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { lbl: 'Maroc Telecom', apn: 'internet.iam.ma' },
+                          { lbl: 'Orange', apn: 'internet.orange.ma' },
+                          { lbl: 'Inwi', apn: 'www.inwi.ma' },
+                        ].map((op) => (
+                          <button
+                            key={op.apn}
+                            type="button"
+                            onClick={() => setActivationApn(op.apn)}
+                            className={`py-1.5 px-2 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
+                              activationApn === op.apn
+                                ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-200'
+                                : 'bg-slate-950 border-white/[0.08] text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {op.lbl}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <input
+                          value={activationApn}
+                          onChange={(e) => setActivationApn(e.target.value)}
+                          placeholder="APN"
+                          className="bg-slate-950 border border-white/[0.1] rounded-xl px-2.5 py-2 text-xs text-slate-100 font-mono"
+                        />
+                        <input
+                          value={activationPass}
+                          onChange={(e) => setActivationPass(e.target.value)}
+                          placeholder="Mot de passe (123456)"
+                          className="bg-slate-950 border border-white/[0.1] rounded-xl px-2.5 py-2 text-xs text-slate-100 font-mono"
+                        />
+                        <select
+                          value={activationInterval}
+                          onChange={(e) => setActivationInterval(e.target.value)}
+                          className="bg-slate-950 border border-white/[0.1] rounded-xl px-2.5 py-2 text-xs text-emerald-300 font-medium"
+                          title="Intervalle d'envoi GPS"
+                        >
+                          <option value="10">Intervalle : 10s</option>
+                          <option value="20">Intervalle : 20s</option>
+                          <option value="30">Intervalle : 30s</option>
+                          <option value="60">Intervalle : 60s</option>
+                        </select>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <input
+                          value={activationSimPhone}
+                          onChange={(e) => setActivationSimPhone(e.target.value)}
+                          placeholder="N° SIM du boîtier (ex: +2126XXXXXXXX)"
+                          className="flex-1 bg-slate-950 border border-white/[0.1] rounded-xl px-3 py-2 text-xs text-slate-100 font-mono"
+                        />
+                        {activationSimPhone.trim() && (
                           <button
                             type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(`${serverIp}:${p.customPort}`);
-                              say(`Copié : ${serverIp}:${p.customPort} (${p.protocol})`);
-                            }}
-                            className="px-2 py-0.5 rounded bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 cursor-pointer"
+                            disabled={sendingBatchSms}
+                            onClick={sendAllSmsSequence}
+                            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-50"
                           >
-                            Copier
+                            {sendingBatchSms ? 'Envoi...' : 'Envoyer toute la séquence'}
                           </button>
-                        </div>
+                        )}
                       </div>
-                    ))}
-                  {universalProtocols && universalProtocols.protocols.length === 0 && (
-                    <p className="text-[11px] text-slate-400 text-center py-2">
-                      Catalogue en cours de chargement...
-                    </p>
-                  )}
+                    </div>
+                  </div>
+
+                  {/* Activation Progress & Command List */}
+                  <div className="p-4 rounded-2xl bg-[#111827] border border-white/[0.08] space-y-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-white">
+                        Séquence SMS d&apos;activation ({doneCount}/{cur.commands.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(cur.commands.map((c) => c.cmd).join('\n'));
+                          say('Toutes les commandes copiées !');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/35 text-emerald-300 text-[11px] font-medium cursor-pointer"
+                      >
+                        Tout copier
+                      </button>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 transition-all duration-300"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      {cur.commands.map((item, idx) => {
+                        const key = `${activationBrand}_${idx}`;
+                        const checked = !!activationChecked[key];
+                        const cleanPhone = activationSimPhone.trim().replace(/\s+/g, '');
+                        return (
+                          <div
+                            key={idx}
+                            className={`p-3 rounded-xl border space-y-1.5 transition-colors ${
+                              checked
+                                ? 'bg-emerald-500/10 border-emerald-500/35'
+                                : 'bg-slate-950/75 border-white/[0.08]'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-start gap-2 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setActivationChecked((prev) => ({ ...prev, [key]: !prev[key] }))
+                                  }
+                                  className="mt-0.5 accent-emerald-500 cursor-pointer shrink-0"
+                                  title="Marquer comme envoyée"
+                                />
+                                <div className="min-w-0">
+                                  <span className="text-[11px] font-semibold text-slate-500 mr-1.5">#{idx + 1}</span>
+                                  <code className="text-xs font-mono text-emerald-300 break-all select-all">
+                                    {item.cmd}
+                                  </code>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(item.cmd);
+                                    setActivationChecked((prev) => ({ ...prev, [key]: true }));
+                                    say(`Commande #${idx + 1} copiée !`);
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-slate-200 text-[11px] font-medium cursor-pointer"
+                                >
+                                  Copier
+                                </button>
+                                <a
+                                  href={`sms:${cleanPhone}?body=${encodeURIComponent(item.cmd)}`}
+                                  onClick={() => setActivationChecked((prev) => ({ ...prev, [key]: true }))}
+                                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium"
+                                >
+                                  SMS
+                                </a>
+                                {cleanPhone && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const r = await fetch(`${base}/test-sms`, {
+                                        method: 'POST',
+                                        headers: headers(),
+                                        body: JSON.stringify({
+                                          phone: cleanPhone,
+                                          message: item.cmd,
+                                        }),
+                                      });
+                                      const d = await r.json().catch(() => ({}));
+                                      if (r.ok && d.sent) {
+                                        setActivationChecked((prev) => ({ ...prev, [key]: true }));
+                                        say(`SMS #${idx + 1} envoyé au boîtier !`);
+                                      } else {
+                                        say(d.detail || d.error || 'SMS échoué');
+                                      }
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium cursor-pointer"
+                                  >
+                                    Envoyer
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            <p className="text-[11px] text-slate-400 leading-relaxed pl-5">{item.desc}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

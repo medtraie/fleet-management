@@ -488,6 +488,7 @@ export default function MapView() {
 
   const [commandSentStatus, setCommandSentStatus] = useState<string | null>(null);
   const [pendingEngineCut, setPendingEngineCut] = useState<boolean>(false);
+  const [drawerWideOverride, setDrawerWideOverride] = useState<boolean | null>(null);
   const addressCacheRef = useRef<{ [key: string]: string }>({});
   const traceurProfilesRef = useRef<Record<string, TraceurProfile>>({});
   const liveMotionRef = useRef<Record<string, LiveVehicleMotionState>>({});
@@ -2744,6 +2745,38 @@ export default function MapView() {
   const effectiveTab: TabId | null =
     activeTab && HUB_SUBMODES[activeTab] ? hubSubModes[activeTab] || activeTab : activeTab;
 
+  // Heavy form/table workspaces open in a spacious wide Modal (like Rapports & Paramètres)
+  // while map-centric tools stay docked in the 384px side drawer next to the live map.
+  const WIDE_MODAL_TABS = new Set<TabId>([
+    'carburant',
+    'ai_fuel',
+    'fuel',
+    'trip_pnl',
+    'intel',
+    'cold_chain',
+    'revision',
+    'service',
+    'dvir',
+    'diagnostic',
+    'docs',
+    'assignments',
+    'epod',
+    'drivers',
+    'users',
+    'archive',
+    'media',
+    'whatsapp',
+    'sharing',
+    'activation',
+    'vehicles',
+    'devices',
+    'sensors',
+  ]);
+  const isWideModal =
+    drawerWideOverride !== null
+      ? drawerWideOverride
+      : Boolean(effectiveTab && WIDE_MODAL_TABS.has(effectiveTab));
+
   const totalAlertsBadge =
     alerts.filter((a) => !a.resolved).length + radarAlerts.filter((a) => !a.is_acknowledged).length;
 
@@ -3177,54 +3210,89 @@ export default function MapView() {
           })}
         </nav>
 
-        {/* Responsive Workspace Drawer */}
+        {/* Responsive Workspace Container: Wide Executive Modal for heavy tabs, Side Drawer for map-centric tabs */}
         <AnimatePresence>
           {activeTab && (
-            <motion.aside
-              key="sftm-drawer"
-              initial={{ x: -16, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              exit={{ x: -16, opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className="fixed top-[74px] bottom-[74px] md:bottom-3 inset-x-2.5 md:inset-x-auto md:left-[96px] md:w-[384px] sftm-glass rounded-2xl flex flex-col z-[1050] overflow-hidden"
-            >
-              <div className="w-full h-full flex flex-col">
-                <div className="px-4 py-3 border-b border-white/[0.08] flex justify-between items-center shrink-0">
-                  <h2 className="text-[13px] font-semibold text-white flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    {effectiveTab ? tabTitles[effectiveTab] : tabTitles[activeTab]}
-                  </h2>
-                  <button
-                    onClick={() => setActiveTab(null)}
-                    className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-white/[0.06] cursor-pointer transition-colors"
-                    title="Fermer le panneau"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                {/* Workspace Sub-Navigation Strip */}
-                {HUB_SUBMODES[activeTab] && (
-                  <div className="px-3 py-2 border-b border-white/[0.08] bg-slate-950/50 flex flex-wrap gap-1.5 shrink-0">
-                    {HUB_SUBMODES[activeTab]!.map((sm) => {
-                      const isSubActive = (hubSubModes[activeTab] || activeTab) === sm.id;
-                      return (
-                        <button
-                          key={sm.id}
-                          type="button"
-                          onClick={() => setHubSubModes((prev) => ({ ...prev, [activeTab]: sm.id }))}
-                          className={`py-1.5 px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
-                            isSubActive
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-white/[0.04] text-slate-300 hover:text-white hover:bg-white/[0.09]'
-                          }`}
-                        >
-                          {sm.label}
-                        </button>
-                      );
-                    })}
+            <>
+              {isWideModal && (
+                <motion.div
+                  key="sftm-modal-backdrop"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  onClick={() => {
+                    setActiveTab(null);
+                    setDrawerWideOverride(null);
+                  }}
+                  className="fixed inset-0 z-[1040] bg-slate-950/75 backdrop-blur-sm"
+                />
+              )}
+              <motion.aside
+                key="sftm-drawer"
+                initial={isWideModal ? { opacity: 0, scale: 0.97, y: 10 } : { x: -16, opacity: 0 }}
+                animate={isWideModal ? { opacity: 1, scale: 1, y: 0 } : { x: 0, opacity: 1 }}
+                exit={isWideModal ? { opacity: 0, scale: 0.97, y: 10 } : { x: -16, opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                className={
+                  isWideModal
+                    ? 'fixed top-[74px] bottom-[74px] md:bottom-5 left-2.5 right-2.5 md:left-[96px] md:right-6 max-w-6xl mx-auto bg-[#0e1420] border border-white/[0.1] shadow-2xl rounded-2xl flex flex-col z-[1060] overflow-hidden'
+                    : 'fixed top-[74px] bottom-[74px] md:bottom-3 inset-x-2.5 md:inset-x-auto md:left-[96px] md:w-[384px] sftm-glass rounded-2xl flex flex-col z-[1050] overflow-hidden'
+                }
+              >
+                <div className="w-full h-full flex flex-col">
+                  <div className="px-4 py-3 border-b border-white/[0.08] flex justify-between items-center shrink-0 bg-[#111827]/70">
+                    <h2 className="text-[13px] font-semibold text-white flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      {effectiveTab ? tabTitles[effectiveTab] : tabTitles[activeTab]}
+                    </h2>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setDrawerWideOverride(!isWideModal)}
+                        className="hidden md:flex text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-white/[0.06] cursor-pointer transition-colors"
+                        title={isWideModal ? 'Réduire en panneau latéral' : 'Agrandir en vue large'}
+                      >
+                        {isWideModal ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setActiveTab(null);
+                          setDrawerWideOverride(null);
+                        }}
+                        className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-white/[0.06] cursor-pointer transition-colors"
+                        title="Fermer le panneau"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                )}
+
+                  {/* Workspace Sub-Navigation Strip */}
+                  {HUB_SUBMODES[activeTab] && (
+                    <div className="px-4 py-2 border-b border-white/[0.08] bg-slate-950/50 flex flex-wrap gap-1.5 shrink-0">
+                      {HUB_SUBMODES[activeTab]!.map((sm) => {
+                        const isSubActive = (hubSubModes[activeTab] || activeTab) === sm.id;
+                        return (
+                          <button
+                            key={sm.id}
+                            type="button"
+                            onClick={() => {
+                              setDrawerWideOverride(null);
+                              setHubSubModes((prev) => ({ ...prev, [activeTab]: sm.id }));
+                            }}
+                            className={`py-1.5 px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                              isSubActive
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-white/[0.04] text-slate-300 hover:text-white hover:bg-white/[0.09]'
+                            }`}
+                          >
+                            {sm.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
                 {/* TAB: OBJETS */}
                 {effectiveTab === 'objects' && (
@@ -3988,6 +4056,7 @@ export default function MapView() {
                 )}
               </div>
             </motion.aside>
+            </>
           )}
         </AnimatePresence>
 

@@ -74,7 +74,7 @@ const REPORT_PACKS: { id: string; label: string; color: string; reports: string[
   {
     id: 'exploitation',
     label: 'Exploitation',
-    color: 'text-cyan-300 border-cyan-400/30 bg-cyan-500/10',
+    color: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
     reports: ['travel_sheet', 'drives_stops', 'drive_time', 'odometer'],
   },
   {
@@ -120,7 +120,7 @@ const REPORT_CATALOG: ReportDef[] = [
     subtitle: 'Historique chronologique complet des vitesses',
     category: 'Sécurité & Radars',
     icon: TrendingUp,
-    color: 'text-cyan-400',
+    color: 'text-emerald-400',
     backendType: 'speed_report',
   },
   {
@@ -149,7 +149,7 @@ const REPORT_CATALOG: ReportDef[] = [
     subtitle: 'Synthèse consolidée multi-trajets sur toute la période',
     category: 'Général',
     icon: Activity,
-    color: 'text-cyan-400',
+    color: 'text-emerald-400',
     backendType: 'general_merged',
   },
   {
@@ -169,7 +169,7 @@ const REPORT_CATALOG: ReportDef[] = [
     subtitle: 'Feuille de route officielle : départ, arrivée, km & durées',
     category: 'Trajets & Arrêts',
     icon: FileText,
-    color: 'text-cyan-400',
+    color: 'text-emerald-400',
     backendType: 'travel_sheet',
   },
   {
@@ -270,7 +270,7 @@ const REPORT_CATALOG: ReportDef[] = [
     subtitle: 'Relevés chronologiques complets des sondes température',
     category: 'Carburant & Finance',
     icon: Thermometer,
-    color: 'text-cyan-400',
+    color: 'text-emerald-400',
     backendType: 'temperature',
   },
   {
@@ -299,7 +299,7 @@ const REPORT_CATALOG: ReportDef[] = [
     subtitle: 'Horodatage précis des entrées, sorties et temps sur site',
     category: 'Zones & Alertes',
     icon: ShieldAlert,
-    color: 'text-cyan-400',
+    color: 'text-emerald-400',
     backendType: 'geofence_in_out',
   },
   {
@@ -328,7 +328,7 @@ const REPORT_CATALOG: ReportDef[] = [
     subtitle: 'Kilométrage parcouru jour par jour',
     category: 'Odomètre & Flotte',
     icon: Compass,
-    color: 'text-cyan-400',
+    color: 'text-emerald-400',
     backendType: 'odometer',
   },
   {
@@ -382,7 +382,7 @@ const REPORT_CATALOG: ReportDef[] = [
     subtitle: 'Interventions atelier, échéances km & défauts DVIR',
     category: 'Odomètre & Flotte',
     icon: Wrench,
-    color: 'text-cyan-300',
+    color: 'text-emerald-400',
     isNew: true,
   },
   {
@@ -1165,7 +1165,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
 
   return (
     <div className="fixed inset-0 z-[2580] bg-[#04070f] flex items-center justify-center p-2 sm:p-5">
-      <div className="w-full max-w-7xl h-[93vh] bg-[#080f1e] rounded-[24px] border border-white/[0.12] flex flex-col overflow-hidden shadow-2xl">
+      <div className="w-full max-w-7xl h-[93vh] bg-[#080f1e] rounded-2xl border border-white/[0.12] flex flex-col overflow-hidden shadow-2xl">
         {/* Top Bar */}
         <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#060b16] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1173,10 +1173,10 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
               <FileBarChart2 className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] font-black uppercase tracking-[0.2em] text-emerald-400">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-400">
                 SFTMGPS • Centre de Rapports Professionnels
               </span>
-              <h2 className="text-base sm:text-lg font-black text-white">
+              <h2 className="text-base sm:text-lg font-semibold text-white">
                 Générateur Multi-Rapports, Radars &amp; Export PDF Pro
               </h2>
             </div>
@@ -1193,7 +1193,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                 type="button"
                 onClick={() => setViewMode('builder')}
                 className={`px-3 py-1.5 rounded-lg cursor-pointer ${
-                  viewMode === 'builder' ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-300'
+                  viewMode === 'builder' ? 'bg-emerald-500 text-slate-950 font-semibold' : 'text-slate-300'
                 }`}
               >
                 Générateur PDF
@@ -1202,7 +1202,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                 type="button"
                 onClick={() => setViewMode('scheduled')}
                 className={`px-3 py-1.5 rounded-lg cursor-pointer flex items-center gap-1.5 ${
-                  viewMode === 'scheduled' ? 'bg-cyan-500 text-slate-950 font-black' : 'text-slate-300'
+                  viewMode === 'scheduled' ? 'bg-cyan-500 text-slate-950 font-semibold' : 'text-slate-300'
                 }`}
               >
                 <CalendarClock className="w-3.5 h-3.5" /> Envoi Auto Gmail
@@ -1309,7 +1309,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
 
               {/* Quick Executive Packs & Saved Templates */}
               <div className="space-y-2 p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                <span className="text-[11px] font-black uppercase text-cyan-300 block">Packs Rapides (1 clic)</span>
+                <span className="text-[11px] font-semibold uppercase text-emerald-400 block">Packs Rapides (1 clic)</span>
                 <div className="grid grid-cols-2 gap-1.5">
                   {REPORT_PACKS.map((pk) => (
                     <button
@@ -1319,7 +1319,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                         setSelectedReports(pk.reports);
                         notify(`Pack "${pk.label}" sélectionné (${pk.reports.length} rapports)`);
                       }}
-                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold text-left cursor-pointer hover:brightness-125 ${pk.color}`}
+                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold text-left cursor-pointer hover:brightness-125 ${pk.color}`}
                     >
                       {pk.label}
                     </button>
@@ -1373,14 +1373,14 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
               {/* Multi-Select Header + Search + Category Pills */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black uppercase text-emerald-300 flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold uppercase text-emerald-300 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" /> Rapports ({selectedReports.length}/{REPORT_CATALOG.length})
                   </span>
                   <div className="flex gap-2 text-[11px] font-bold">
                     <button
                       type="button"
                       onClick={() => setSelectedReports(REPORT_CATALOG.map((r) => r.id))}
-                      className="text-cyan-300 hover:text-white cursor-pointer"
+                      className="text-emerald-400 hover:text-white cursor-pointer"
                     >
                       Tout
                     </button>
@@ -1414,7 +1414,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                       onClick={() => setCategoryFilter(cat)}
                       className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                         categoryFilter === cat
-                          ? 'bg-emerald-500 text-slate-950 font-black'
+                          ? 'bg-emerald-500 text-slate-950 font-semibold'
                           : 'bg-slate-900 text-slate-400 hover:text-white border border-white/[0.06]'
                       }`}
                     >
@@ -1456,9 +1456,9 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                         <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${rpt.color}`} />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-extrabold truncate">{rpt.title}</p>
+                            <p className="text-xs font-semibold truncate">{rpt.title}</p>
                             {rpt.isNew && (
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[11px] font-black uppercase shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[11px] font-semibold uppercase shrink-0">
                                 New
                               </span>
                             )}
@@ -1475,7 +1475,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                 type="button"
                 onClick={handleGenerate}
                 disabled={generating || selectedReports.length === 0}
-                className="w-full py-3 rounded-2xl bg-emerald-600 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+                className="w-full py-3 rounded-2xl bg-emerald-600 hover:brightness-110 disabled:opacity-50 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-lg"
               >
                 {generating ? (
                   <>
@@ -1538,7 +1538,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     onClick={() => setShowPdfOptions((v) => !v)}
                     className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
                       showPdfOptions
-                        ? 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
+                        ? 'bg-emerald-500/20 border-emerald-500/45 text-slate-200'
                         : 'bg-white/[0.06] border-white/[0.08] text-slate-300 hover:text-white'
                     }`}
                   >
@@ -1631,10 +1631,10 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                   sections.map((sec, idx) => (
                     <div key={sec.id} className="rounded-2xl bg-[#0a1222] border border-white/[0.08] overflow-hidden">
                       <div className="px-4 py-3 border-b border-white/[0.08] bg-[#060b16] flex items-center gap-2.5">
-                        <span className="px-2 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-[11px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-semibold text-[11px]">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <h3 className="text-xs font-black text-white uppercase tracking-wider">{sec.title}</h3>
+                        <h3 className="text-xs font-semibold text-white uppercase tracking-wider">{sec.title}</h3>
                       </div>
 
                       <div className="p-4 space-y-3">
@@ -1643,7 +1643,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                             <div key={k.label} className="p-3 rounded-xl bg-slate-950/80 border border-white/[0.06]">
                               <span className="text-[11px] uppercase font-bold text-slate-400 block">{k.label}</span>
                               <span
-                                className="text-sm font-black mt-0.5 block"
+                                className="text-sm font-semibold mt-0.5 block"
                                 style={{ color: k.tone || '#ffffff' }}
                               >
                                 {k.value}
@@ -1654,7 +1654,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
 
                         {sec.chart && sec.chart.items.length > 0 && (
                           <div className="p-3 rounded-xl bg-slate-950/70 border border-white/[0.06] space-y-1.5">
-                            <span className="text-[11px] font-bold uppercase text-cyan-300 block">
+                            <span className="text-[11px] font-bold uppercase text-emerald-400 block">
                               Graphique • {sec.chart.colLabel}
                             </span>
                             <div className="space-y-1">
@@ -1731,7 +1731,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
               }}
               className="p-5 rounded-2xl bg-[#0a1222] border border-white/[0.08] space-y-3 text-xs"
             >
-              <h3 className="text-xs font-black text-cyan-300 uppercase flex items-center gap-2">
+              <h3 className="text-xs font-semibold text-emerald-400 uppercase flex items-center gap-2">
                 <Mail className="w-4 h-4" /> Planifier un Envoi Automatique (Gmail / SMTP)
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1773,7 +1773,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
               </div>
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-xs cursor-pointer"
               >
                 Activer l&apos;envoi automatique
               </button>

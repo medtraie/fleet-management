@@ -70,7 +70,7 @@ export function SftmDiagnosticPanel({
 
   const badge = (ok: boolean, okText = 'OK', failText = 'Alerte') => (
     <span
-      className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase inline-flex items-center gap-1 ${
+      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase inline-flex items-center gap-1 ${
         ok ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
       }`}
     >
@@ -98,7 +98,7 @@ export function SftmDiagnosticPanel({
           <button
             onClick={() => runDiagnostic(vehicleId)}
             disabled={loading || !vehicleId}
-            className="px-3 py-2 rounded-xl bg-emerald-600 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0 transition-colors"
           >
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             Scanner
@@ -106,44 +106,45 @@ export function SftmDiagnosticPanel({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
         {error && (
-          <div className="p-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-rose-200 flex items-center gap-2">
+          <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" /> {error}
           </div>
         )}
 
         {diag && (
-          <>
+          <div className="space-y-4">
             {/* Score Global */}
-            <div className="p-3.5 rounded-2xl bg-[#111827] border border-emerald-500/30 flex items-center justify-between">
+            <div className="p-4 rounded-2xl bg-[#111827] border border-emerald-500/30 flex items-center justify-between">
               <div>
-                <p className="text-[11px] uppercase font-bold text-slate-400 flex items-center gap-1.5">
+                <p className="text-[11px] font-medium text-slate-400 flex items-center gap-1.5">
                   <Stethoscope className="w-3.5 h-3.5 text-emerald-400" /> Santé Globale Système
                 </p>
-                <p className="text-2xl font-black text-white mt-0.5">{diag.overallScore}%</p>
+                <p className="text-2xl font-bold text-white mt-0.5">{diag.overallScore}%</p>
                 <p className="text-[11px] text-slate-400">
                   Vérifié à {new Date(diag.checkedAt).toLocaleTimeString()}
                 </p>
               </div>
               <div
-                className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-sm border ${
+                className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-sm border ${
                   diag.overallScore >= 85
-                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                     : diag.overallScore >= 60
-                      ? 'bg-amber-500/20 border-amber-400 text-amber-300'
-                      : 'bg-rose-500/20 border-rose-400 text-rose-300'
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                      : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
                 }`}
               >
                 {diag.overallScore >= 85 ? 'A+' : diag.overallScore >= 60 ? 'B' : 'C'}
               </div>
             </div>
 
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             {/* 1. Serveur Contabo */}
-            <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
+            <div className="p-4 rounded-2xl bg-[#111827] border border-white/[0.08] space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-cyan-300 flex items-center gap-1.5">
-                  <Server className="w-3.5 h-3.5" /> État Serveur Contabo
+                <span className="font-semibold text-white flex items-center gap-1.5">
+                  <Server className="w-3.5 h-3.5 text-emerald-400" /> État Serveur Contabo
                 </span>
                 {badge(diag.server.apiOnline && diag.server.postgresOnline, 'En ligne', 'Hors ligne')}
               </div>
@@ -200,7 +201,7 @@ export function SftmDiagnosticPanel({
                 </div>
                 <div className="p-2 rounded-xl bg-slate-950/70 flex justify-between">
                   <span className="text-slate-400">Dernier signal</span>
-                  <strong className="text-cyan-300 font-mono">
+                  <strong className="text-emerald-400 font-mono">
                     {diag.connection.ageSeconds !== null
                       ? diag.connection.ageSeconds < 60
                         ? `${diag.connection.ageSeconds}s`
@@ -221,7 +222,7 @@ export function SftmDiagnosticPanel({
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-white flex items-center gap-1.5">
-                  <Cpu className="w-3.5 h-3.5 text-cyan-400" /> Boîtier GPS & Satellite
+                  <Cpu className="w-3.5 h-3.5 text-emerald-400" /> Boîtier GPS & Satellite
                 </span>
                 {badge(diag.tracker.linked && diag.tracker.gpsFixValid, 'Fix GPS OK', 'À vérifier')}
               </div>
@@ -232,7 +233,7 @@ export function SftmDiagnosticPanel({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Protocole / SIM</span>
-                  <strong className="text-cyan-300">
+                  <strong className="text-emerald-400">
                     {diag.tracker.protocol || '--'} {diag.tracker.simNumber ? `• ${diag.tracker.simNumber}` : ''}
                   </strong>
                 </div>
@@ -292,7 +293,7 @@ export function SftmDiagnosticPanel({
               <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
                 <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
                   <span className="text-slate-400 block text-[11px]">Temp. Moteur</span>
-                  <strong className="text-cyan-300 font-mono">
+                  <strong className="text-emerald-400 font-mono">
                     {diag.obd?.coolantTempC !== null && diag.obd?.coolantTempC !== undefined
                       ? `${diag.obd.coolantTempC}°C`
                       : '--'}
@@ -321,7 +322,7 @@ export function SftmDiagnosticPanel({
                       key={i}
                       className="p-2 rounded-xl bg-rose-500/15 border border-rose-400/30 flex items-start justify-between gap-2 text-[11px]"
                     >
-                      <span className="font-mono font-black text-rose-300 shrink-0">{d.code}</span>
+                      <span className="font-mono font-semibold text-rose-300 shrink-0">{d.code}</span>
                       <span className="text-rose-100 text-right">{d.description}</span>
                     </div>
                   ))}
@@ -364,15 +365,16 @@ export function SftmDiagnosticPanel({
             </div>
 
             {/* 6. Recommandations */}
-            <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 space-y-1.5">
-              <p className="font-bold text-emerald-300 text-[11px]">Diagnostic & Recommandations</p>
+            <div className="lg:col-span-2 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-1.5">
+              <p className="font-semibold text-emerald-300 text-xs">Diagnostic &amp; Recommandations</p>
               {diag.recommendations.map((rec: string, i: number) => (
-                <p key={i} className="text-[11px] text-slate-200 leading-relaxed">
+                <p key={i} className="text-xs text-slate-200 leading-relaxed">
                   • {rec}
                 </p>
               ))}
             </div>
-          </>
+            </div>
+          </div>
         )}
       </div>
     </div>

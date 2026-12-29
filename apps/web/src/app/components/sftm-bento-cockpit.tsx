@@ -88,7 +88,7 @@ export function SftmTelemetryGraph({
         </span>
         <span className="text-slate-400 font-semibold flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
-          Carburant: <strong className="text-cyan-300 font-mono">{(currentPt?.fuel_level ?? 48).toFixed(1)} L</strong>
+          Carburant: <strong className="text-emerald-400 font-mono">{(currentPt?.fuel_level ?? 48).toFixed(1)} L</strong>
         </span>
       </div>
 
@@ -301,22 +301,22 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="text-[11px] font-black uppercase tracking-[0.22em] text-emerald-400">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-400">
                   SFTMGPS • Tableau de bord
                 </span>
-                <h2 className="text-xl sm:text-2xl font-black text-white mt-0.5">
+                <h2 className="text-xl sm:text-2xl font-semibold text-white mt-0.5">
                   Cockpit Analytique &amp; Performance Flotte
                 </h2>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-extrabold flex items-center gap-1.5">
+                <span className="px-3 py-1.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-semibold flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> AI Safety: {safetyAvg}/100
                 </span>
                 <span
-                  className={`px-3 py-1.5 rounded-2xl border text-xs font-extrabold flex items-center gap-1.5 ${
+                  className={`px-3 py-1.5 rounded-2xl border text-xs font-semibold flex items-center gap-1.5 ${
                     diagIssues > 0
                       ? 'bg-rose-500/15 border-rose-400/40 text-rose-200'
-                      : 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
+                      : 'bg-emerald-500/15 border-emerald-500/35 text-slate-200'
                   }`}
                 >
                   <Cpu className="w-3.5 h-3.5" /> OBD/Froid: {diagIssues > 0 ? `${diagIssues} alerte(s)` : 'Optimal'}
@@ -335,13 +335,13 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                 )}
                 <button
                   onClick={() => window.print()}
-                  className="px-3.5 py-2 rounded-2xl sftm-fast-card text-xs font-bold text-cyan-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 rounded-2xl sftm-fast-card text-xs font-bold text-slate-200 hover:text-white flex items-center gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" /> Imprimer / PDF
                 </button>
                 <button
                   onClick={onClose}
-                  className="px-4 py-2 rounded-2xl bg-emerald-600 text-slate-950 text-xs font-black hover:brightness-110 flex items-center gap-2 cursor-pointer shadow-lg "
+                  className="px-4 py-2 rounded-2xl bg-emerald-600 text-slate-950 text-xs font-semibold hover:brightness-110 flex items-center gap-2 cursor-pointer shadow-lg "
                 >
                   <MapPin className="w-4 h-4" /> Ouvrir Carte Live
                 </button>
@@ -353,7 +353,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               {/* Card 1: Appareils (pourcentages) Donut */}
               <div className="sftm-fast-card rounded-3xl p-4 flex flex-col justify-between">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
                     <Radio className="w-3.5 h-3.5 text-emerald-400" /> Appareils (pourcentages)
                   </span>
                   <span className="text-[11px] font-bold text-emerald-400">{activePct}% Online</span>
@@ -384,7 +384,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                       />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="text-xl font-black text-white">{activePct}%</span>
+                      <span className="text-xl font-semibold text-white">{activePct}%</span>
                       <span className="text-[11px] text-slate-400 uppercase font-bold">En ligne</span>
                     </div>
                   </div>
@@ -402,7 +402,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               {/* Card 2: Nombre d'alertes par type */}
               <div className="sftm-fast-card rounded-3xl p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
                     <Bell className="w-3.5 h-3.5 text-rose-400" /> Nombre d&apos;alertes
                   </span>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 font-bold">
@@ -414,7 +414,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                     <div key={row.label} className="py-1.5 flex items-center justify-between">
                       <span className="text-slate-300 truncate pr-2">{row.label}</span>
                       <span
-                        className={`font-mono font-extrabold ${
+                        className={`font-mono font-semibold ${
                           row.count > 0 ? 'text-rose-300' : 'text-slate-500'
                         }`}
                       >
@@ -428,16 +428,16 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               {/* Card 3: Appareils (Statut détaillé) */}
               <div className="sftm-fast-card rounded-3xl p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
-                    <Car className="w-3.5 h-3.5 text-cyan-400" /> Appareils
+                  <span className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
+                    <Car className="w-3.5 h-3.5 text-emerald-400" /> Appareils
                   </span>
-                  <span className="text-[11px] text-cyan-300 font-bold">{vehiclesList.length} GPS</span>
+                  <span className="text-[11px] text-emerald-400 font-bold">{vehiclesList.length} GPS</span>
                 </div>
                 <div className="divide-y divide-white/[0.06] text-[11px]">
                   {[
                     { label: 'Compter (Total)', val: vehiclesList.length, color: 'text-white' },
                     { label: 'En ligne', val: onlineCount, color: 'text-emerald-400' },
-                    { label: 'En mouvement', val: moving, color: 'text-cyan-300' },
+                    { label: 'En mouvement', val: moving, color: 'text-emerald-400' },
                     { label: 'Ralenti moteur', val: idle, color: 'text-amber-300' },
                     { label: 'Hors ligne', val: offlineCount, color: 'text-rose-400' },
                     { label: 'Jamais connecté', val: neverConnected, color: 'text-slate-400' },
@@ -445,7 +445,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                   ].map((item) => (
                     <div key={item.label} className="py-1.5 flex items-center justify-between">
                       <span className="text-slate-300">{item.label}</span>
-                      <span className={`font-mono font-extrabold underline decoration-white/20 ${item.color}`}>
+                      <span className={`font-mono font-semibold underline decoration-white/20 ${item.color}`}>
                         {item.val}
                       </span>
                     </div>
@@ -456,7 +456,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               {/* Card 4: Tâches & Missions */}
               <div className="sftm-fast-card rounded-3xl p-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
                     <ClipboardList className="w-3.5 h-3.5 text-amber-400" /> Tâches &amp; Missions
                   </span>
                   <span className="text-[11px] text-amber-300 font-bold">
@@ -465,14 +465,14 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                 </div>
                 <div className="divide-y divide-white/[0.06] text-[11px]">
                   {[
-                    { label: 'Nouvelle tâche', val: tasksSummary.pending, color: 'text-cyan-300' },
+                    { label: 'Nouvelle tâche', val: tasksSummary.pending, color: 'text-emerald-400' },
                     { label: 'Tâche en cours', val: tasksSummary.inProgress, color: 'text-amber-300' },
                     { label: 'Tâche terminée', val: tasksSummary.completed, color: 'text-emerald-400' },
                     { label: 'La tâche a échoué', val: tasksSummary.failed, color: 'text-rose-400' },
                   ].map((t) => (
                     <div key={t.label} className="py-2 flex items-center justify-between">
                       <span className="text-slate-300">{t.label}</span>
-                      <span className={`font-mono font-extrabold ${t.color}`}>{t.val}</span>
+                      <span className={`font-mono font-semibold ${t.color}`}>{t.val}</span>
                     </div>
                   ))}
                 </div>
@@ -489,7 +489,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs font-extrabold text-white">Distance parcourue (5 derniers jours — km)</span>
+                  <span className="text-xs font-semibold text-white">Distance parcourue (5 derniers jours — km)</span>
                 </div>
                 {hoveredBar ? (
                   <span className="text-[11px] px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 font-bold">
@@ -582,7 +582,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                     <Activity className="w-3.5 h-3.5 text-emerald-400" /> Taux d&apos;Activité
                   </span>
-                  <p className="text-3xl font-black text-white">{activePct}%</p>
+                  <p className="text-3xl font-semibold text-white">{activePct}%</p>
                   <div className="space-y-1 text-[11px] text-slate-400">
                     <p>En mouvement : <strong className="text-emerald-400">{moving}</strong></p>
                     <p>Ralenti moteur : <strong className="text-amber-400">{idle}</strong></p>
@@ -615,7 +615,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
               <div className="md:col-span-5 sftm-fast-card rounded-3xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                    <TrendingUp className="w-3.5 h-3.5 text-cyan-400" /> Courbe Vélocité & Carburant
+                    <TrendingUp className="w-3.5 h-3.5 text-emerald-400" /> Courbe Vélocité & Carburant
                   </span>
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-bold">
                     Temps Réel
@@ -637,7 +637,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                   <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
                     <Wallet className="w-3.5 h-3.5 text-amber-400" /> Coût Total (TCO)
                   </span>
-                  <p className="text-2xl font-black text-white mt-1">
+                  <p className="text-2xl font-semibold text-white mt-1">
                     {tco.totalTco.toLocaleString()} <span className="text-xs text-emerald-400">MAD</span>
                   </p>
                 </div>
@@ -654,7 +654,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                     {tco.fuelCost}
                   </div>
                   <div>
-                    <span className="text-cyan-400 font-bold block">Entretien</span>
+                    <span className="text-emerald-400 font-bold block">Entretien</span>
                     {tco.maintenanceCost}
                   </div>
                   <div>
@@ -687,7 +687,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                       >
                         <div className="flex items-center gap-3">
                           <span
-                            className={`w-8 h-8 rounded-xl font-black text-xs flex items-center justify-center ${
+                            className={`w-8 h-8 rounded-xl font-semibold text-xs flex items-center justify-center ${
                               e.score >= 85
                                 ? 'bg-emerald-500/20 text-emerald-300'
                                 : e.score >= 65
@@ -705,7 +705,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-black text-emerald-400">{e.score}</span>
+                          <span className="text-sm font-semibold text-emerald-400">{e.score}</span>
                           <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
                         </div>
                       </div>
@@ -751,7 +751,7 @@ export const SftmBentoCockpit = React.memo(function SftmBentoCockpit({
                                 onSelectVehicle(al.vehicle_id);
                                 onClose();
                               }}
-                              className="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 text-[11px] font-bold text-cyan-300 shrink-0 cursor-pointer"
+                              className="px-2.5 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 text-[11px] font-bold text-emerald-400 shrink-0 cursor-pointer"
                             >
                               Localiser
                             </button>
@@ -1003,12 +1003,12 @@ export function SftmDashcamWidget({
       initial={{ opacity: 0, scale: 0.93, y: -10 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.93, y: -10 }}
-      className="fixed top-20 right-4 md:right-16 z-[1100] w-[calc(100vw-6rem)] max-w-[440px] sftm-glass rounded-3xl overflow-hidden shadow-2xl border border-cyan-400/30"
+      className="fixed top-20 right-4 md:right-16 z-[1100] w-[calc(100vw-6rem)] max-w-[440px] sftm-glass rounded-3xl overflow-hidden shadow-2xl border border-emerald-500/30"
     >
       <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-          <span className="text-xs font-extrabold text-white truncate">
+          <span className="w-2 h-2 rounded-full bg-rose-500 " />
+          <span className="text-xs font-semibold text-white truncate">
             Live Dashcam ({camCfg.protocol}) • {vehicle.name}
           </span>
         </div>
@@ -1023,7 +1023,7 @@ export function SftmDashcamWidget({
               showAdas
                 ? 'bg-rose-500 text-white'
                 : adasEvents.some((e) => !e.acknowledged)
-                  ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40 animate-pulse'
+                  ? 'bg-rose-500/25 text-rose-200 border border-rose-400/40 '
                   : 'bg-white/[0.08] text-amber-300'
             }`}
           >
@@ -1035,7 +1035,7 @@ export function SftmDashcamWidget({
               setShowCfg(!showCfg);
               setShowAdas(false);
             }}
-            className="text-[11px] px-2 py-0.5 rounded-lg bg-white/[0.08] text-cyan-300 font-bold cursor-pointer"
+            className="text-[11px] px-2 py-0.5 rounded-lg bg-white/[0.08] text-emerald-400 font-bold cursor-pointer"
           >
              Flux
           </button>
@@ -1048,7 +1048,7 @@ export function SftmDashcamWidget({
       {showAdas ? (
         <div className="p-3 bg-slate-950/95 space-y-2.5 text-[11px]">
           <div className="flex items-center justify-between">
-            <span className="font-extrabold text-amber-300">Alertes IA Fatigue &amp; ADAS (JC400 / JT808)</span>
+            <span className="font-semibold text-amber-300">Alertes IA Fatigue &amp; ADAS (JC400 / JT808)</span>
             <span className="text-[11px] text-slate-400">WhatsApp + Gmail Auto</span>
           </div>
           <div className="grid grid-cols-4 gap-1">
@@ -1121,7 +1121,7 @@ export function SftmDashcamWidget({
                         });
                         loadAdasEvents();
                       }}
-                      className="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-black shrink-0 cursor-pointer"
+                      className="px-2 py-1 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-semibold shrink-0 cursor-pointer"
                     >
                       OK
                     </button>
@@ -1160,7 +1160,7 @@ export function SftmDashcamWidget({
               className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 font-mono text-[11px]"
             />
           ))}
-          <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+          <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
             Enregistrer Flux Caméras
           </button>
         </form>
@@ -1201,7 +1201,7 @@ export function SftmDashcamWidget({
         <button
           onClick={captureSnapshot}
           disabled={capturing}
-          className="px-3 py-1.5 rounded-xl bg-emerald-600 text-slate-950 font-extrabold text-[11px] flex items-center gap-1 cursor-pointer"
+          className="px-3 py-1.5 rounded-xl bg-emerald-600 text-slate-950 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
         >
           <Camera className="w-3.5 h-3.5" />
           {capturing ? '...' : 'Capturer'}
@@ -1330,10 +1330,10 @@ export function SftmCommandPalette({
                         onFocusCoords(p.latitude, p.longitude);
                         onClose();
                       }}
-                      className="w-full px-3 py-2 rounded-2xl hover:bg-cyan-500/15 flex items-center justify-between text-left cursor-pointer"
+                      className="w-full px-3 py-2 rounded-2xl hover:bg-emerald-500/15 flex items-center justify-between text-left cursor-pointer"
                     >
                       <span className="flex items-center gap-2 font-semibold text-slate-200">
-                        <MapPin className="w-4 h-4 text-cyan-400" /> {p.name}
+                        <MapPin className="w-4 h-4 text-emerald-400" /> {p.name}
                       </span>
                       <span className="text-[11px] text-slate-400 uppercase">{p.category}</span>
                     </button>

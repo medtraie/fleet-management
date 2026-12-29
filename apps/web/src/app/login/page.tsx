@@ -164,7 +164,7 @@ export default function LoginPage() {
       {/* Subtle Ambient Spatial Gradients */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -top-40 -left-40 w-[520px] h-[520px] rounded-full bg-emerald-500/12 blur-[120px]" />
-        <div className="absolute -bottom-40 -right-40 w-[520px] h-[520px] rounded-full bg-cyan-500/12 blur-[120px]" />
+        <div className="absolute -bottom-40 -right-40 w-[520px] h-[520px] rounded-full bg-emerald-500/12 blur-[120px]" />
       </div>
 
       {/* ─── LEFT SHOWCASE PANEL (DESKTOP) ─── */}
@@ -172,13 +172,13 @@ export default function LoginPage() {
         {/* Top Brand + Live Server Pill */}
         <div className="flex items-center justify-between relative z-10">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center text-slate-950 font-black shadow-lg ">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center text-slate-950 font-semibold shadow-lg ">
               <Radio className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xl font-black tracking-tight text-white">SFTMGPS</span>
-                <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950">
+                <span className="text-xl font-semibold tracking-tight text-white">SFTMGPS</span>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950">
                   
                 </span>
               </div>
@@ -189,7 +189,7 @@ export default function LoginPage() {
           </div>
 
           <span className="px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-emerald-300 text-[11px] font-bold flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-emerald-400 " />
             {c.serverOk}
           </span>
         </div>
@@ -197,10 +197,10 @@ export default function LoginPage() {
         {/* Center Hero + Live Telemetry Map Visual */}
         <div className="space-y-7 relative z-10 my-auto py-8">
           <div className="space-y-3 max-w-xl">
-            <span className="inline-block text-[11px] font-black uppercase tracking-[0.24em] text-cyan-300 bg-cyan-500/10 border border-cyan-400/25 px-3 py-1 rounded-full">
+            <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.24em] text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1 rounded-full">
               {c.badge}
             </span>
-            <h1 className="text-3xl xl:text-4xl font-black text-white leading-tight">
+            <h1 className="text-3xl xl:text-4xl font-semibold text-white leading-tight">
               {c.heroTitle}
             </h1>
             <p className="text-sm text-slate-400 leading-relaxed">{c.heroSub}</p>
@@ -245,15 +245,15 @@ export default function LoginPage() {
             <div className="grid grid-cols-3 gap-3 pt-3 border-t border-white/[0.07] text-xs">
               <div>
                 <span className="text-[11px] text-slate-400 uppercase font-bold block">Précision GPS</span>
-                <strong className="text-emerald-300 font-black">OSRM Anti-Détour</strong>
+                <strong className="text-emerald-300 font-semibold">OSRM Anti-Détour</strong>
               </div>
               <div>
                 <span className="text-[11px] text-slate-400 uppercase font-bold block">Architecture</span>
-                <strong className="text-cyan-300 font-black">Multi-Revendeurs</strong>
+                <strong className="text-emerald-400 font-semibold">Multi-Revendeurs</strong>
               </div>
               <div>
                 <span className="text-[11px] text-slate-400 uppercase font-bold block">Alertes Live</span>
-                <strong className="text-white font-black">WhatsApp + Gmail</strong>
+                <strong className="text-white font-semibold">WhatsApp + Gmail</strong>
               </div>
             </div>
           </div>
@@ -263,7 +263,7 @@ export default function LoginPage() {
             {[
               { icon: Navigation, title: 'Suivi Live 60fps & 5 Caméras', color: 'text-emerald-400' },
               { icon: Fuel, title: 'IA Carburant, TCO & P&L Jawaz', color: 'text-amber-400' },
-              { icon: Users, title: 'Revendeurs & Auto-Suspension', color: 'text-cyan-400' },
+              { icon: Users, title: 'Revendeurs & Auto-Suspension', color: 'text-emerald-400' },
               { icon: ShieldCheck, title: 'Anti-Vol, Tow Alert & Coupure TCP', color: 'text-rose-400' },
             ].map((f) => {
               const Icon = f.icon;
@@ -292,10 +292,10 @@ export default function LoginPage() {
         {/* Top Language Switcher */}
         <div className="flex items-center justify-between lg:justify-end gap-2">
           <div className="flex lg:hidden items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-slate-950 font-black">
+            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-slate-950 font-semibold">
               <Radio className="w-5 h-5" />
             </div>
-            <span className="text-lg font-black text-white">SFTMGPS</span>
+            <span className="text-lg font-semibold text-white">SFTMGPS</span>
           </div>
 
           <div className="flex items-center gap-1 bg-[#0a1222] border border-white/[0.09] rounded-xl p-1 text-[11px] font-bold">
@@ -306,7 +306,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => setLang(l)}
                 className={`px-2.5 py-1 rounded-lg uppercase cursor-pointer ${
-                  lang === l ? 'bg-emerald-500 text-slate-950 font-black' : 'text-slate-400 hover:text-white'
+                  lang === l ? 'bg-emerald-500 text-slate-950 font-semibold' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 {l}
@@ -317,9 +317,9 @@ export default function LoginPage() {
 
         {/* Centered Login Card */}
         <div className="w-full max-w-md mx-auto my-auto py-8">
-          <div className="rounded-[28px] bg-[#0a1222] border border-white/[0.1] p-7 sm:p-9 shadow-2xl space-y-6">
+          <div className="rounded-2xl bg-[#0a1222] border border-white/[0.1] p-7 sm:p-9 shadow-2xl space-y-6">
             <div className="space-y-1.5">
-              <h2 className="text-2xl font-black text-white tracking-tight">{c.cardTitle}</h2>
+              <h2 className="text-2xl font-semibold text-white tracking-tight">{c.cardTitle}</h2>
               <p className="text-xs text-slate-400">{c.cardSub}</p>
             </div>
 
@@ -396,7 +396,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
+                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:brightness-110 disabled:opacity-50 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
               >
                 {loading ? (
                   <>
@@ -413,13 +413,13 @@ export default function LoginPage() {
             <div className="pt-4 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-400">
                 {c.noAccount}{' '}
-                <Link href="/register" className="font-extrabold text-emerald-400 hover:text-emerald-300">
+                <Link href="/register" className="font-semibold text-emerald-400 hover:text-emerald-300">
                   {c.createSpace}
                 </Link>
               </span>
               <Link
                 href="/driver"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-cyan-300 font-bold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-emerald-400 font-bold"
               >
                 <Smartphone className="w-3.5 h-3.5" /> {c.driverApp}
               </Link>

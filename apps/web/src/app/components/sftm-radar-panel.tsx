@@ -118,7 +118,7 @@ export function SftmRadarPanel({
           onClick={() => setTab('radars')}
           className={`py-2 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
             tab === 'radars'
-              ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/45 shadow'
+              ? 'bg-emerald-500/25 text-slate-200 border border-emerald-500/45 shadow'
               : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
           }`}
         >
@@ -131,8 +131,8 @@ export function SftmRadarPanel({
         {tab === 'alerts' && (
           <>
             <div className="p-3 rounded-2xl bg-rose-600 border border-rose-400/30 space-y-1">
-              <p className="font-black text-rose-300 flex items-center gap-1.5">
-                <Radar className="w-4 h-4 animate-pulse" /> Alertes Excès de Vitesse Radar
+              <p className="font-semibold text-rose-300 flex items-center gap-1.5">
+                <Radar className="w-4 h-4 " /> Alertes Excès de Vitesse Radar
               </p>
               <p className="text-[11px] text-slate-300">
                 Cliquez sur une alerte pour zoomer directement sur le lieu de l&apos;infraction avec disques lumineux.
@@ -159,8 +159,8 @@ export function SftmRadarPanel({
                   }`}
                 >
                   <div className="flex justify-between items-center gap-2">
-                    <span className="font-black text-white truncate">{a.vehicle_name}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-black font-mono shrink-0">
+                    <span className="font-semibold text-white truncate">{a.vehicle_name}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-semibold font-mono shrink-0">
                       {Math.round(a.speed_kmh)} / {a.speed_limit} km/h (+{Math.round(a.excess_kmh)})
                     </span>
                   </div>
@@ -193,7 +193,7 @@ export function SftmRadarPanel({
           <>
             <button
               onClick={() => setShowAdd(!showAdd)}
-              className="w-full py-2 rounded-xl bg-emerald-500/15 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-slate-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Ajouter un Radar Personnalisé
             </button>
@@ -241,7 +241,7 @@ export function SftmRadarPanel({
                     className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100 font-mono"
                   />
                 </div>
-                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
+                <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold cursor-pointer">
                   Enregistrer Radar
                 </button>
               </form>
@@ -265,10 +265,10 @@ export function SftmRadarPanel({
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-black border-2 shrink-0 ${
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-semibold border-2 shrink-0 ${
                       r.radar_type === 'redlight'
                         ? 'bg-rose-500/20 border-rose-500 text-rose-300'
-                        : 'bg-cyan-500/15 border-rose-500 text-white'
+                        : 'bg-emerald-500/15 border-rose-500 text-white'
                     }`}
                   >
                     {r.speed_limit}

@@ -3348,7 +3348,7 @@ export default function MapView() {
                           onClick={() => setGroupByFolder(!groupByFolder)}
                           className={`p-2 rounded-xl border text-xs cursor-pointer transition-all ${
                             groupByFolder
-                              ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
+                              ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
                               : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
                           }`}
                           title="Grouper par Dossiers / Groupes"
@@ -3381,7 +3381,7 @@ export default function MapView() {
                         <button
                           type="button"
                           onClick={exportLiveFleetCsv}
-                          className="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-slate-200 font-bold cursor-pointer"
                           title="Exporter l'état actuel de la flotte en CSV"
                         >
                           Export CSV
@@ -3419,7 +3419,7 @@ export default function MapView() {
                             </button>
                             <button
                               onClick={() => toggleDemoSimulation()}
-                              className="bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer inline-flex items-center gap-1.5"
+                              className="bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-400 font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer inline-flex items-center gap-1.5"
                             >
                               <PlayCircle className="w-3.5 h-3.5" /> Lancer Véhicule Démo Live
                             </button>
@@ -3451,18 +3451,18 @@ export default function MapView() {
                                   <div
                                     className={`w-3 h-3 rounded-full shrink-0 ring-4 ${
                                       isMoving
-                                        ? 'bg-emerald-400 ring-emerald-400/20 animate-pulse '
+                                        ? 'bg-emerald-400 ring-emerald-400/20  '
                                         : vehicle.ignition
                                           ? 'bg-amber-400 ring-amber-400/20'
                                           : 'bg-rose-500 ring-rose-500/20'
                                     }`}
                                   />
-                                  <h3 className="text-xs font-black text-white truncate group-hover:text-emerald-300 transition-colors">
+                                  <h3 className="text-xs font-semibold text-white truncate group-hover:text-emerald-300 transition-colors">
                                     {vehicle.name}
                                   </h3>
                                 </div>
                                 <span
-                                  className={`text-[11px] font-black font-mono px-2.5 py-0.5 rounded-full border ${
+                                  className={`text-[11px] font-semibold font-mono px-2.5 py-0.5 rounded-full border ${
                                     isMoving
                                       ? 'text-emerald-200 bg-emerald-500/15 border-emerald-400/35'
                                       : 'text-slate-300 bg-white/[0.05] border-white/[0.1]'
@@ -3491,7 +3491,7 @@ export default function MapView() {
                                     setSelectedVehicleId(vehicle.vehicleId);
                                     setDashcamVehicleId(vehicle.vehicleId);
                                   }}
-                                  className="px-2.5 py-1 bg-white/[0.04] hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-200 border border-white/[0.08] hover:border-cyan-400/40 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all"
+                                  className="px-2.5 py-1 bg-white/[0.04] hover:bg-emerald-500/20 text-slate-300 hover:text-slate-200 border border-white/[0.08] hover:border-emerald-500/40 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all"
                                   title="Caméra IA DualCam"
                                 >
                                   <Camera className="w-3 h-3" /> Cam
@@ -3534,7 +3534,7 @@ export default function MapView() {
                                     setSelectedVehicleId(vehicle.vehicleId);
                                     setActiveTab('history');
                                   }}
-                                  className="px-2.5 py-1 bg-white/[0.04] hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-200 border border-white/[0.08] hover:border-cyan-400/40 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all"
+                                  className="px-2.5 py-1 bg-white/[0.04] hover:bg-emerald-500/20 text-slate-300 hover:text-slate-200 border border-white/[0.08] hover:border-emerald-500/40 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all"
                                 >
                                   <History className="w-3 h-3" /> Replay
                                 </button>
@@ -3602,7 +3602,7 @@ export default function MapView() {
                         <button
                           type="button"
                           onClick={() => setHistoryRoadMatch((v) => !v)}
-                          className={`col-span-2 px-2.5 py-1.5 rounded-xl border font-extrabold cursor-pointer transition-all ${
+                          className={`col-span-2 px-2.5 py-1.5 rounded-xl border font-semibold cursor-pointer transition-all ${
                             historyRoadMatch
                               ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200'
                               : 'bg-white/[0.03] border-white/[0.08] text-slate-400'
@@ -3626,7 +3626,7 @@ export default function MapView() {
                           onClick={() => setHistoryFilterJitter((v) => !v)}
                           className={`px-2 py-1.5 rounded-xl border font-bold cursor-pointer transition-all ${
                             historyFilterJitter
-                              ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300'
+                              ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
                               : 'bg-white/[0.03] border-white/[0.08] text-slate-400'
                           }`}
                         >
@@ -3666,7 +3666,7 @@ export default function MapView() {
                               type="button"
                               title={cm.desc}
                               onClick={() => switchCameraMode(cm.id)}
-                              className={`py-1 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all ${
+                              className={`py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition-all ${
                                 cameraMode === cm.id
                                   ? 'bg-emerald-500 text-slate-950 shadow'
                                   : 'bg-white/[0.05] text-slate-300 hover:bg-white/[0.12]'
@@ -3708,19 +3708,19 @@ export default function MapView() {
                         <div className="grid grid-cols-2 gap-2">
                           <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
                             <span className="text-[11px] text-slate-400 uppercase font-bold block">Distance</span>
-                            <span className="text-emerald-400 font-black text-sm">{historyStats.distance} km</span>
+                            <span className="text-emerald-400 font-semibold text-sm">{historyStats.distance} km</span>
                           </div>
                           <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
                             <span className="text-[11px] text-slate-400 uppercase font-bold block">Vitesse Max</span>
-                            <span className="text-rose-400 font-black text-sm">{historyStats.maxSpeed} km/h</span>
+                            <span className="text-rose-400 font-semibold text-sm">{historyStats.maxSpeed} km/h</span>
                           </div>
                           <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
                             <span className="text-[11px] text-slate-400 uppercase font-bold block">Moyenne</span>
-                            <span className="text-amber-400 font-black text-sm">{historyStats.avgSpeed} km/h</span>
+                            <span className="text-amber-400 font-semibold text-sm">{historyStats.avgSpeed} km/h</span>
                           </div>
                           <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
                             <span className="text-[11px] text-slate-400 uppercase font-bold block">Arrêts</span>
-                            <span className="text-slate-300 font-black text-sm">{historyStats.stopCount}</span>
+                            <span className="text-slate-300 font-semibold text-sm">{historyStats.stopCount}</span>
                           </div>
                         </div>
 
@@ -3769,7 +3769,7 @@ export default function MapView() {
                             <span className="text-emerald-400 font-bold">
                               {Math.round(Number(historyPoints[playbackIndex]?.speed || 0))} km/h
                             </span>
-                            <span className="text-cyan-300 font-bold">
+                            <span className="text-emerald-400 font-bold">
                               {Math.round(playbackBearingRef.current)}°
                             </span>
                           </div>
@@ -3817,7 +3817,7 @@ export default function MapView() {
                                   a.click();
                                   URL.revokeObjectURL(url);
                                 }}
-                                className="bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-400/40 text-cyan-200 px-2 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"
+                                className="bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-slate-200 px-2 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"
                               >
                                 GPX
                               </button>
@@ -3841,7 +3841,7 @@ export default function MapView() {
 
                         {historyStopsList.length > 0 && (
                           <div className="bg-slate-950/75 p-3 rounded-2xl border border-white/[0.08] space-y-2">
-                            <p className="text-[11px] font-black uppercase text-slate-400">
+                            <p className="text-[11px] font-semibold uppercase text-slate-400">
                               Étapes & Arrêts numérotés ({historyStopsList.length})
                             </p>
                             <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
@@ -3855,7 +3855,7 @@ export default function MapView() {
                                 >
                                   <div className="flex items-center gap-2 min-w-0">
                                     <span
-                                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-black text-slate-950 shrink-0 ${
+                                      className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-semibold text-slate-950 shrink-0 ${
                                         wp.type === 'start'
                                           ? 'bg-emerald-400'
                                           : wp.type === 'end'
@@ -4085,7 +4085,7 @@ export default function MapView() {
                       {getPoiCategoryMeta(placingPoi.category).icon}
                     </span>
                     <div>
-                      <span className="text-emerald-300 block text-[11px] uppercase font-black">
+                      <span className="text-emerald-300 block text-[11px] uppercase font-semibold">
                         Mode Placement POI • {getPoiCategoryMeta(placingPoi.category).label}
                       </span>
                       <span>Cliquez sur la carte pour placer « {placingPoi.name} »</span>
@@ -4093,7 +4093,7 @@ export default function MapView() {
                     <button
                       type="button"
                       onClick={() => setPlacingPoi(null)}
-                      className="px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-200 text-[11px] font-black cursor-pointer"
+                      className="px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-200 text-[11px] font-semibold cursor-pointer"
                     >
                       Annuler
                     </button>
@@ -4103,7 +4103,7 @@ export default function MapView() {
                 {drawingGeofence && (
                   <>
                     <span
-                      className="w-4 h-4 rounded-full animate-ping shrink-0"
+                      className="w-4 h-4 rounded-full  shrink-0"
                       style={{ backgroundColor: drawingGeofence.color }}
                     />
                     <span>
@@ -4119,7 +4119,7 @@ export default function MapView() {
                       <button
                         type="button"
                         onClick={handleFinishDrawGeofence}
-                        className="px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-[11px] font-black cursor-pointer"
+                        className="px-3 py-1 rounded-full bg-emerald-500 text-slate-950 text-[11px] font-semibold cursor-pointer"
                       >
                         Terminer ({zonePoints.length})
                       </button>
@@ -4127,7 +4127,7 @@ export default function MapView() {
                     <button
                       type="button"
                       onClick={handleCancelDrawGeofence}
-                      className="px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-200 text-[11px] font-black cursor-pointer"
+                      className="px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-200 text-[11px] font-semibold cursor-pointer"
                     >
                       Annuler
                     </button>
@@ -4141,7 +4141,7 @@ export default function MapView() {
                     <button
                       type="button"
                       onClick={() => setPickingMissionPickup(false)}
-                      className="px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-200 text-[11px] font-black cursor-pointer"
+                      className="px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-200 text-[11px] font-semibold cursor-pointer"
                     >
                       Annuler
                     </button>
@@ -4161,9 +4161,9 @@ export default function MapView() {
                 onClick={() => focusRadarViolation(activeViolationBanner)}
                 className="absolute top-[76px] left-1/2 -translate-x-1/2 z-[1050] sftm-glass border-rose-500/60 bg-rose-950/75 rounded-2xl px-4 py-2.5 flex items-center gap-3 text-xs cursor-pointer "
               >
-                <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping shrink-0" />
+                <span className="w-3 h-3 rounded-full bg-rose-500  shrink-0" />
                 <div>
-                  <span className="font-black text-rose-200">
+                  <span className="font-semibold text-rose-200">
                     RADAR : {activeViolationBanner.vehicle_name} à {Math.round(activeViolationBanner.speed_kmh)} km/h
                   </span>
                   <span className="text-[11px] text-rose-300/90 block">
@@ -4227,7 +4227,7 @@ export default function MapView() {
                 onSubmit={handleSearchAddressOnMap}
                 className="absolute top-[76px] right-16 z-[1000] sftm-glass rounded-2xl p-2 flex items-center gap-2 w-72"
               >
-                <Search className="w-4 h-4 text-cyan-400 ml-1 shrink-0" />
+                <Search className="w-4 h-4 text-emerald-400 ml-1 shrink-0" />
                 <input
                   type="text"
                   value={mapAddressInput}
@@ -4237,7 +4237,7 @@ export default function MapView() {
                 />
                 <button
                   type="submit"
-                  className="px-2.5 py-1 rounded-xl bg-cyan-600 text-white text-[11px] font-bold cursor-pointer"
+                  className="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
                 >
                   Aller
                 </button>
@@ -4252,7 +4252,7 @@ export default function MapView() {
                 initial={{ opacity: 0, scale: 0.92 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.92 }}
-                className={`absolute top-[76px] ${activeTab ? 'md:left-[472px]' : 'md:left-[88px]'} left-3 z-[1000] w-80 sm:w-96 h-64 sftm-glass rounded-[24px] overflow-hidden flex flex-col`}
+                className={`absolute top-[76px] ${activeTab ? 'md:left-[472px]' : 'md:left-[88px]'} left-3 z-[1000] w-80 sm:w-96 h-64 sftm-glass rounded-2xl overflow-hidden flex flex-col`}
               >
                 <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between text-xs">
                   <span className="font-bold text-emerald-400 flex items-center gap-1.5 truncate">
@@ -4263,7 +4263,7 @@ export default function MapView() {
                       href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${streetViewCoords.lat},${streetViewCoords.lng}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-cyan-400 hover:text-cyan-300 p-1"
+                      className="text-emerald-400 hover:text-emerald-400 p-1"
                       title="Ouvrir plein écran Google Street View"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -4581,7 +4581,7 @@ export default function MapView() {
                   <button
                     type="button"
                     onClick={() => setDockMinimized((v) => !v)}
-                    className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-slate-300 hover:text-cyan-300 cursor-pointer"
+                    className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-slate-300 hover:text-emerald-400 cursor-pointer"
                     title={dockMinimized ? 'Déplier la barre Widgets' : 'Réduire la barre Widgets'}
                   >
                     {dockMinimized ? <ChevronRight className="w-3.5 h-3.5 -rotate-90" /> : <ChevronRight className="w-3.5 h-3.5 rotate-90" />}
@@ -4610,7 +4610,7 @@ export default function MapView() {
                 {dockMinimized ? (
                   <div className="flex items-center gap-3 pr-20 text-xs overflow-x-auto no-scrollbar">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-                    <strong className="text-white font-black truncate">{selectedVehicle.name}</strong>
+                    <strong className="text-white font-semibold truncate">{selectedVehicle.name}</strong>
                     <span className="text-emerald-400 font-mono font-bold shrink-0">{selectedVehicle.speed.toFixed(0)} km/h</span>
                     <span className={`text-[11px] font-bold shrink-0 ${selectedVehicle.ignition ? 'text-emerald-300' : 'text-rose-400'}`}>
                       ACC {selectedVehicle.ignition ? 'ON' : 'OFF'}
@@ -4627,7 +4627,7 @@ export default function MapView() {
                             <Car className="w-3.5 h-3.5" />
                           </div>
                           <div className="min-w-0">
-                            <h3 className="text-xs font-black text-white truncate leading-tight">{selectedVehicle.name}</h3>
+                            <h3 className="text-xs font-semibold text-white truncate leading-tight">{selectedVehicle.name}</h3>
                             <span className="text-[11px] text-slate-400 font-mono block truncate">
                               {selectedVehicle.license_plate || selectedVehicle.vehicleId.slice(0, 8)}
                             </span>
@@ -4650,7 +4650,7 @@ export default function MapView() {
                           </button>
                           <button
                             onClick={() => openSmartTab('sharing')}
-                            className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-cyan-300 hover:bg-slate-800 cursor-pointer"
+                            className="p-1 rounded-lg bg-slate-900/90 border border-white/[0.08] text-emerald-400 hover:bg-slate-800 cursor-pointer"
                             title="Partager"
                           >
                             <Share2 className="w-3 h-3" />
@@ -4661,7 +4661,7 @@ export default function MapView() {
                         <div className="bg-slate-950/75 px-2 py-1 rounded-xl border border-white/[0.06] flex items-center justify-between">
                           <div>
                             <span className="text-slate-500 block text-[11px] uppercase font-bold">Vitesse</span>
-                            <span className="text-emerald-400 font-black text-xs font-mono">
+                            <span className="text-emerald-400 font-semibold text-xs font-mono">
                               {selectedVehicle.speed.toFixed(0)} <span className="text-[11px]">km/h</span>
                             </span>
                           </div>
@@ -4693,11 +4693,11 @@ export default function MapView() {
                     {/* Col 3: Compact Commandes GPRS */}
                     {hudWidgets.gprs && (
                       <div className="min-w-[175px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1">
-                        <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
                           <Zap className="w-3 h-3 text-emerald-400" /> GPRS
                         </span>
                         {commandSentStatus ? (
-                          <div className="bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-[11px] p-1.5 rounded-xl text-center animate-pulse">
+                          <div className="bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-[11px] p-1.5 rounded-xl text-center ">
                             {commandSentStatus}
                           </div>
                         ) : (
@@ -4734,13 +4734,13 @@ export default function MapView() {
                     {/* Col 4: Compact Capteurs Pro */}
                     {hudWidgets.sensors && (
                       <div className="min-w-[148px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1 text-[11px]">
-                        <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                          <Cpu className="w-3 h-3 text-cyan-400" /> Capteurs
+                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                          <Cpu className="w-3 h-3 text-emerald-400" /> Capteurs
                         </span>
                         <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 bg-slate-950/70 px-2 py-1 rounded-xl border border-white/[0.06]">
                           <div>
                             <span className="text-[11px] text-slate-500 block">Fuel</span>
-                            <strong className="text-cyan-300 font-mono text-[11px]">{selectedVehicle.fuel_level ?? '--'} L</strong>
+                            <strong className="text-emerald-400 font-mono text-[11px]">{selectedVehicle.fuel_level ?? '--'} L</strong>
                           </div>
                           <div>
                             <span className="text-[11px] text-slate-500 block">Bat.</span>
@@ -4762,7 +4762,7 @@ export default function MapView() {
                     {hudWidgets.streetView && (
                       <div className="min-w-[190px] max-w-[215px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[11px] font-black text-amber-300 uppercase tracking-wider flex items-center gap-1">
+                          <span className="text-[11px] font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1">
                             <Compass className="w-3 h-3" /> Street View
                           </span>
                           <div className="flex items-center gap-1">
@@ -4798,7 +4798,7 @@ export default function MapView() {
                     {/* Col 6: Full-Width Localisation & Navigation */}
                     {hudWidgets.location && (
                       <div className="min-w-[200px] flex-1 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1 text-[11px]">
-                        <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
                           <MapPin className="w-3 h-3 text-emerald-400" /> Position • {Math.round(selectedVehicle.course || 0)}°
                         </span>
                         <div className="bg-slate-950/70 px-2.5 py-1.5 rounded-xl border border-white/[0.06] flex-1 flex flex-col justify-between gap-1">
@@ -4806,7 +4806,7 @@ export default function MapView() {
                             {selectedAddress || `${selectedVehicle.latitude.toFixed(5)}, ${selectedVehicle.longitude.toFixed(5)}`}
                           </p>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] font-mono text-cyan-300 truncate hidden xl:inline">
+                            <span className="text-[11px] font-mono text-emerald-400 truncate hidden xl:inline">
                               {selectedVehicle.latitude.toFixed(4)}, {selectedVehicle.longitude.toFixed(4)}
                             </span>
                             <a
@@ -4821,7 +4821,7 @@ export default function MapView() {
                               href={`https://waze.com/ul?ll=${selectedVehicle.latitude},${selectedVehicle.longitude}&navigate=yes`}
                               target="_blank"
                               rel="noreferrer"
-                              className="flex-1 text-center py-0.5 px-2 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[11px] font-bold hover:bg-cyan-500/25"
+                              className="flex-1 text-center py-0.5 px-2 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold hover:bg-emerald-500/25"
                             >
                               Waze
                             </a>
@@ -4833,7 +4833,7 @@ export default function MapView() {
                     {/* Col 7: Compact Chauffeur & Actions IA */}
                     {hudWidgets.driver && (
                       <div className="min-w-[145px] shrink-0 border-l border-white/[0.08] pl-2.5 flex flex-col justify-between gap-1 text-[11px]">
-                        <span className="text-[11px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
                           <Users className="w-3 h-3 text-purple-400" /> Actions IA
                         </span>
                         <div className="bg-slate-950/70 px-2 py-1 rounded-xl border border-white/[0.06] space-y-1">
@@ -4847,7 +4847,7 @@ export default function MapView() {
                             <button
                               type="button"
                               onClick={() => openSmartTab('history')}
-                              className="py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-[11px] font-bold cursor-pointer"
+                              className="py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold cursor-pointer"
                             >
                               Replay
                             </button>
@@ -4879,24 +4879,24 @@ export default function MapView() {
             exit={{ opacity: 0, y: -10 }}
             className="fixed top-[72px] left-1/2 -translate-x-1/2 z-[1150] sftm-glass border border-emerald-400/45 rounded-full px-3 py-1 flex items-center gap-2 shadow-xl"
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
-            <span className="text-[11px] font-black text-emerald-300 uppercase tracking-wide hidden sm:inline">
+            <span className="w-2 h-2 rounded-full bg-emerald-400  shrink-0" />
+            <span className="text-[11px] font-semibold text-emerald-300 uppercase tracking-wide hidden sm:inline">
               Suivi Live
             </span>
-            <span className="text-[11px] font-extrabold text-white whitespace-nowrap">
+            <span className="text-[11px] font-semibold text-white whitespace-nowrap">
               {activeVehicles[followOnlyVehicleId].name} •{' '}
               <span className="text-emerald-300 font-mono">
                 {activeVehicles[followOnlyVehicleId].speed.toFixed(1)} km/h
               </span>{' '}
               •{' '}
-              <span className="text-cyan-300 font-mono">
+              <span className="text-emerald-400 font-mono">
                 {Math.round(activeVehicles[followOnlyVehicleId].course || 0)}°
               </span>
             </span>
             <button
               type="button"
               onClick={stopLiveFollow}
-              className="px-2.5 py-0.5 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 text-rose-200 text-[11px] font-extrabold cursor-pointer transition-all whitespace-nowrap"
+              className="px-2.5 py-0.5 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/45 text-rose-200 text-[11px] font-semibold cursor-pointer transition-all whitespace-nowrap"
             >
               Quitter
             </button>
@@ -4921,7 +4921,7 @@ export default function MapView() {
 
       {/* ─── IMPERSONATION RETURN BANNER (WHEN LOGGED IN AS CLIENT) ─────────── */}
       {impersonatingName && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[2700] bg-amber-500 text-slate-950 px-4 py-2 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-black">
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[2700] bg-amber-500 text-slate-950 px-4 py-2 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-semibold">
           <span> Connecté en tant que : {impersonatingName}</span>
           <button
             type="button"
@@ -4997,7 +4997,7 @@ export default function MapView() {
             >
               <div className="p-5 border-b border-slate-800 bg-slate-950/60 flex justify-between items-center">
                 <div>
-                  <h3 className="text-sm font-extrabold text-slate-100 flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
                     <Cpu className="w-4 h-4 text-emerald-400" /> Assistant d&apos;Activation SFTMGPS
                   </h3>
                   <p className="text-[11px] text-slate-400">Ajouter & Activer un Véhicule et Boîtier GPS</p>
@@ -5216,7 +5216,7 @@ export default function MapView() {
                     <ShieldAlert className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-black text-white tracking-tight">
+                    <h3 className="text-sm font-semibold text-white tracking-tight">
                       Confirmation — Coupure Moteur
                     </h3>
                     <p className="text-[11px] text-rose-300/80">
@@ -5236,7 +5236,7 @@ export default function MapView() {
                 <div className="bg-slate-950/70 border border-white/[0.08] rounded-xl p-3 flex items-center justify-between">
                   <div>
                     <span className="text-[11px] text-slate-400 uppercase font-bold block">Véhicule cible</span>
-                    <strong className="text-sm text-white font-black">{selectedVehicle.name}</strong>
+                    <strong className="text-sm text-white font-semibold">{selectedVehicle.name}</strong>
                     {((selectedVehicle as any).license_plate || (selectedVehicle as any).plate) && (
                       <span className="ml-2 text-[11px] font-mono text-slate-400">
                         {(selectedVehicle as any).license_plate || (selectedVehicle as any).plate}
@@ -5246,7 +5246,7 @@ export default function MapView() {
                   <div className="text-right">
                     <span className="text-[11px] text-slate-400 uppercase font-bold block">Vitesse actuelle</span>
                     <strong
-                      className={`text-sm font-mono font-black ${
+                      className={`text-sm font-mono font-semibold ${
                         (selectedVehicle.speed ?? 0) > 5 ? 'text-rose-400' : 'text-emerald-400'
                       }`}
                     >
@@ -5283,7 +5283,7 @@ export default function MapView() {
                     setPendingEngineCut(false);
                     handleSendCommand('Couper Moteur', 'engine_stop', 'RELAY,1#');
                   }}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs cursor-pointer inline-flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs cursor-pointer inline-flex items-center gap-1.5"
                 >
                   <Power className="w-3.5 h-3.5" />
                   Confirmer la coupure

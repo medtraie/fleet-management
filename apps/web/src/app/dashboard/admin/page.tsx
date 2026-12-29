@@ -293,13 +293,13 @@ export default function SuperAdminPanelPage() {
       <aside className="md:w-64 bg-[#070d1b] border-b md:border-b-0 md:border-r border-white/[0.08] flex flex-col shrink-0">
         <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-slate-950 font-black">
+            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-slate-950 font-semibold">
               <Radio className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-black text-white tracking-tight">SFTMGPS</span>
-                <span className="text-[11px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 uppercase">
+                <span className="font-semibold text-white tracking-tight">SFTMGPS</span>
+                <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 uppercase">
                   {me?.isSuperAdmin ? 'Super Admin' : 'Revendeur'}
                 </span>
               </div>
@@ -327,7 +327,7 @@ export default function SuperAdminPanelPage() {
             }`}
           >
             <span className="flex items-center gap-2.5">
-              <Users className="w-4 h-4 text-cyan-400" /> Clients &amp; Revendeurs
+              <Users className="w-4 h-4 text-emerald-400" /> Clients &amp; Revendeurs
             </span>
             <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[11px] font-mono">
               {accounts.length}
@@ -407,7 +407,7 @@ export default function SuperAdminPanelPage() {
         <header className="px-6 py-4 border-b border-white/[0.08] bg-[#060b16] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-5 h-5 text-emerald-400" />
-            <h1 className="text-base font-black text-white">
+            <h1 className="text-base font-semibold text-white">
               {tab === 'clients' && 'Clients, Revendeurs & Sous-Revendeurs'}
               {tab === 'objects' && 'Objects & Appareils GPS (Toute la hiérarchie)'}
               {tab === 'settings' && 'Settings Serveur & Politique SaaS (Super Admin)'}
@@ -489,7 +489,7 @@ export default function SuperAdminPanelPage() {
                     <button
                       type="button"
                       onClick={() => setShowAddMenu((v) => !v)}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-600 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-lg"
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 text-slate-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer shadow-lg"
                     >
                       <Plus className="w-4 h-4" /> Nouveau
                     </button>
@@ -511,9 +511,9 @@ export default function SuperAdminPanelPage() {
                             setShowAddMenu(false);
                             setShowAddDeviceModal(true);
                           }}
-                          className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-100 hover:bg-cyan-500/15 flex items-center gap-2 cursor-pointer"
+                          className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-100 hover:bg-emerald-500/15 flex items-center gap-2 cursor-pointer"
                         >
-                          <Navigation className="w-4 h-4 text-cyan-400" /> Add new device
+                          <Navigation className="w-4 h-4 text-emerald-400" /> Add new device
                         </button>
                       </div>
                     )}
@@ -550,7 +550,7 @@ export default function SuperAdminPanelPage() {
                           <tr key={acc.id} className="hover:bg-white/[0.02]">
                             <td className="px-4 py-3">
                               <span
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black ${
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
                                   isSuspended
                                     ? 'bg-rose-500/20 text-rose-300'
                                     : 'bg-emerald-500/20 text-emerald-300'
@@ -563,13 +563,13 @@ export default function SuperAdminPanelPage() {
                               <div className="font-bold text-white">{acc.admin_email || '—'}</div>
                               <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
                                 <span>{acc.name}</span>
-                                <span className="px-1.5 py-0.2 rounded bg-white/[0.07] text-cyan-300 font-bold uppercase text-[11px]">
+                                <span className="px-1.5 py-0.2 rounded bg-white/[0.07] text-emerald-400 font-bold uppercase text-[11px]">
                                   {acc.account_type}
                                 </span>
                               </div>
                             </td>
                             <td className="px-4 py-3 text-slate-300">{acc.parent_name || '—'}</td>
-                            <td className="px-4 py-3 font-mono font-bold text-cyan-300">{acc.used_devices}</td>
+                            <td className="px-4 py-3 font-mono font-bold text-emerald-400">{acc.used_devices}</td>
                             <td className="px-4 py-3 font-mono font-bold text-white">{acc.max_devices}</td>
                             <td className="px-4 py-3 font-mono text-slate-300">{fmtDateTime(acc.expires_at)}</td>
                             <td className="px-4 py-3 font-mono text-slate-400">{fmtDateTime(acc.last_login_at)}</td>
@@ -579,7 +579,7 @@ export default function SuperAdminPanelPage() {
                                   type="button"
                                   onClick={() => handleImpersonate(acc)}
                                   title="Login as (Se connecter au compte)"
-                                  className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                  className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                                 >
                                   <LogIn className="w-3 h-3" /> Login
                                 </button>
@@ -671,7 +671,7 @@ export default function SuperAdminPanelPage() {
                 <button
                   type="button"
                   onClick={() => setShowAddDeviceModal(true)}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" /> Add new device
                 </button>
@@ -703,7 +703,7 @@ export default function SuperAdminPanelPage() {
                         <td className="px-4 py-3 font-bold text-white">
                           {o.name} <span className="text-slate-400 font-normal">({o.license_plate})</span>
                         </td>
-                        <td className="px-4 py-3 font-mono text-cyan-300">{o.imei}</td>
+                        <td className="px-4 py-3 font-mono text-emerald-400">{o.imei}</td>
                         <td className="px-4 py-3 text-slate-300">{o.model}</td>
                         <td className="px-4 py-3">
                           <div className="text-slate-200 font-semibold">{o.owner_name}</div>
@@ -722,7 +722,7 @@ export default function SuperAdminPanelPage() {
           {tab === 'settings' && me?.isSuperAdmin && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-5 rounded-2xl bg-[#081020] border border-white/[0.08] space-y-3">
-                <h3 className="text-xs font-black text-emerald-300 uppercase">Politique Globale SaaS &amp; Facturation</h3>
+                <h3 className="text-xs font-semibold text-emerald-300 uppercase">Politique Globale SaaS &amp; Facturation</h3>
                 <p className="text-xs text-slate-300">
                   Mode actif : <strong className="text-emerald-400">Facturation Manuelle Hors-Ligne</strong> (Virement / Espèces / Chèque — Stripe &amp; CMI désactivés).
                 </p>
@@ -734,7 +734,7 @@ export default function SuperAdminPanelPage() {
                 </p>
               </div>
               <div className="p-5 rounded-2xl bg-[#081020] border border-white/[0.08] space-y-3">
-                <h3 className="text-xs font-black text-cyan-300 uppercase">Serveur GPS &amp; Ports Actifs</h3>
+                <h3 className="text-xs font-semibold text-emerald-400 uppercase">Serveur GPS &amp; Ports Actifs</h3>
                 <p className="text-xs text-slate-300 font-mono">Serveur IP : 212.56.41.133</p>
                 <p className="text-xs text-slate-300 font-mono">Domaine HTTPS : 212.56.41.133.sslip.io</p>
                 <p className="text-xs text-slate-300 font-mono">Ports TCP GPS : 5001 (GT06), 5002 (Teltonika), 5003 (TK103/Coban)</p>
@@ -762,7 +762,7 @@ export default function SuperAdminPanelPage() {
                       loadAll();
                     }
                   }}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Zap className="w-4 h-4" /> Optimiser &amp; Accélérer Serveur
                 </button>
@@ -770,8 +770,8 @@ export default function SuperAdminPanelPage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="p-4 rounded-2xl bg-[#081020] border border-white/[0.08] space-y-2">
                   <div className="flex justify-between text-xs font-bold">
-                    <span className="flex items-center gap-1.5"><Cpu className="w-4 h-4 text-cyan-400" /> CPU</span>
-                    <span className="font-mono text-cyan-300">{health?.cpu?.usagePct ?? 0}%</span>
+                    <span className="flex items-center gap-1.5"><Cpu className="w-4 h-4 text-emerald-400" /> CPU</span>
+                    <span className="font-mono text-emerald-400">{health?.cpu?.usagePct ?? 0}%</span>
                   </div>
                   <p className="text-[11px] text-slate-400">{health?.cpu?.cores ?? 0} cœurs • Load {health?.cpu?.load1m ?? 0}</p>
                 </div>
@@ -814,7 +814,7 @@ export default function SuperAdminPanelPage() {
                     <tr key={`${l.email}-${idx}`}>
                       <td className="px-4 py-3 font-bold text-white">{l.email}</td>
                       <td className="px-4 py-3 text-slate-300">{l.tenant_name}</td>
-                      <td className="px-4 py-3 uppercase text-[11px] font-bold text-cyan-300">{l.account_type}</td>
+                      <td className="px-4 py-3 uppercase text-[11px] font-bold text-emerald-400">{l.account_type}</td>
                       <td className="px-4 py-3 uppercase text-[11px] font-bold text-emerald-300">{l.status}</td>
                       <td className="px-4 py-3 font-mono text-slate-300">{fmtDateTime(l.last_login_at)}</td>
                       <td className="px-4 py-3 font-mono text-slate-500">{fmtDateTime(l.created_at)}</td>
@@ -835,7 +835,7 @@ export default function SuperAdminPanelPage() {
             className="w-full max-w-xl bg-[#081020] border border-white/[0.12] rounded-3xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex justify-between items-center">
-              <h3 className="text-sm font-black text-white">Add new user (Revendeur / Client)</h3>
+              <h3 className="text-sm font-semibold text-white">Add new user (Revendeur / Client)</h3>
               <button type="button" onClick={() => setShowAddUserModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
@@ -933,7 +933,7 @@ export default function SuperAdminPanelPage() {
               <button type="button" onClick={() => setShowAddUserModal(false)} className="px-4 py-2 rounded-xl bg-white/[0.06] text-xs font-bold cursor-pointer">
                 Annuler
               </button>
-              <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs cursor-pointer">
+              <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-xs cursor-pointer">
                 Créer le compte
               </button>
             </div>
@@ -949,7 +949,7 @@ export default function SuperAdminPanelPage() {
             className="w-full max-w-lg bg-[#081020] border border-white/[0.12] rounded-3xl p-6 space-y-4"
           >
             <div className="flex justify-between items-center">
-              <h3 className="text-sm font-black text-white">Add new device (Assigner un boîtier GPS)</h3>
+              <h3 className="text-sm font-semibold text-white">Add new device (Assigner un boîtier GPS)</h3>
               <button type="button" onClick={() => setShowAddDeviceModal(false)} className="text-slate-400 hover:text-white cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
@@ -1000,7 +1000,7 @@ export default function SuperAdminPanelPage() {
               <button type="button" onClick={() => setShowAddDeviceModal(false)} className="px-4 py-2 rounded-xl bg-white/[0.06] text-xs font-bold cursor-pointer">
                 Annuler
               </button>
-              <button type="submit" className="px-5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-black text-xs cursor-pointer">
+              <button type="submit" className="px-5 py-2 rounded-xl bg-cyan-500 text-slate-950 font-semibold text-xs cursor-pointer">
                 Ajouter Appareil
               </button>
             </div>
@@ -1016,7 +1016,7 @@ export default function SuperAdminPanelPage() {
             className="w-full max-w-2xl bg-[#081020] border border-white/[0.12] rounded-3xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex justify-between items-center">
-              <h3 className="text-sm font-black text-white">
+              <h3 className="text-sm font-semibold text-white">
                 Modifier « {editingAccount.name} » ({editingAccount.admin_email})
               </h3>
               <button type="button" onClick={() => setEditingAccount(null)} className="text-slate-400 hover:text-white cursor-pointer">
@@ -1056,7 +1056,7 @@ export default function SuperAdminPanelPage() {
 
             {/* Per-Client Module Permissions (GPSWOX Permissions Matrix) */}
             <div className="space-y-2">
-              <p className="text-[11px] font-black text-emerald-300 uppercase">
+              <p className="text-[11px] font-semibold text-emerald-300 uppercase">
                 Permissions Modules pour ce compte (Afficher / Masquer)
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
@@ -1090,7 +1090,7 @@ export default function SuperAdminPanelPage() {
               <button type="button" onClick={() => setEditingAccount(null)} className="px-4 py-2 rounded-xl bg-white/[0.06] text-xs font-bold cursor-pointer">
                 Annuler
               </button>
-              <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs cursor-pointer">
+              <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-semibold text-xs cursor-pointer">
                 Enregistrer les permissions
               </button>
             </div>

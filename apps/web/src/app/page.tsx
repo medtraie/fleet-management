@@ -25,7 +25,7 @@ export default function Home() {
 
       {/* Hero Section */}
       <main className="flex-1 flex flex-col items-center justify-center text-center px-4 py-20 max-w-4xl mx-auto">
-        <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight bg-gradient-to-r from-slate-100 to-slate-400 text-slate-100">
+        <h1 className="text-4xl md:text-6xl font-semibold tracking-tight bg-gradient-to-r from-slate-100 to-slate-400 text-slate-100">
           Gestion de Flotte GPS <span className="text-emerald-500">Nouvelle Génération</span>
         </h1>
         <p className="mt-6 text-lg text-slate-400 max-w-2xl leading-relaxed">

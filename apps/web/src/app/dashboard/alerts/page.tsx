@@ -143,7 +143,7 @@ export default function AlertsPage() {
                       <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium border ${
                         alert.resolved
                           ? 'bg-emerald-950/50 text-emerald-300 border-emerald-800'
-                          : 'bg-red-950/50 text-red-300 border-red-800 animate-pulse'
+                          : 'bg-red-950/50 text-red-300 border-red-800 '
                       }`}>
                         {alert.resolved ? 'Résolue' : 'Active'}
                       </span>

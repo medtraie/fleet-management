@@ -1,0 +1,83 @@
+name: Build SFTM Driver Mobile (Android APK & iOS Sync)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/driver-android/**'
+      - 'apps/web/src/app/driver/**'
+      - 'apps/web/src/lib/capacitor-bridge.ts'
+
+jobs:
+  build-android-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/driver-android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies & initialize Android project
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Inject GPS & Camera permissions into AndroidManifest.xml
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "ACCESS_FINE_LOCATION" "$MANIFEST"; then
+            sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />|' "$MANIFEST"
+          fi
+
+      - name: Assemble Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload SFTM-Driver-debug.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: SFTM-Driver-Android-APK
+          path: apps/driver-android/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+  verify-ios-project:
+    name: Verify iOS Capacitor Project
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/driver-android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies & sync iOS project
+        run: |
+          npm install
+          npx cap add ios
+          npx cap sync ios
+          ls -la ios/App

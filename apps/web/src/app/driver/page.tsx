@@ -3,6 +3,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import {
+  acquireWakeLock,
+  captureNativePhoto,
+  getNativePlatform,
+  initNativeShell,
+  isNativeApp,
+  NativePlatform,
+  openExternalNavigation,
+  subscribeNativeNetwork,
+  triggerHaptic,
+  watchNativePosition,
+} from '../../lib/capacitor-bridge';
+import {
   Smartphone,
   ClipboardCheck,
   FileSignature,
@@ -63,9 +75,10 @@ export default function DriverPwaPage() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [accessInfo, setAccessInfo] = useState<DriverAccessInfo | null>(null);
 
-  // ─── PWA Install & Environment State ───────────────────────────────────────
+  // ─── PWA / Native iOS & Android Environment State ──────────────────────────
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [nativePlatform, setNativePlatform] = useState<NativePlatform>('web');
   const [isSecureHttps, setIsSecureHttps] = useState(true);
   const [showInstallModal, setShowInstallModal] = useState(false);
 
@@ -185,12 +198,16 @@ export default function DriverPwaPage() {
     [token],
   );
 
-  // ─── Register Service Worker & Capture PWA Install Prompt ──────────────────
+  // ─── Register Service Worker, Init Native iOS/Android Shell & Capture Install Prompt ──
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    initNativeShell();
+    const plat = getNativePlatform();
+    setNativePlatform(plat);
     setIsSecureHttps(window.isSecureContext);
     const standalone =
+      isNativeApp() ||
       window.matchMedia?.('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true;
     setIsInstalled(standalone);
@@ -462,44 +479,51 @@ export default function DriverPwaPage() {
   );
 
   useEffect(() => {
-    if (!token || typeof navigator === 'undefined' || !navigator.geolocation) return;
+    if (!token || typeof window === 'undefined') return;
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setCoords({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          speedKmh: Math.max(0, Math.round((pos.coords.speed || 0) * 3.6)),
-          heading: Math.round(pos.coords.heading || 0),
-          accuracy: Math.round(pos.coords.accuracy || 0),
-        });
-      },
-      () => {},
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setCoords({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            speedKmh: Math.max(0, Math.round((pos.coords.speed || 0) * 3.6)),
+            heading: Math.round(pos.coords.heading || 0),
+            accuracy: Math.round(pos.coords.accuracy || 0),
+          });
+        },
+        () => {},
+        { enableHighAccuracy: true, timeout: 10000 },
+      );
+    }
 
     if (!liveTrackerOn) return;
 
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const speedKmh = Math.max(0, Math.round((pos.coords.speed || 0) * 3.6));
-        const heading = Math.round(pos.coords.heading || 0);
-        const accuracy = Math.round(pos.coords.accuracy || 0);
-        setCoords({ lat, lng, speedKmh, heading, accuracy });
+    let releaseWakeLock: (() => void) | null = null;
+    acquireWakeLock().then((rel) => {
+      releaseWakeLock = rel;
+    });
 
-        const now = Date.now();
-        if (now - lastGpsPushRef.current >= 8000) {
-          lastGpsPushRef.current = now;
-          pushGpsToServer(lat, lng, speedKmh, heading, accuracy);
-        }
-      },
-      () => {},
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 },
-    );
+    const stopWatch = watchNativePosition((pos) => {
+      setCoords({
+        lat: pos.lat,
+        lng: pos.lng,
+        speedKmh: pos.speedKmh,
+        heading: pos.heading,
+        accuracy: pos.accuracy,
+      });
 
-    return () => navigator.geolocation.clearWatch(watchId);
+      const now = Date.now();
+      if (now - lastGpsPushRef.current >= 8000) {
+        lastGpsPushRef.current = now;
+        pushGpsToServer(pos.lat, pos.lng, pos.speedKmh, pos.heading, pos.accuracy);
+      }
+    });
+
+    return () => {
+      stopWatch();
+      releaseWakeLock?.();
+    };
   }, [token, liveTrackerOn, pushGpsToServer]);
 
   // ─── Handlers: Install, Login, Logout, SOS, Chat ───────────────────────────
@@ -599,17 +623,10 @@ export default function DriverPwaPage() {
         if (Array.isArray(parsed)) setOfflineQueue(parsed);
       }
     } catch {}
-    const onOnline = () => {
-      setIsOnline(true);
-      flushOfflineQueue();
-    };
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
+    return subscribeNativeNetwork((connected) => {
+      setIsOnline(connected);
+      if (connected) flushOfflineQueue();
+    });
   }, [flushOfflineQueue]);
 
   useEffect(() => {
@@ -619,6 +636,7 @@ export default function DriverPwaPage() {
   }, [token, isOnline, offlineQueue.length, flushOfflineQueue]);
 
   const updateMissionStatus = async (taskId: string, status: string, label: string) => {
+    triggerHaptic('medium');
     const path = `/api/v1/fleet-tools/tasks/${taskId}/status`;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       enqueueOffline(path, 'PUT', { status }, `Statut: ${label}`);
@@ -648,6 +666,7 @@ export default function DriverPwaPage() {
 
   const handleTriggerSos = async () => {
     setSosSending(true);
+    triggerHaptic('heavy');
     try {
       const r = await fetch(`${apiUrl}/api/v1/fleet-intel/driver-sos`, {
         method: 'POST',
@@ -656,15 +675,13 @@ export default function DriverPwaPage() {
           vehicle_id: vehicleId,
           latitude: coords.lat,
           longitude: coords.lng,
-          message: 'Alerte SOS envoyée depuis SFTM Driver Android PWA',
+          message: `Alerte SOS envoyée depuis SFTM Driver (${nativePlatform.toUpperCase()})`,
         }),
       });
       if (r.ok) {
         setSosConfirm(false);
-        try {
-          navigator.vibrate?.([200, 100, 200]);
-        } catch {}
-        say('🆘 Alerte SOS critique envoyée au centre & WhatsApp !');
+        triggerHaptic('error');
+        say('Alerte SOS critique envoyée au centre & WhatsApp.');
       } else {
         say('Erreur lors de l’envoi SOS.', 'err');
       }
@@ -1347,10 +1364,14 @@ export default function DriverPwaPage() {
               {!sosConfirm ? (
                 <button
                   type="button"
-                  onClick={() => setSosConfirm(true)}
-                  className="w-full py-3 rounded-2xl bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/50 text-rose-100 font-black text-xs active:scale-95 transition"
+                  onClick={() => {
+                    triggerHaptic('warning');
+                    setSosConfirm(true);
+                  }}
+                  className="w-full py-3 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-100 font-semibold text-xs active:scale-95 transition flex items-center justify-center gap-2"
                 >
-                  🆘 DÉCLENCHER ALERTE SOS
+                  <ShieldAlert className="w-4 h-4 text-rose-300" />
+                  DÉCLENCHER ALERTE SOS
                 </button>
               ) : (
                 <div className="flex gap-2">
@@ -1529,25 +1550,46 @@ export default function DriverPwaPage() {
                         </div>
                       )}
 
-                      <div className="grid grid-cols-2 gap-2 pt-0.5">
-                        <a
-                          href={`https://www.google.com/maps/dir/?api=1&destination=${navQuery}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="py-2.5 rounded-2xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 font-bold text-[11px] flex items-center justify-center gap-1 active:scale-95"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" /> Naviguer GPS
-                        </a>
+                      <div className="grid grid-cols-3 gap-1.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => {
+                            triggerHaptic('light');
+                            openExternalNavigation('google', {
+                              lat: t.dest_lat ? Number(t.dest_lat) : undefined,
+                              lng: t.dest_lng ? Number(t.dest_lng) : undefined,
+                              address: destAddr || t.title,
+                            });
+                          }}
+                          className="py-2.5 rounded-xl bg-slate-800/90 border border-white/[0.1] text-slate-200 font-medium text-[11px] flex items-center justify-center gap-1 active:scale-95"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-emerald-400" /> Maps
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('light');
+                            openExternalNavigation('waze', {
+                              lat: t.dest_lat ? Number(t.dest_lat) : undefined,
+                              lng: t.dest_lng ? Number(t.dest_lng) : undefined,
+                              address: destAddr || t.title,
+                            });
+                          }}
+                          className="py-2.5 rounded-xl bg-slate-800/90 border border-white/[0.1] text-slate-200 font-medium text-[11px] flex items-center justify-center gap-1 active:scale-95"
+                        >
+                          <Navigation className="w-3.5 h-3.5 text-sky-400" /> Waze
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic('medium');
                             setSelectedTaskId(t.id);
                             if (t.notes && !podNotes) setPodNotes(t.notes);
                             setTab('epod');
                           }}
-                          className="py-2.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 font-bold text-[11px] active:scale-95"
+                          className="py-2.5 rounded-xl bg-emerald-600 text-white font-semibold text-[11px] active:scale-95"
                         >
-                           Livrer &amp; e-POD
+                          Livrer e-POD
                         </button>
                       </div>
                     </div>
@@ -1735,9 +1777,27 @@ export default function DriverPwaPage() {
                 />
               </div>
 
+              {nativePlatform !== 'web' ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    triggerHaptic('light');
+                    const captured = await captureNativePhoto();
+                    if (captured) {
+                      setPhoto(captured);
+                      triggerHaptic('success');
+                      say('Photo capturée avec la caméra native.');
+                    }
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-slate-800/90 border border-white/[0.1] text-slate-100 font-semibold cursor-pointer active:scale-95"
+                >
+                  <Camera className="w-4 h-4 text-emerald-400" />
+                  <span>{photo ? 'Photo jointe (Reprendre)' : 'Prendre une photo (Caméra native)'}</span>
+                </button>
+              ) : (
               <label className="flex items-center justify-center gap-2 py-3 px-3 rounded-2xl bg-white/[0.05] border border-white/[0.1] text-slate-200 font-bold cursor-pointer active:scale-95">
-                <Camera className="w-4 h-4 text-cyan-300" />
-                <span>{photo ? 'Photo jointe  (Changer)' : 'Prendre une photo du colis'}</span>
+                <Camera className="w-4 h-4 text-emerald-400" />
+                <span>{photo ? 'Photo jointe (Changer)' : 'Prendre une photo du colis'}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -1771,6 +1831,7 @@ export default function DriverPwaPage() {
                   className="hidden"
                 />
               </label>
+              )}
 
               {photo && (
                 <img
@@ -1790,7 +1851,7 @@ export default function DriverPwaPage() {
               <button
                 type="submit"
                 disabled={podSubmitting}
-                className="w-full py-3.5 rounded-2xl bg-emerald-600 text-slate-950 font-black shadow-lg active:scale-95 disabled:opacity-50"
+                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold active:scale-95 disabled:opacity-50 transition-colors"
               >
                 {podSubmitting ? 'Transmission...' : 'Valider & Envoyer e-POD'}
               </button>

@@ -8,14 +8,39 @@ const config: CapacitorConfig = {
     url: 'https://212.56.41.133.sslip.io/driver',
     cleartext: false,
     androidScheme: 'https',
+    iosScheme: 'https',
   },
   android: {
     allowMixedContent: false,
-    backgroundColor: '#050811',
+    backgroundColor: '#090d16',
+    captureInput: true,
+    webContentsDebuggingEnabled: false,
+  },
+  ios: {
+    backgroundColor: '#090d16',
+    contentInset: 'automatic',
+    allowsLinkPreview: false,
+    preferredContentMode: 'mobile',
+    scrollEnabled: true,
   },
   plugins: {
+    SplashScreen: {
+      launchShowDuration: 1200,
+      launchAutoHide: true,
+      backgroundColor: '#090d16',
+      showSpinner: false,
+      androidScaleType: 'CENTER_CROP',
+    },
+    StatusBar: {
+      style: 'DARK',
+      backgroundColor: '#090d16',
+      overlaysWebView: false,
+    },
     Geolocation: {
       enableHighAccuracy: true,
+    },
+    Camera: {
+      presentationStyle: 'fullscreen',
     },
   },
 };

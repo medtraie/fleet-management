@@ -1,17 +1,30 @@
 {
-  "name": "sftm-driver-android",
-  "version": "1.0.0",
+  "name": "sftm-driver-mobile",
+  "version": "2.0.0",
   "private": true,
-  "description": "Capacitor Android wrapper for SFTM Driver OS (212.56.41.133.sslip.io/driver)",
+  "description": "SFTM Driver Native iOS & Android App (Capacitor 6) wrapping SFTMGPS Driver OS",
   "scripts": {
-    "cap:sync": "npx cap sync android",
-    "cap:build": "npx cap copy android && cd android && ./gradlew assembleDebug"
+    "cap:add:android": "npx cap add android",
+    "cap:add:ios": "npx cap add ios",
+    "cap:sync": "npx cap sync",
+    "cap:sync:android": "npx cap sync android",
+    "cap:sync:ios": "npx cap sync ios",
+    "cap:open:android": "npx cap open android",
+    "cap:open:ios": "npx cap open ios",
+    "cap:build:android": "npx cap sync android && cd android && ./gradlew assembleDebug",
+    "cap:release:android": "npx cap sync android && cd android && ./gradlew bundleRelease"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",
+    "@capacitor/app": "^6.0.2",
+    "@capacitor/camera": "^6.1.0",
     "@capacitor/core": "^6.2.0",
     "@capacitor/geolocation": "^6.0.1",
-    "@capacitor/network": "^6.0.3"
+    "@capacitor/haptics": "^6.0.2",
+    "@capacitor/ios": "^6.2.0",
+    "@capacitor/network": "^6.0.3",
+    "@capacitor/splash-screen": "^6.0.3",
+    "@capacitor/status-bar": "^6.0.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.0"

@@ -993,7 +993,7 @@ export default function DriverPwaPage() {
             {!isInstalled && (
               <div className="space-y-2">
                 <a
-                  href="/api/download/driver-apk"
+                  href="/download/driver-apk"
                   download="SFTM-Driver.apk"
                   className="w-full py-3 rounded-2xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-semibold text-emerald-200 flex items-center justify-center gap-2 active:scale-[0.98] transition"
                 >

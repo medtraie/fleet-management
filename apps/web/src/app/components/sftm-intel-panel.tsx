@@ -5960,7 +5960,7 @@ export function SftmIntelPanel({
                   Copier Lien Web
                 </button>
                 <a
-                  href="/api/download/driver-apk"
+                  href="/download/driver-apk"
                   download="SFTM-Driver.apk"
                   className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-emerald-500/35 text-emerald-300 font-semibold flex items-center justify-center gap-1.5 text-xs"
                 >
@@ -5971,8 +5971,8 @@ export function SftmIntelPanel({
                   onClick={() => {
                     const url =
                       typeof window !== 'undefined'
-                        ? `${window.location.origin}/api/download/driver-apk`
-                        : '/api/download/driver-apk';
+                        ? `${window.location.origin}/download/driver-apk`
+                        : '/download/driver-apk';
                     navigator.clipboard?.writeText(url);
                     say('Lien direct SFTM-Driver.apk copié !');
                   }}

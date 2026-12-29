@@ -1950,9 +1950,115 @@ export function SftmIntelPanel({
               brand: 'OsmAnd / Traccar Client',
               models: 'Smartphone Android / iOS',
               protocol: 'OsmAnd HTTP',
-              port: '5001',
+              port: '6012 (ou 5001)',
               commands: [
-                { cmd: `http://${serverIp}:${serverPort}/?id=IMEI_MOBILE`, desc: 'URL Serveur à saisir dans Traccar Client / OsmAnd.' },
+                { cmd: `http://${serverIp}:6012/?id=IMEI_MOBILE`, desc: 'URL Serveur (Port dédié 6012) pour Traccar Client / OsmAnd.' },
+              ],
+            },
+            wialon_ips: {
+              brand: 'Wialon IPS v2.0 (Universel)',
+              models: '500+ modèles (Navtelecom, Arnavi, BCE, Omnicomm)',
+              protocol: 'Wialon IPS v2.0 ASCII (#L#/#D#) + Multi-Capteurs',
+              port: '6013 (ou 5001)',
+              commands: [
+                { cmd: `SERVER ${serverIp}:6013`, desc: 'Port dédié Wialon IPS v2.0 (Carburant LLS, Temp, OBD, iButton).' },
+                { cmd: `APN ${apn}`, desc: 'Configure l’APN SIM opérateur.' },
+              ],
+            },
+            galileosky: {
+              brand: 'GalileoSky (Poids Lourds / CANBUS)',
+              models: 'GalileoSky 7x, Base Block, Pro, 10x',
+              protocol: 'GalileoSky Binary TLV + J1939 + LLS',
+              port: '6014 (ou 5001)',
+              commands: [
+                { cmd: `Serverip 0,${serverIp},6014`, desc: 'Connecte GalileoSky au port dédié 6014 (CANBUS, LLS, iButton).' },
+                { cmd: `APN ${apn}`, desc: 'Configure l’APN SIM.' },
+                { cmd: `Reset`, desc: 'Redémarre le boîtier GalileoSky.' },
+              ],
+            },
+            eelink: {
+              brand: 'Eelink (Chaîne Froid & Flotte)',
+              models: 'TK119, GPT12, K9, GPT45',
+              protocol: 'Eelink Binary 0x67 0x67 + Température',
+              port: '6015 (ou 5001)',
+              commands: [
+                { cmd: `SERVER,${serverIp},6015#`, desc: 'Pointe le boîtier Eelink vers le port dédié 6015.' },
+                { cmd: `APN,${apn}#`, desc: 'Configure l’APN opérateur.' },
+                { cmd: `TIMER,20#`, desc: 'Intervalle d’envoi GPS 20 secondes.' },
+              ],
+            },
+            topflytech: {
+              brand: 'Topflytech (BLE Temp & Carburant)',
+              models: 'TLW1, TLD1, TLP1, TLD2-D (OBD)',
+              protocol: 'Topflytech Binary 0x25/0x27 + Capteurs BLE',
+              port: '6016 (ou 5001)',
+              commands: [
+                { cmd: `IP,0000,${serverIp},6016#`, desc: 'Configure l’IP et le port dédié 6016 Topflytech.' },
+                { cmd: `APN,0000,${apn}#`, desc: 'Configure l’APN SIM.' },
+                { cmd: `TIMER,0000,20:300:0:0#`, desc: 'Envoi 20s en marche / 300s à l’arrêt.' },
+              ],
+            },
+            calamp: {
+              brand: 'CalAmp (Enterprise / OBD-II)',
+              models: 'LMU-2600, LMU-3030, LMU-4200, TTU',
+              protocol: 'CalAmp LMDirect Binary 0x83',
+              port: '6017 (ou 5001)',
+              commands: [
+                { cmd: `!RP,2319,0,${serverIp}`, desc: 'Configure l’adresse IP du serveur CalAmp.' },
+                { cmd: `!RP,769,0,6017`, desc: 'Configure le port dédié 6017.' },
+                { cmd: `!RP,2306,0,${apn}`, desc: 'Configure l’APN opérateur.' },
+              ],
+            },
+            atrack: {
+              brand: 'Atrack (OBD-II & CANBUS)',
+              models: 'AK7V, AX11, AL11, AS11',
+              protocol: 'Atrack ASCII @P + OBD-II',
+              port: '6018 (ou 5001)',
+              commands: [
+                { cmd: `AT$GPRS=1,"${apn}","","","${serverIp}",6018,1,3,30,1,0`, desc: 'Configure APN et port dédié 6018 Atrack.' },
+                { cmd: `AT$TRAC=1,20,0,0,0,0,0`, desc: 'Envoi GPS toutes les 20 secondes.' },
+              ],
+            },
+            gosafe: {
+              brand: 'Gosafe (OBD & Carburant)',
+              models: 'G1C, G6S, G797, G3S',
+              protocol: 'Gosafe ASCII *GS',
+              port: '6019 (ou 5001)',
+              commands: [
+                { cmd: `*GS02,35418804,SVR:${serverIp};6019;1#`, desc: 'Connecte Gosafe au port dédié 6019.' },
+                { cmd: `*GS02,35418804,APN:${apn};;#`, desc: 'Configure l’APN SIM.' },
+              ],
+            },
+            startek: {
+              brand: 'Startek (Maroc / Europe)',
+              models: 'VT200, VT900, VT100L, VT1000',
+              protocol: 'Startek ASCII && + Carburant/Temp/RFID',
+              port: '6020 (ou 5001)',
+              commands: [
+                { cmd: `0000,101,${serverIp},6020`, desc: 'Pointe Startek vers le port dédié 6020.' },
+                { cmd: `0000,102,${apn},,`, desc: 'Configure l’APN SIM.' },
+                { cmd: `0000,105,20`, desc: 'Intervalle d’envoi GPS 20 secondes.' },
+              ],
+            },
+            fifotrack: {
+              brand: 'Fifotrack (Afrique du Nord / Fuel)',
+              models: 'A300, A500, S20, Q2',
+              protocol: 'Fifotrack ASCII $$ A00 + Ultrason/Temp/RFID',
+              port: '6021 (ou 5001)',
+              commands: [
+                { cmd: `000000,B01,${serverIp},6021`, desc: 'Configure le serveur et le port dédié 6021.' },
+                { cmd: `000000,B02,${apn},,`, desc: 'Configure l’APN SIM.' },
+                { cmd: `000000,B03,20`, desc: 'Envoi continu toutes les 20s.' },
+              ],
+            },
+            totem: {
+              brand: 'TotemTech (AT07 / AT09)',
+              models: 'AT07, AT09, AT05',
+              protocol: 'TotemTech ASCII $$ |AA|',
+              port: '6022 (ou 5001)',
+              commands: [
+                { cmd: `*000000,011,${apn},,,${serverIp},6022#`, desc: 'Configure APN et port dédié 6022 TotemTech.' },
+                { cmd: `*000000,018,20,300#`, desc: 'Envoi 20s en marche / 300s à l’arrêt.' },
               ],
             },
           };

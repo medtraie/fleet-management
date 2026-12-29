@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue, Worker } from 'bullmq';
 import * as net from 'net';
-import { ProtocolRegistry } from './protocol-registry.service';
+import { ProtocolRegistry, DEDICATED_PROTOCOL_PORTS } from './protocol-registry.service';
 import { TelemetryPayloadSchema } from '@fleet/shared';
 import { Gt06Parser } from './parsers/gt06.parser';
 import { TeltonikaParser } from './parsers/teltonika.parser';
@@ -22,7 +22,7 @@ import { H02Parser } from './parsers/h02.parser';
 @Injectable()
 export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(GpsGatewayService.name);
-  private tcpServer: net.Server;
+  private readonly tcpServers: net.Server[] = [];
   private commandWorker: Worker | null = null;
   private readonly imeiSockets = new Map<string, { socket: net.Socket; protocol: string }>();
 
@@ -33,8 +33,24 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    const port = parseInt(this.configService.get<string>('GPS_TCP_PORT') || '5001', 10);
-    this.startTcpServer(port);
+    // 1. Universal Auto-Detect Port (default 5001)
+    const universalPort = parseInt(this.configService.get<string>('GPS_TCP_PORT') || '5001', 10);
+    this.startTcpServer(universalPort, undefined);
+
+    // 2. Dedicated Custom Per-Protocol Ports (6001 - 6022, configurable via GPS_DEDICATED_PORTS)
+    const dedicatedEnabled = this.configService.get<string>('GPS_DEDICATED_PORTS') !== 'false';
+    if (dedicatedEnabled) {
+      for (const [portStr, protoName] of Object.entries(DEDICATED_PROTOCOL_PORTS)) {
+        const p = parseInt(portStr, 10);
+        if (p !== universalPort) {
+          this.startTcpServer(p, protoName);
+        }
+      }
+      this.logger.log(
+        `✅ ${Object.keys(DEDICATED_PROTOCOL_PORTS).length} ports TCP dédiés actifs (6001-6022) + Port Universel ${universalPort}`,
+      );
+    }
+
     this.startCommandWorker();
   }
 
@@ -42,9 +58,10 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
     if (this.commandWorker) {
       await this.commandWorker.close();
     }
-    if (this.tcpServer) {
-      this.tcpServer.close(() => this.logger.log('Serveur TCP GPS arrêté.'));
+    for (const srv of this.tcpServers) {
+      srv.close();
     }
+    this.logger.log(`Serveurs TCP GPS (${this.tcpServers.length}) arrêtés.`);
   }
 
   private encodeGprsCommand(protocol: string, commandPayload: string): Buffer {
@@ -147,11 +164,20 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  private startTcpServer(port: number) {
-    this.tcpServer = net.createServer((socket) => {
-      const socketId = `${socket.remoteAddress}:${socket.remotePort}`;
+  private startTcpServer(port: number, fixedProtocol?: string) {
+    const server = net.createServer((socket) => {
+      const socketId = `${socket.remoteAddress}:${socket.remotePort}@${port}`;
       const session  = this.protocolRegistry.getOrCreateSession(socketId);
-      this.logger.log(`🔌 Nouvelle connexion depuis ${socketId}`);
+      if (fixedProtocol) {
+        const fixedParser = this.protocolRegistry.getParser(fixedProtocol);
+        if (fixedParser) {
+          session.parser = fixedParser;
+          session.protocol = fixedParser.protocolName;
+        }
+      }
+      this.logger.log(
+        `🔌 Nouvelle connexion depuis ${socketId}${fixedProtocol ? ` [Port dédié ${fixedProtocol}]` : ' [Auto-Detect]'}`,
+      );
 
       // Timeout d'inactivité: 30 minutes
       socket.setTimeout(30 * 60 * 1000);
@@ -278,9 +304,15 @@ export class GpsGatewayService implements OnModuleInit, OnModuleDestroy {
       });
     });
 
-    this.tcpServer.listen(port, '0.0.0.0', () => {
-      this.logger.log(`🛣️  Serveur GPS TCP multi-protocoles écoute sur le port ${port}`);
-      this.logger.log(`   Protocoles supportés: H02/Coban ⭐, TK103, GT06/Concox, Teltonika, Queclink, Meitrack`);
+    server.on('error', (err: any) => {
+      this.logger.warn(`⚠️ Impossible d'écouter sur le port ${port} (${fixedProtocol || 'Universal'}): ${err.message}`);
     });
+
+    server.listen(port, '0.0.0.0', () => {
+      if (!fixedProtocol) {
+        this.logger.log(`🛣️  Serveur GPS TCP Universel (22 protocoles Auto-Detect) sur le port ${port}`);
+      }
+    });
+    this.tcpServers.push(server);
   }
 }

@@ -2638,7 +2638,7 @@ export default function MapView() {
     }
   };
 
-  // ── 6 Zero-Scroll Primary Workspaces (All 24+ modules organized cleanly without cognitive overload) ──
+  // ── 9 Zero-Scroll Primary Workspaces + Rapports (10 items total, 100% of features preserved) ──
   const HUB_SUBMODES: Partial<Record<TabId, { id: TabId; label: string }[]>> = {
     objects: [
       { id: 'objects', label: 'Objets' },
@@ -2646,43 +2646,49 @@ export default function MapView() {
       { id: 'devices', label: 'Boîtiers' },
       { id: 'activation', label: 'Activation' },
       { id: 'sensors', label: 'Capteurs' },
-      { id: 'drivers', label: 'Chauffeurs' },
-      { id: 'users', label: 'Comptes' },
     ],
     history: [
       { id: 'history', label: 'Trajets' },
       { id: 'geofences', label: 'Zones & POI' },
-      { id: 'radar', label: 'Radars' },
       { id: 'traceur', label: 'Traceur' },
     ],
     events: [
       { id: 'events', label: 'Alertes' },
+      { id: 'radar', label: 'Radars' },
       { id: 'security', label: 'Anti-Vol' },
       { id: 'commands', label: 'TCP' },
-      { id: 'media', label: 'Caméras' },
-      { id: 'chat', label: 'Chat' },
     ],
-    intel: [
-      { id: 'intel', label: 'Analyse' },
+    carburant: [
       { id: 'carburant', label: 'Carburant' },
-      { id: 'ai_fuel', label: 'Audit Fuel' },
+      { id: 'ai_fuel', label: 'Audit Vol' },
       { id: 'fuel', label: 'Pleins' },
       { id: 'trip_pnl', label: 'P&L Jawaz' },
     ],
-    assignments: [
-      { id: 'assignments', label: 'Missions' },
-      { id: 'epod', label: 'e-POD' },
-      { id: 'cold_chain', label: 'Froid' },
-      { id: 'revision', label: 'Entretien' },
+    intel: [
+      { id: 'intel', label: 'Analyse' },
+      { id: 'cold_chain', label: 'Chaîne Froid' },
+    ],
+    revision: [
+      { id: 'revision', label: 'Révisions' },
       { id: 'service', label: 'Atelier' },
       { id: 'dvir', label: 'DVIR' },
       { id: 'diagnostic', label: 'Diagnostic' },
       { id: 'docs', label: 'Documents' },
     ],
+    assignments: [
+      { id: 'assignments', label: 'Missions' },
+      { id: 'epod', label: 'e-POD' },
+      { id: 'drivers', label: 'Chauffeurs' },
+      { id: 'users', label: 'Comptes' },
+      { id: 'archive', label: 'App PWA' },
+    ],
+    media: [
+      { id: 'media', label: 'Caméras' },
+      { id: 'chat', label: 'Chat' },
+    ],
     whatsapp: [
       { id: 'whatsapp', label: 'WhatsApp & SMS' },
       { id: 'sharing', label: 'Partage' },
-      { id: 'archive', label: 'App PWA' },
     ],
   };
 
@@ -2691,30 +2697,27 @@ export default function MapView() {
     devices: 'objects',
     activation: 'objects',
     sensors: 'objects',
-    drivers: 'objects',
-    users: 'objects',
     geofences: 'history',
-    radar: 'history',
     traceur: 'history',
+    radar: 'events',
     security: 'events',
     commands: 'events',
-    media: 'events',
-    chat: 'events',
-    carburant: 'intel',
-    ai_fuel: 'intel',
-    fuel: 'intel',
-    trip_pnl: 'intel',
-    scheduled: 'reports',
+    ai_fuel: 'carburant',
+    fuel: 'carburant',
+    trip_pnl: 'carburant',
+    cold_chain: 'intel',
+    service: 'revision',
+    dvir: 'revision',
+    diagnostic: 'revision',
+    docs: 'revision',
     epod: 'assignments',
-    cold_chain: 'assignments',
-    revision: 'assignments',
-    service: 'assignments',
-    dvir: 'assignments',
-    diagnostic: 'assignments',
-    docs: 'assignments',
+    drivers: 'assignments',
+    users: 'assignments',
+    archive: 'assignments',
+    chat: 'media',
     sharing: 'whatsapp',
-    archive: 'whatsapp',
     saas_admin: 'whatsapp',
+    scheduled: 'reports',
   };
 
   const openSmartTab = (rawId: string) => {
@@ -2746,13 +2749,15 @@ export default function MapView() {
 
   const allRailItems: { id: TabId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number; dividerBefore?: boolean }[] = [
     { id: 'objects', label: 'Flotte', icon: Car, badge: vehicleList.length },
-    { id: 'history', label: 'Carte', icon: History },
+    { id: 'history', label: 'Trajets', icon: History },
     { id: 'events', label: 'Alertes', icon: Bell, badge: totalAlertsBadge },
+    { id: 'carburant', label: 'Carburant', icon: Droplets },
     { id: 'intel', label: 'Analyse', icon: BarChart3 },
-    { id: 'assignments', label: 'Opérations', icon: Wrench },
-    { id: 'whatsapp', label: 'Partage', icon: Share2 },
+    { id: 'revision', label: 'Entretien', icon: Wrench },
+    { id: 'assignments', label: 'Missions', icon: Link2 },
+    { id: 'media', label: 'Caméras', icon: Camera },
+    { id: 'whatsapp', label: 'Partage', icon: MessageCircle },
     { id: 'reports', label: 'Rapports', icon: FileBarChart2, dividerBefore: true },
-    { id: 'settings', label: 'Réglages', icon: Settings },
   ];
   const enforcedHidden = meContext?.enforcedHiddenModules || [];
   const railItems = allRailItems.filter(
@@ -3073,6 +3078,14 @@ export default function MapView() {
           </button>
 
           <button
+            onClick={() => setShowSettingsCenter(true)}
+            className="w-8 h-8 rounded-lg hover:bg-white/[0.08] text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            title="Paramètres système"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+
+          <button
             onClick={toggleFullscreen}
             className="hidden sm:flex w-8 h-8 rounded-lg hover:bg-white/[0.08] text-slate-300 items-center justify-center transition-colors cursor-pointer"
             title="Plein écran"
@@ -3090,17 +3103,16 @@ export default function MapView() {
         </div>
       </header>
 
-      {/* ─── 2. CORPS PRINCIPAL (EDGE-TO-EDGE MAP + ZERO-SCROLL 6-HUB SIDEBAR) ───── */}
+      {/* ─── 2. CORPS PRINCIPAL (EDGE-TO-EDGE MAP + ZERO-SCROLL 10-ITEM SIDEBAR) ───── */}
       <div className="relative w-full h-full overflow-hidden">
-        {/* Desktop Zero-Scroll Workspace Rail */}
-        <nav className="hidden md:flex fixed top-[74px] bottom-3 left-2.5 w-[76px] sftm-glass rounded-2xl flex-col items-center py-2.5 gap-1 z-[1100]">
+        {/* Desktop Zero-Scroll 10-Item Workspace Rail (9 Workspaces + Rapports) */}
+        <nav className="hidden md:flex fixed top-[74px] bottom-3 left-2.5 w-[76px] sftm-glass rounded-2xl flex-col items-center justify-between py-2 z-[1100]">
           {railItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
-            const isSettings = item.id === 'settings';
             return (
               <React.Fragment key={item.id}>
-                {item.dividerBefore && <div className="w-9 h-px bg-white/[0.08] my-1.5 shrink-0" />}
+                {item.dividerBefore && <div className="w-9 h-px bg-white/[0.08] my-0.5 shrink-0" />}
                 <button
                   onClick={() => {
                     if (item.id === 'settings') {
@@ -3113,19 +3125,17 @@ export default function MapView() {
                     }
                     setActiveTab(active ? null : item.id);
                   }}
-                  className={`relative w-[62px] py-2 rounded-xl flex flex-col items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
-                    isSettings ? 'mt-auto' : ''
-                  } ${
+                  className={`relative w-[64px] py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
                     active
                       ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
                   }`}
                   title={item.label}
                 >
-                  <Icon className="w-[18px] h-[18px] stroke-[1.75]" />
-                  <span className="truncate max-w-[58px] leading-none">{item.label}</span>
+                  <Icon className="w-[17px] h-[17px] stroke-[1.75]" />
+                  <span className="truncate max-w-[60px] leading-tight">{item.label}</span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="absolute top-1 right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-600 text-white text-[11px] font-semibold flex items-center justify-center">
+                    <span className="absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-600 text-white text-[10px] font-semibold flex items-center justify-center">
                       {item.badge > 99 ? '99+' : item.badge}
                     </span>
                   )}

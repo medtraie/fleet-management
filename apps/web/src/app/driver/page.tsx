@@ -991,26 +991,36 @@ export default function DriverPwaPage() {
             </form>
 
             {!isInstalled && (
-              <button
-                type="button"
-                onClick={handleInstallClick}
-                className="w-full py-3.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-bold text-cyan-300 flex items-center justify-center gap-2 active:scale-[0.98] transition"
-              >
-                <Smartphone className="w-4 h-4" />
-                {deferredPrompt
-                  ? ' Télécharger l’Application Android'
-                  : ' Installer sur l’Écran d’Accueil'}
-              </button>
+              <div className="space-y-2">
+                <a
+                  href="/api/download/driver-apk"
+                  download="SFTM-Driver.apk"
+                  className="w-full py-3 rounded-2xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-xs font-semibold text-emerald-200 flex items-center justify-center gap-2 active:scale-[0.98] transition"
+                >
+                  <Download className="w-4 h-4 text-emerald-400" />
+                  Télécharger SFTM-Driver.apk (Android)
+                </a>
+                <button
+                  type="button"
+                  onClick={handleInstallClick}
+                  className="w-full py-3 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-medium text-slate-200 flex items-center justify-center gap-2 active:scale-[0.98] transition"
+                >
+                  <Smartphone className="w-4 h-4 text-slate-400" />
+                  {deferredPrompt
+                    ? 'Installer Web App (PWA)'
+                    : 'Installer sur l’Écran d’Accueil (iOS / Android)'}
+                </button>
+              </div>
             )}
           </div>
         </div>
 
         {/* Bottom Native Badges */}
-        <div className="relative z-10 grid grid-cols-4 gap-1.5 text-center text-[11px] font-bold text-slate-400">
-          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]"> GPS Live</div>
-          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]"> Chat Live</div>
-          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]"> e-POD</div>
-          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">🆘 SOS</div>
+        <div className="relative z-10 grid grid-cols-4 gap-1.5 text-center text-[11px] font-medium text-slate-400">
+          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">GPS Live</div>
+          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">Chat Live</div>
+          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">e-POD</div>
+          <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.06]">SOS</div>
         </div>
       </div>
     );

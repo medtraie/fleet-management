@@ -1,5 +1,8 @@
 name: Build SFTM Driver Mobile (Android APK & iOS Sync)
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   push:
@@ -53,12 +56,28 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Rename APK to SFTM-Driver.apk
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/SFTM-Driver.apk
+
       - name: Upload SFTM-Driver-debug.apk
         uses: actions/upload-artifact@v4
         with:
           name: SFTM-Driver-Android-APK
-          path: apps/driver-android/android/app/build/outputs/apk/debug/app-debug.apk
+          path: apps/driver-android/android/app/build/outputs/apk/debug/SFTM-Driver.apk
           retention-days: 30
+
+      - name: Publish permanent driver-latest GitHub Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: driver-latest
+          name: SFTM Driver Android APK (Latest)
+          body: Direct installable Android APK for SFTM Driver (auto-built from main).
+          files: apps/driver-android/android/app/build/outputs/apk/debug/SFTM-Driver.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   verify-ios-project:
     name: Verify iOS Capacitor Project

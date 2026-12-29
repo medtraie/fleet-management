@@ -5944,7 +5944,7 @@ export function SftmIntelPanel({
                   href="/driver"
                   target="_blank"
                   rel="noreferrer"
-                  className="py-2 rounded-xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center gap-1.5 text-xs"
+                  className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center justify-center gap-1.5 text-xs"
                 >
                   <ExternalLink className="w-3.5 h-3.5" /> Ouvrir /driver
                 </a>
@@ -5955,9 +5955,30 @@ export function SftmIntelPanel({
                     navigator.clipboard?.writeText(url);
                     say('Lien /driver copié ! Envoyez-le au chauffeur.');
                   }}
-                  className="py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-slate-100 font-bold text-xs cursor-pointer"
+                  className="py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-slate-100 font-medium text-xs cursor-pointer"
                 >
-                   Copier Lien
+                  Copier Lien Web
+                </button>
+                <a
+                  href="/api/download/driver-apk"
+                  download="SFTM-Driver.apk"
+                  className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-emerald-500/35 text-emerald-300 font-semibold flex items-center justify-center gap-1.5 text-xs"
+                >
+                  <Download className="w-3.5 h-3.5" /> Télécharger APK
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url =
+                      typeof window !== 'undefined'
+                        ? `${window.location.origin}/api/download/driver-apk`
+                        : '/api/download/driver-apk';
+                    navigator.clipboard?.writeText(url);
+                    say('Lien direct SFTM-Driver.apk copié !');
+                  }}
+                  className="py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-slate-100 font-medium text-xs cursor-pointer"
+                >
+                  Copier Lien APK
                 </button>
               </div>
             </div>

@@ -93,6 +93,51 @@ export interface NativePosition {
 }
 
 /**
+ * One-shot high-accuracy GPS lookup using Capacitor Geolocation on iOS/Android (avoids WebChromeClient issues)
+ * with graceful fallback to browser Geolocation on Web.
+ */
+export async function getNativeCurrentPosition(): Promise<NativePosition | null> {
+  const cap = getCap();
+  if (cap?.isNativePlatform?.() && cap?.Plugins?.Geolocation?.getCurrentPosition) {
+    try {
+      await cap.Plugins.Geolocation.requestPermissions?.().catch(() => {});
+      const pos = await cap.Plugins.Geolocation.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: 10000,
+      });
+      if (pos?.coords) {
+        return {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          speedKmh: Math.max(0, Math.round((pos.coords.speed || 0) * 3.6)),
+          heading: Math.round(pos.coords.heading || 0),
+          accuracy: Math.round(pos.coords.accuracy || 0),
+        };
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return null;
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) =>
+        resolve({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          speedKmh: Math.max(0, Math.round((pos.coords.speed || 0) * 3.6)),
+          heading: Math.round(pos.coords.heading || 0),
+          accuracy: Math.round(pos.coords.accuracy || 0),
+        }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  });
+}
+
+/**
  * Watches high-accuracy GPS position using native Capacitor Geolocation when inside iOS/Android,
  * or standard browser Geolocation API on Web PWA. Returns a cleanup function.
  */

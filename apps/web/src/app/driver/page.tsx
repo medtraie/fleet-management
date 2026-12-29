@@ -5,6 +5,7 @@ import { io, Socket } from 'socket.io-client';
 import {
   acquireWakeLock,
   captureNativePhoto,
+  getNativeCurrentPosition,
   getNativePlatform,
   initNativeShell,
   isNativeApp,
@@ -354,30 +355,32 @@ export default function DriverPwaPage() {
         }
 
         const [vRes, tRes, cRes, pRes] = await Promise.all([
-          fetch(`${apiUrl}/api/v1/vehicles`, { headers: authHeaders(activeToken) }),
-          fetch(`${apiUrl}/api/v1/fleet-tools/tasks`, { headers: authHeaders(activeToken) }),
-          fetch(`${apiUrl}/api/v1/fleet-tools/chat`, { headers: authHeaders(activeToken) }),
-          fetch(`${apiUrl}/api/v1/fleet-intel/epod`, { headers: authHeaders(activeToken) }),
+          assignedId
+            ? Promise.resolve(null)
+            : fetch(`${apiUrl}/api/v1/vehicles`, { headers: authHeaders(activeToken) }).catch(() => null),
+          fetch(`${apiUrl}/api/v1/fleet-tools/tasks`, { headers: authHeaders(activeToken) }).catch(() => null),
+          fetch(`${apiUrl}/api/v1/fleet-tools/chat`, { headers: authHeaders(activeToken) }).catch(() => null),
+          fetch(`${apiUrl}/api/v1/fleet-intel/epod`, { headers: authHeaders(activeToken) }).catch(() => null),
         ]);
 
-        if (vRes.ok) {
+        if (vRes?.ok) {
           const vs = await vRes.json();
           if (Array.isArray(vs)) {
             setVehicles(vs);
             if (!assignedId && vs[0]) setVehicleId((cur) => cur || vs[0].id);
           }
         }
-        if (tRes.ok) {
+        if (tRes?.ok) {
           const ts = await tRes.json();
           if (Array.isArray(ts)) setTasks(ts);
         }
-        if (cRes.ok) {
+        if (cRes?.ok) {
           const cs = await cRes.json();
-          if (Array.isArray(cs)) setMessages(cs);
+          if (Array.isArray(cs)) setMessages(cs.slice(-60));
         }
-        if (pRes.ok) {
+        if (pRes?.ok) {
           const ps = await pRes.json();
-          if (Array.isArray(ps)) setPods(ps);
+          if (Array.isArray(ps)) setPods(ps.slice(0, 15));
         }
       } catch {}
     },
@@ -488,24 +491,25 @@ export default function DriverPwaPage() {
 
   useEffect(() => {
     if (!token || typeof window === 'undefined') return;
+    let cancelled = false;
 
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCoords({
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            speedKmh: Math.max(0, Math.round((pos.coords.speed || 0) * 3.6)),
-            heading: Math.round(pos.coords.heading || 0),
-            accuracy: Math.round(pos.coords.accuracy || 0),
-          });
-        },
-        () => {},
-        { enableHighAccuracy: true, timeout: 10000 },
-      );
+    getNativeCurrentPosition().then((pos) => {
+      if (!cancelled && pos) {
+        setCoords({
+          lat: pos.lat,
+          lng: pos.lng,
+          speedKmh: pos.speedKmh,
+          heading: pos.heading,
+          accuracy: pos.accuracy,
+        });
+      }
+    });
+
+    if (!liveTrackerOn) {
+      return () => {
+        cancelled = true;
+      };
     }
-
-    if (!liveTrackerOn) return;
 
     let releaseWakeLock: (() => void) | null = null;
     acquireWakeLock().then((rel) => {
@@ -513,6 +517,7 @@ export default function DriverPwaPage() {
     });
 
     const stopWatch = watchNativePosition((pos) => {
+      if (cancelled) return;
       setCoords({
         lat: pos.lat,
         lng: pos.lng,
@@ -529,6 +534,7 @@ export default function DriverPwaPage() {
     });
 
     return () => {
+      cancelled = true;
       stopWatch();
       releaseWakeLock?.();
     };
@@ -792,7 +798,7 @@ export default function DriverPwaPage() {
     if (!showInstallModal) return null;
     const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/driver` : '/driver';
     return (
-      <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-3">
+      <div className="fixed inset-0 z-50 bg-black/85 flex items-end sm:items-center justify-center p-3">
         <div className="w-full max-w-md rounded-[28px] bg-[#0c1324] border border-emerald-400/30 p-5 space-y-4 shadow-2xl animate-in slide-in-from-bottom duration-200">
           <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
           <div className="flex items-center justify-between">
@@ -927,7 +933,7 @@ export default function DriverPwaPage() {
 
         {/* Center Material-Glass Login Card */}
         <div className="relative z-10 my-auto py-5">
-          <div className="rounded-[32px] bg-white/[0.04] backdrop-blur-2xl border border-white/[0.1] p-6 shadow-2xl space-y-5">
+          <div className="rounded-3xl bg-[#111827] border border-white/[0.1] p-6 shadow-2xl space-y-5">
             <div className="space-y-1.5 text-center">
               <div className="mx-auto w-14 h-14 rounded-[20px] bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center text-emerald-300 mb-2">
                 <Lock className="w-6 h-6" />
@@ -1041,8 +1047,8 @@ export default function DriverPwaPage() {
     <div className="h-[100dvh] bg-[#050811] text-slate-100 flex flex-col max-w-md mx-auto border-x border-white/[0.08] relative overflow-hidden overscroll-y-contain">
       {renderInstallModal()}
 
-      {/* Native Android Material-You Top App Bar */}
-      <header className="px-4 pt-3 pb-3 bg-[#080e1c]/95 backdrop-blur-2xl border-b border-white/[0.08] shrink-0 z-20 space-y-2.5">
+      {/* Native Android Top App Bar (solid surface, zero heavy GPU backdrop-blur for Android 15 stability) */}
+      <header className="px-4 pt-3 pb-3 bg-[#0e1420] border-b border-white/[0.08] shrink-0 z-20 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-2xl bg-emerald-600 flex items-center justify-center text-slate-950 font-black text-xs shrink-0 shadow-lg ">
@@ -2131,7 +2137,7 @@ export default function DriverPwaPage() {
       </main>
 
       {/* Native Android Material 3 Floating Pill Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto px-2 pb-2 pt-1.5 bg-[#070c18]/95 backdrop-blur-2xl border-t border-white/[0.09] grid grid-cols-5 gap-1 z-20">
+      <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto px-2 pb-2 pt-1.5 bg-[#0e1420] border-t border-white/[0.09] grid grid-cols-5 gap-1 z-20">
         {[
           { id: 'cockpit' as const, label: 'Cockpit', icon: Gauge },
           { id: 'tasks' as const, label: 'Missions', icon: ListChecks },

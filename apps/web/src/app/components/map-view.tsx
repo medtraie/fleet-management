@@ -90,6 +90,7 @@ import {
 } from '../../lib/smart-trace-reasoner';
 import {
   LiveVehicleMotionState,
+  classifyLivePacket,
   computeBearingDeg,
   computeLookAheadBearing,
   haversineDistanceMeters,
@@ -470,6 +471,8 @@ export default function MapView() {
   const [cameraMode, setCameraMode] = useState<CameraMode>('smart');
   const cameraModeRef = useRef<CameraMode>('smart');
   const lastCameraPanTsRef = useRef<number>(0);
+  const cameraPosRef = useRef<[number, number] | null>(null);
+  const tailPolylinesRef = useRef<Record<string, { casing: any; line: any }>>({});
   const [historyPoints, setHistoryPoints] = useState<any[]>([]);
   const [historyStats, setHistoryStats] = useState({ distance: 0, maxSpeed: 0, avgSpeed: 0, stopCount: 0 });
   const [isPlayingHistory, setIsPlayingHistory] = useState(false);
@@ -622,7 +625,9 @@ export default function MapView() {
     setClusterMode(false);
     setShowObjectsOnMap(true);
     setSelectedVehicleId(vehicle.vehicleId);
+    selectedVehicleIdRef.current = vehicle.vehicleId;
     setAutoFollow(true);
+    autoFollowRef.current = true;
     setCameraMode('lock');
     cameraModeRef.current = 'lock';
 
@@ -645,6 +650,7 @@ export default function MapView() {
               map.removeLayer(tailLayersRef.current[vid]);
             } catch {}
             delete tailLayersRef.current[vid];
+            delete tailPolylinesRef.current[vid];
           }
         });
       }
@@ -657,7 +663,10 @@ export default function MapView() {
       const m = markersRef.current[vehicle.vehicleId];
       if (m) m.setZIndexOffset?.(1200);
       const cur = liveMotionRef.current[vehicle.vehicleId];
-      map.setView([cur?.curLat ?? vehicle.latitude, cur?.curLng ?? vehicle.longitude], 17, { animate: false });
+      const focusLat = cur?.curLat ?? vehicle.latitude;
+      const focusLng = cur?.curLng ?? vehicle.longitude;
+      cameraPosRef.current = [focusLat, focusLng];
+      map.setView([focusLat, focusLng], 17, { animate: false });
       map.invalidateSize?.();
     }
   };
@@ -666,6 +675,8 @@ export default function MapView() {
     setFollowOnlyVehicleId(null);
     followOnlyVehicleIdRef.current = null;
     setAutoFollow(false);
+    autoFollowRef.current = false;
+    cameraPosRef.current = null;
     const L = LRef.current;
     if (L && mapRef.current) {
       Object.values(activeVehicles).forEach((v) => {
@@ -681,7 +692,10 @@ export default function MapView() {
     return () => clearTimeout(t);
   }, [activeTab]);
 
-  // Smart throttled camera controller: prevents 60fps panTo tile starvation (black map fix!)
+  // 60fps Lockstep Camera Controller:
+  // - In 'lock' / 'nav': smoothly tracks the marker via animate:false (no fighting Leaflet PosAnimation!)
+  //   with pixel-threshold gating so map tiles stay crisp (updateWhenIdle: false).
+  // - In 'smart': keeps the vehicle inside the central 55% safe box with gentle panning.
   const applyCameraFollow = (lat: number, lng: number, force = false) => {
     const map = mapRef.current;
     if (!map || map._animatingZoom) return;
@@ -695,28 +709,40 @@ export default function MapView() {
         const padded = bounds.pad(-0.22);
         if (padded.contains([lat, lng])) return;
       }
-      if (!force && now - lastCameraPanTsRef.current < 650) return;
+      if (!force && now - lastCameraPanTsRef.current < 500) return;
       lastCameraPanTsRef.current = now;
-      map.panTo([lat, lng], { animate: true, duration: 0.45 });
+      cameraPosRef.current = [lat, lng];
+      map.panTo([lat, lng], { animate: true, duration: 0.4 });
       return;
     }
 
-    if (mode === 'nav') {
-      if ((map.getZoom?.() || 12) < 16) {
-        lastCameraPanTsRef.current = now;
-        map.setView([lat, lng], 17, { animate: true });
-        return;
-      }
-      if (!force && now - lastCameraPanTsRef.current < 450) return;
+    if (mode === 'nav' && (map.getZoom?.() || 12) < 16) {
       lastCameraPanTsRef.current = now;
-      map.panTo([lat, lng], { animate: true, duration: 0.35 });
+      cameraPosRef.current = [lat, lng];
+      map.setView([lat, lng], 17, { animate: false });
       return;
     }
 
-    // mode === 'lock'
-    if (!force && now - lastCameraPanTsRef.current < 380) return;
-    lastCameraPanTsRef.current = now;
-    map.panTo([lat, lng], { animate: true, duration: 0.3 });
+    // Lockstep 60fps follow ('lock' & 'nav'): damped interpolation without Leaflet PosAnimation fight
+    if (force || !cameraPosRef.current) {
+      cameraPosRef.current = [lat, lng];
+      map.panTo([lat, lng], { animate: false, noMoveStart: true });
+      return;
+    }
+    const [prevCamLat, prevCamLng] = cameraPosRef.current;
+    const alpha = 0.22;
+    const nextCamLat = prevCamLat + (lat - prevCamLat) * alpha;
+    const nextCamLng = prevCamLng + (lng - prevCamLng) * alpha;
+    cameraPosRef.current = [nextCamLat, nextCamLng];
+
+    // Only call panTo when camera actually moved >= 1px on screen to avoid redundant DOM writes
+    const center = map.getCenter?.();
+    if (center && map.latLngToContainerPoint) {
+      const p1 = map.latLngToContainerPoint(center);
+      const p2 = map.latLngToContainerPoint([nextCamLat, nextCamLng]);
+      if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < 1) return;
+    }
+    map.panTo([nextCamLat, nextCamLng], { animate: false, noMoveStart: true });
   };
 
   const switchCameraMode = (mode: CameraMode) => {
@@ -841,6 +867,53 @@ export default function MapView() {
     `;
   };
 
+  const updateLiveTailTip = (vid: string, curLat: number, curLng: number, showTail: boolean) => {
+    const L = LRef.current;
+    const map = mapRef.current;
+    if (!L || !map) return;
+
+    if (!showTail) {
+      if (tailLayersRef.current[vid]) {
+        try {
+          map.removeLayer(tailLayersRef.current[vid]);
+        } catch {}
+        delete tailLayersRef.current[vid];
+        delete tailPolylinesRef.current[vid];
+      }
+      return;
+    }
+
+    const basePts = tailsDataRef.current[vid] || [];
+    const livePts: [number, number][] = [...basePts, [curLat, curLng]];
+    if (livePts.length < 2) return;
+
+    const existing = tailPolylinesRef.current[vid];
+    if (existing && tailLayersRef.current[vid]) {
+      existing.casing.setLatLngs(livePts);
+      existing.line.setLatLngs(livePts);
+      return;
+    }
+
+    const casing = L.polyline(livePts, {
+      color: '#050811',
+      weight: 6,
+      opacity: 0.45,
+      lineCap: 'round',
+      lineJoin: 'round',
+      smoothFactor: 1.0,
+    });
+    const line = L.polyline(livePts, {
+      color: '#10b981',
+      weight: 3.5,
+      opacity: 0.92,
+      lineCap: 'round',
+      lineJoin: 'round',
+      smoothFactor: 1.0,
+    });
+    tailPolylinesRef.current[vid] = { casing, line };
+    tailLayersRef.current[vid] = L.layerGroup([casing, line]).addTo(map);
+  };
+
   const ensureLiveAnimatorRunning = () => {
     if (liveRafRef.current !== null) return;
     const tick = (nowMs: number) => {
@@ -850,7 +923,10 @@ export default function MapView() {
         const marker = markersRef.current[vid];
         if (!marker) continue;
         const prof = traceurProfilesRef.current[vid] || DEFAULT_TRACEUR_PROFILE;
-        if (prof.smoothMove === false) continue;
+        const isFollowed =
+          followOnlyVehicleIdRef.current === vid ||
+          (autoFollowRef.current && selectedVehicleIdRef.current === vid);
+        if (prof.smoothMove === false && !isFollowed) continue;
 
         const res = stepLiveVehicleMotion(st, nowMs);
         if (res.active) anyActive = true;
@@ -864,7 +940,14 @@ export default function MapView() {
             rot.style.transform = `rotate(${res.bearing}deg)`;
           }
         }
-        if (autoFollowRef.current && selectedVehicleIdRef.current === vid && mapRef.current) {
+
+        // Keep tail tip welded directly underneath the moving vehicle icon (zero ahead/backward loop!)
+        const shouldDrawTail = isFollowed || showTailsOnMap;
+        if (shouldDrawTail && (tailsDataRef.current[vid]?.length || 0) >= 1) {
+          updateLiveTailTip(vid, res.lat, res.lng, true);
+        }
+
+        if (isFollowed && mapRef.current) {
           applyCameraFollow(res.lat, res.lng, false);
         }
       }
@@ -893,6 +976,7 @@ export default function MapView() {
           mapRef.current.removeLayer(tailLayersRef.current[markerKey]);
         } catch {}
         delete tailLayersRef.current[markerKey];
+        delete tailPolylinesRef.current[markerKey];
       }
       return;
     }
@@ -900,9 +984,33 @@ export default function MapView() {
     const cacheKey = `${parsedData.latitude.toFixed(4)},${parsedData.longitude.toFixed(4)}`;
     const cachedAddress = addressCacheRef.current[cacheKey];
     const prof = traceurProfilesRef.current[markerKey] || DEFAULT_TRACEUR_PROFILE;
+    const isFocusedLive = followOnlyVehicleIdRef.current === markerKey;
 
     const nowMs = performance.now();
+    const packetTsMs = parsedData.timestamp ? Date.parse(parsedData.timestamp) || 0 : 0;
     const prevMotion = liveMotionRef.current[markerKey];
+
+    // Guard against out-of-order (stale) or identical duplicate packets from polling vs WebSocket
+    if (existingMarker && prevMotion) {
+      const verdict = classifyLivePacket(prevMotion, parsedData.latitude, parsedData.longitude, packetTsMs);
+      if (verdict === 'stale') {
+        return; // Never jump backward or draw a backward tail loop on stale packets!
+      }
+      if (verdict === 'duplicate') {
+        // Refresh label speed & popup only; DO NOT reset animation timer or corrupt measuredDelta!
+        const el = existingMarker.getElement?.();
+        const badge = el?.querySelector?.('.sftm-label-badge') as HTMLElement | null;
+        if (showLabel && badge) {
+          badge.innerHTML = `${parsedData.name} • <span style="color:#34d399">${parsedData.speed.toFixed(0)} km/h</span>`;
+        }
+        if (cachedAddress) existingMarker.setPopupContent(buildPopupHtml(parsedData, cachedAddress));
+        if (isFocusedLive || (autoFollowRef.current && selectedVehicleIdRef.current === markerKey)) {
+          applyCameraFollow(prevMotion.curLat, prevMotion.curLng, false);
+        }
+        return;
+      }
+    }
+
     const startLat = prevMotion ? prevMotion.curLat : parsedData.latitude;
     const startLng = prevMotion ? prevMotion.curLng : parsedData.longitude;
     const startBearing = prevMotion ? prevMotion.curBearing : parsedData.course || 0;
@@ -915,33 +1023,46 @@ export default function MapView() {
     const targetLng = isStationaryDrift ? startLng : parsedData.longitude;
     const targetBearing = isStationaryDrift
       ? startBearing
-      : distM >= 10 && parsedData.speed > 3
+      : distM >= 6 && parsedData.speed > 2
         ? computeBearingDeg(startLat, startLng, targetLat, targetLng, startBearing)
-        : parsedData.speed > 8 && Number.isFinite(parsedData.course) && Number(parsedData.course) > 0
+        : parsedData.speed > 5 && Number.isFinite(parsedData.course) && Number(parsedData.course) > 0
           ? Number(parsedData.course)
           : startBearing;
 
-    const measuredDelta = prevMotion ? nowMs - prevMotion.lastPacketTimeMs : 8000;
-    const { avgMs, durationMs } = nextAdaptiveDuration(prevMotion?.avgIntervalMs || 8000, measuredDelta);
+    // True GPS packet cadence (now uncorrupted by 3s duplicate polls!)
+    const measuredDelta = prevMotion ? nowMs - prevMotion.lastPacketTimeMs : 9000;
+    const { avgMs, durationMs } = nextAdaptiveDuration(prevMotion?.avgIntervalMs || 9000, measuredDelta);
     const physicalMs = parsedData.speed > 3 ? (distM / (parsedData.speed / 3.6)) * 1000 : distM * 120;
-    const isFocusedLive = followOnlyVehicleIdRef.current === markerKey;
-    const safeDurationMs = isFocusedLive
-      ? Math.min(4200, Math.max(1200, Math.min(durationMs, physicalMs > 800 ? physicalMs : durationMs)))
-      : Math.min(25000, Math.max(2500, durationMs, Math.min(18000, physicalMs)));
+    const safeDurationMs = Math.min(
+      20000,
+      Math.max(1500, durationMs, physicalMs > 800 && physicalMs < 18000 ? physicalMs : 0),
+    );
 
     const carIcon = buildCarIcon(
       L,
       parsedData.ignition,
       parsedData.speed,
-      targetBearing,
+      startBearing,
       showLabel ? parsedData.name : undefined,
       parsedData.vehicleId,
     );
 
     if (existingMarker) {
-      if (prof.smoothMove === false) {
-        existingMarker.setLatLng([parsedData.latitude, parsedData.longitude]);
-        existingMarker.setIcon(carIcon);
+      if (prof.smoothMove === false && !isFocusedLive) {
+        existingMarker.setLatLng([targetLat, targetLng]);
+        existingMarker.setIcon(
+          buildCarIcon(
+            L,
+            parsedData.ignition,
+            parsedData.speed,
+            targetBearing,
+            showLabel ? parsedData.name : undefined,
+            parsedData.vehicleId,
+          ),
+        );
+        if (autoFollowRef.current && selectedVehicleIdRef.current === markerKey) {
+          applyCameraFollow(targetLat, targetLng, true);
+        }
       } else {
         const el = existingMarker.getElement?.();
         const hasSvg = Boolean(el?.querySelector?.('.sftm-car-rotator svg'));
@@ -952,34 +1073,44 @@ export default function MapView() {
           (prevMotion.speedKmh > 2) !== (parsedData.speed > 2) ||
           hasBadge !== Boolean(showLabel);
 
-        if (distM > 5000 || !hasSvg || statusChanged) {
+        if (distM > 5000) {
+          // True long-distance teleport (>5km): jump directly to target
           existingMarker.setLatLng([targetLat, targetLng]);
+          existingMarker.setIcon(carIcon);
+        } else if (!hasSvg || statusChanged) {
+          // Update icon AT CURRENT smooth position (never teleport forward and rewind!)
           existingMarker.setIcon(carIcon);
           const elAfter = existingMarker.getElement?.();
           if (elAfter) elAfter.style.transition = 'none';
         } else {
-          // Safely update ONLY the explicit .sftm-label-badge without ever touching .sftm-car-rotator or SVG
+          // Safely update ONLY the explicit .sftm-label-badge without touching .sftm-car-rotator or SVG
           const badge = el?.querySelector?.('.sftm-label-badge') as HTMLElement | null;
           if (showLabel && badge) {
             badge.innerHTML = `${parsedData.name} • <span style="color:#34d399">${parsedData.speed.toFixed(0)} km/h</span>`;
           }
         }
+
+        const effectiveStartLat = distM > 5000 ? targetLat : startLat;
+        const effectiveStartLng = distM > 5000 ? targetLng : startLng;
         const nextState: LiveVehicleMotionState = {
-          startLat,
-          startLng,
+          startLat: effectiveStartLat,
+          startLng: effectiveStartLng,
           targetLat,
           targetLng,
-          curLat: startLat,
-          curLng: startLng,
+          curLat: effectiveStartLat,
+          curLng: effectiveStartLng,
           startBearing,
           targetBearing,
           curBearing: startBearing,
           speedKmh: parsedData.speed,
           ignition: parsedData.ignition,
           startTimeMs: nowMs,
-          durationMs: safeDurationMs,
+          durationMs: distM > 5000 ? 800 : safeDurationMs,
           lastPacketTimeMs: nowMs,
           avgIntervalMs: avgMs,
+          lastTimestampMs: packetTsMs || prevMotion?.lastTimestampMs,
+          lastRawLat: parsedData.latitude,
+          lastRawLng: parsedData.longitude,
         };
         liveMotionRef.current[markerKey] = nextState;
         ensureLiveAnimatorRunning();
@@ -1003,51 +1134,29 @@ export default function MapView() {
         speedKmh: parsedData.speed,
         ignition: parsedData.ignition,
         startTimeMs: nowMs,
-        durationMs: 8000,
+        durationMs: 9000,
         lastPacketTimeMs: nowMs,
-        avgIntervalMs: 8000,
+        avgIntervalMs: 9000,
+        lastTimestampMs: packetTsMs || undefined,
+        lastRawLat: parsedData.latitude,
+        lastRawLng: parsedData.longitude,
       };
     }
 
-    // Update live movement tail (Centripetal Catmull-Rom Spline, synchronous with zero OSRM flicker)
+    // Record ONLY confirmed reached position into tailsDataRef (never shoot ahead of the marker!)
     const prevTail = tailsDataRef.current[markerKey] || [];
+    const anchorLat = prevMotion ? startLat : parsedData.latitude;
+    const anchorLng = prevMotion ? startLng : parsedData.longitude;
     const lastPt = prevTail[prevTail.length - 1];
     const distFromLastM = lastPt
-      ? L.latLng(lastPt[0], lastPt[1]).distanceTo(L.latLng(parsedData.latitude, parsedData.longitude))
+      ? L.latLng(lastPt[0], lastPt[1]).distanceTo(L.latLng(anchorLat, anchorLng))
       : 999;
-    const passJitter = !(parsedData.speed <= 3 && distFromLastM < 12);
+    const passJitter = !(parsedData.speed <= 3 && distFromLastM < 10);
 
     if (passJitter && (!lastPt || distFromLastM >= 4)) {
-      const nextTail = [...prevTail.slice(-24), [parsedData.latitude, parsedData.longitude] as [number, number]];
-      tailsDataRef.current[markerKey] = nextTail;
-
-      if (tailLayersRef.current[markerKey]) {
-        mapRef.current.removeLayer(tailLayersRef.current[markerKey]);
-        delete tailLayersRef.current[markerKey];
-      }
-      if (showTail && nextTail.length >= 2) {
-        const samples = prof.curvePrecision === 'direct' ? 1 : prof.curvePrecision === 'ultra' ? 6 : 4;
-        const coords = samples > 1 ? catmullRomSpline(nextTail, samples) : nextTail;
-        tailLayersRef.current[markerKey] = L.layerGroup([
-          L.polyline(coords, {
-            color: '#050811',
-            weight: 6.5,
-            opacity: 0.45,
-            lineCap: 'round',
-            lineJoin: 'round',
-            smoothFactor: 1.0,
-          }),
-          L.polyline(coords, {
-            color: '#10b981',
-            weight: 3.5,
-            opacity: 0.9,
-            lineCap: 'round',
-            lineJoin: 'round',
-            smoothFactor: 1.0,
-          }),
-        ]).addTo(mapRef.current);
-      }
+      tailsDataRef.current[markerKey] = [...prevTail.slice(-39), [anchorLat, anchorLng] as [number, number]];
     }
+    updateLiveTailTip(markerKey, startLat, startLng, showTail || isFocusedLive);
 
     if (!cachedAddress && parsedData.latitude !== 0 && parsedData.longitude !== 0) {
       fetch(
@@ -1122,6 +1231,7 @@ export default function MapView() {
         if (!showTailsOnMap && tailLayersRef.current[v.vehicleId]) {
           mapRef.current.removeLayer(tailLayersRef.current[v.vehicleId]);
           delete tailLayersRef.current[v.vehicleId];
+          delete tailPolylinesRef.current[v.vehicleId];
         }
       });
     }

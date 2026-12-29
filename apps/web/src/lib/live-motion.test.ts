@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  classifyLivePacket,
   lerpAngleDeg,
   computeBearingDeg,
   computeLookAheadBearing,
@@ -41,7 +42,15 @@ const st = {
   durationMs: 10000,
   lastPacketTimeMs: 0,
   avgIntervalMs: 10000,
+  lastTimestampMs: 1700000010000,
+  lastRawLat: 33.5741,
+  lastRawLng: -7.5898,
 };
+
+// 3b. Stale & duplicate packet classification (prevents polling vs WS backward jumps)
+assert.equal(classifyLivePacket(st, 33.5731, -7.5898, 1700000005000), 'stale', 'Older timestamp must be dropped');
+assert.equal(classifyLivePacket(st, 33.5741, -7.5898, 1700000010000), 'duplicate', 'Same coords must be duplicate');
+assert.equal(classifyLivePacket(st, 33.5750, -7.5898, 1700000020000), 'accept', 'Newer coords must be accepted');
 
 const atMid = stepLiveVehicleMotion(st, 5000);
 assert.ok(atMid.lat > 33.5735 && atMid.lat < 33.5737, 'Midpoint should be halfway');

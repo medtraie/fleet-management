@@ -14,7 +14,39 @@ export interface LiveVehicleMotionState {
   durationMs: number;
   lastPacketTimeMs: number;
   avgIntervalMs: number;
+  lastTimestampMs?: number;
+  lastRawLat?: number;
+  lastRawLng?: number;
   path?: [number, number][];
+}
+
+/**
+ * Prevents HTTP polling vs WebSocket races from causing backward jumps or stuttering:
+ * - 'stale': incoming GPS timestamp is strictly older than last accepted packet -> DROP
+ * - 'duplicate': same timestamp OR same coordinates (<0.5m) with no newer timestamp -> SKIP motion reset
+ * - 'accept': genuinely new GPS position -> animate smoothly
+ */
+export function classifyLivePacket(
+  prev: LiveVehicleMotionState | undefined,
+  nextLat: number,
+  nextLng: number,
+  nextTimestampMs: number,
+): 'accept' | 'duplicate' | 'stale' {
+  if (!prev) return 'accept';
+  const prevTs = prev.lastTimestampMs ?? 0;
+  if (nextTimestampMs > 0 && prevTs > 0 && nextTimestampMs < prevTs - 500) {
+    return 'stale';
+  }
+  const rawLat = prev.lastRawLat ?? prev.targetLat;
+  const rawLng = prev.lastRawLng ?? prev.targetLng;
+  const rawDistM = haversineDistanceMeters(rawLat, rawLng, nextLat, nextLng);
+  if (rawDistM < 0.5) {
+    return 'duplicate';
+  }
+  if (nextTimestampMs > 0 && prevTs > 0 && nextTimestampMs === prevTs) {
+    return 'duplicate';
+  }
+  return 'accept';
 }
 
 /**

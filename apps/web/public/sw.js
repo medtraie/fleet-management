@@ -1,5 +1,5 @@
-const CACHE_NAME = 'sftmgps-driver-v2';
-const PRECACHE_URLS = ['/driver', '/manifest.webmanifest', '/pwa-icon-192.png', '/pwa-icon-512.png', '/pwa-icon.svg'];
+const CACHE_NAME = 'sftmgps-driver-v3';
+const PRECACHE_URLS = ['/manifest.webmanifest', '/pwa-icon-192.png', '/pwa-icon-512.png', '/pwa-icon.svg'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

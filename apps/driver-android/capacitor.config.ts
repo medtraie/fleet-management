@@ -9,6 +9,8 @@ const config: CapacitorConfig = {
     cleartext: false,
     androidScheme: 'https',
     iosScheme: 'https',
+    allowNavigation: ['212.56.41.133.sslip.io', '*.sslip.io'],
+    errorPath: 'index.html',
   },
   android: {
     allowMixedContent: false,

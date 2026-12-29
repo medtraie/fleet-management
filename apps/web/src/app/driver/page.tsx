@@ -213,7 +213,15 @@ export default function DriverPwaPage() {
     setIsInstalled(standalone);
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+      if (isNativeApp()) {
+        // Capacitor Android/iOS WebView conflicts with PWA Service Workers on remote server.url
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => regs.forEach((r) => r.unregister().catch(() => {})))
+          .catch(() => {});
+      } else {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+      }
     }
 
     const onBeforeInstall = (e: Event) => {

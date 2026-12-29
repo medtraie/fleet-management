@@ -15,6 +15,9 @@ import { DatabaseService } from '../database/database.service';
     origin: '*',
   },
   namespace: '/',
+  pingInterval: 25000,
+  pingTimeout: 60000,
+  transports: ['websocket', 'polling'],
 })
 @Injectable()
 export class TelemetryGateway
@@ -54,6 +57,12 @@ export class TelemetryGateway
         this.logger.warn(
           `Connexion WebSocket rejetée : Jeton invalide/expiré. Socket ID: ${client.id}`,
         );
+        client.disconnect(true);
+        return;
+      }
+
+      if (payload?.type === 'refresh') {
+        this.logger.warn(`Connexion WebSocket rejetée : Refresh token interdit. Socket ID: ${client.id}`);
         client.disconnect(true);
         return;
       }

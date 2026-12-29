@@ -61,8 +61,9 @@ export class TelemetryController {
   async getLatestPositions(@Headers('authorization') authHeader: string) {
     const tenantId = await this.extractTenantId(authHeader);
 
+    // Optimized LATERAL index-seek query: O(vehicles) instead of scanning full gps_telemetry hypertable
     const { rows } = await this.db.query(
-      `SELECT DISTINCT ON (v.id)
+      `SELECT
          v.id AS "vehicleId",
          v.name,
          v.license_plate,
@@ -77,9 +78,24 @@ export class TelemetryController {
          t.ignition,
          t.timestamp
        FROM public.vehicles v
-       JOIN public.gps_telemetry t ON t.vehicle_id = v.id
-       WHERE v.tenant_id = $1 AND v.deleted_at IS NULL
-       ORDER BY v.id, t.timestamp DESC`,
+       JOIN LATERAL (
+         SELECT
+           gt.latitude,
+           gt.longitude,
+           gt.speed,
+           gt.course,
+           gt.altitude,
+           gt.satellites,
+           gt.fuel_level,
+           gt.odometer,
+           gt.ignition,
+           gt.timestamp
+         FROM public.gps_telemetry gt
+         WHERE gt.vehicle_id = v.id
+         ORDER BY gt.timestamp DESC
+         LIMIT 1
+       ) t ON TRUE
+       WHERE v.tenant_id = $1 AND v.deleted_at IS NULL`,
       [tenantId],
     );
 

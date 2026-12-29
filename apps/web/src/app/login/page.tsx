@@ -47,7 +47,7 @@ const COPY: Record<
 > = {
   fr: {
     dir: 'ltr',
-    badge: 'SFTMGPS • HYPERION SPATIAL OS 2027',
+    badge: 'SFTMGPS • Télématique Flotte ',
     heroTitle: 'Pilotez votre flotte GPS avec précision chirurgicale.',
     heroSub:
       'Suivi temps réel 60fps, alignement routier anti-détour, IA carburant & P&L Jawaz, radars Maroc et réseau Multi-Revendeurs SaaS.',
@@ -65,7 +65,7 @@ const COPY: Record<
   },
   ar: {
     dir: 'rtl',
-    badge: 'SFTMGPS • نظام تتبع الأساطيل الذكي 2027',
+    badge: 'SFTMGPS • نظام تتبع الأساطيل الذكي ',
     heroTitle: 'تحكّم في أسطولك لحظة بلحظة بدقة متناهية.',
     heroSub:
       'تتبع فوري 60fps، محاذاة طرقية ذكية للمحاور، ذكاء اصطناعي للوقود والرادارات، ونظام وكلاء ووكلاء فرعيين SaaS متكامل.',
@@ -83,7 +83,7 @@ const COPY: Record<
   },
   en: {
     dir: 'ltr',
-    badge: 'SFTMGPS • HYPERION SPATIAL OS 2027',
+    badge: 'SFTMGPS • Télématique Flotte ',
     heroTitle: 'Command your GPS fleet with pinpoint precision.',
     heroSub:
       '60fps live tracking, guarded OSRM road matching, AI fuel & toll P&L, Morocco radars, and Multi-Tier SaaS Reseller management.',
@@ -168,21 +168,21 @@ export default function LoginPage() {
       </div>
 
       {/* ─── LEFT SHOWCASE PANEL (DESKTOP) ─── */}
-      <div className="hidden lg:flex lg:w-[54%] relative flex-col justify-between p-10 xl:p-14 border-r border-white/[0.07] bg-gradient-to-br from-[#070e1d] via-[#050914] to-[#04070f]">
+      <div className="hidden lg:flex lg:w-[54%] relative flex-col justify-between p-10 xl:p-14 border-r border-white/[0.08] bg-[#0b101b]">
         {/* Top Brand + Live Server Pill */}
         <div className="flex items-center justify-between relative z-10">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-400 flex items-center justify-center text-slate-950 font-black shadow-lg shadow-emerald-500/25">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-600 flex items-center justify-center text-slate-950 font-black shadow-lg ">
               <Radio className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xl font-black tracking-tight text-white">SFTMGPS</span>
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950">
-                  2027
+                <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950">
+                  
                 </span>
               </div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-emerald-400 font-bold">
+              <p className="text-[11px] uppercase tracking-[0.2em] text-emerald-400 font-bold">
                 Enterprise GPS SaaS
               </p>
             </div>
@@ -197,7 +197,7 @@ export default function LoginPage() {
         {/* Center Hero + Live Telemetry Map Visual */}
         <div className="space-y-7 relative z-10 my-auto py-8">
           <div className="space-y-3 max-w-xl">
-            <span className="inline-block text-[10px] font-black uppercase tracking-[0.24em] text-cyan-300 bg-cyan-500/10 border border-cyan-400/25 px-3 py-1 rounded-full">
+            <span className="inline-block text-[11px] font-black uppercase tracking-[0.24em] text-cyan-300 bg-cyan-500/10 border border-cyan-400/25 px-3 py-1 rounded-full">
               {c.badge}
             </span>
             <h1 className="text-3xl xl:text-4xl font-black text-white leading-tight">
@@ -244,15 +244,15 @@ export default function LoginPage() {
 
             <div className="grid grid-cols-3 gap-3 pt-3 border-t border-white/[0.07] text-xs">
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Précision GPS</span>
+                <span className="text-[11px] text-slate-400 uppercase font-bold block">Précision GPS</span>
                 <strong className="text-emerald-300 font-black">OSRM Anti-Détour</strong>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Architecture</span>
+                <span className="text-[11px] text-slate-400 uppercase font-bold block">Architecture</span>
                 <strong className="text-cyan-300 font-black">Multi-Revendeurs</strong>
               </div>
               <div>
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Alertes Live</span>
+                <span className="text-[11px] text-slate-400 uppercase font-bold block">Alertes Live</span>
                 <strong className="text-white font-black">WhatsApp + Gmail</strong>
               </div>
             </div>
@@ -282,7 +282,7 @@ export default function LoginPage() {
 
         {/* Footer */}
         <div className="text-[11px] text-slate-500 flex items-center justify-between relative z-10">
-          <span>© 2027 SFTMGPS Enterprise Telematics</span>
+          <span>© SFTMGPS Enterprise Telematics</span>
           <span>PostgreSQL + PostGIS • SSL/TLS 1.3</span>
         </div>
       </div>
@@ -292,7 +292,7 @@ export default function LoginPage() {
         {/* Top Language Switcher */}
         <div className="flex items-center justify-between lg:justify-end gap-2">
           <div className="flex lg:hidden items-center gap-2">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-400 flex items-center justify-center text-slate-950 font-black">
+            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-slate-950 font-black">
               <Radio className="w-5 h-5" />
             </div>
             <span className="text-lg font-black text-white">SFTMGPS</span>
@@ -396,7 +396,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-950/50 cursor-pointer transition-all"
+                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
               >
                 {loading ? (
                   <>
@@ -428,7 +428,7 @@ export default function LoginPage() {
         </div>
 
         <div className="text-center text-[11px] text-slate-500 lg:hidden">
-          © 2027 SFTMGPS • Enterprise GPS Platform
+          © SFTMGPS • Enterprise GPS Platform
         </div>
       </div>
     </div>

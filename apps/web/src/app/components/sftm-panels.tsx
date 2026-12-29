@@ -788,7 +788,7 @@ export function SftmModulePanel({
                   placeholder="Filtrer par véhicule, message, radar..."
                   className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500"
                 />
-                <div className="flex items-center justify-between gap-1 text-[10px] font-bold">
+                <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
                   <div className="flex gap-1">
                     {([
                       ['unresolved', `Actives (${alerts.filter((a: any) => !a.resolved).length})`],
@@ -814,7 +814,7 @@ export function SftmModulePanel({
                       className="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 cursor-pointer"
                       title="Marquer toutes les alertes comme résolues"
                     >
-                      ✓ Tout résolu
+                       Tout résolu
                     </button>
                     <button
                       type="button"
@@ -842,10 +842,10 @@ export function SftmModulePanel({
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex justify-between items-center">
-                          <span className="text-[10px] font-bold text-cyan-400 uppercase">
+                          <span className="text-[11px] font-bold text-cyan-400 uppercase">
                             {alert.vehicles?.name || 'Véhicule'}
                           </span>
-                          <span className="text-[10px] text-slate-500">
+                          <span className="text-[11px] text-slate-500">
                             {new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </div>
@@ -860,10 +860,10 @@ export function SftmModulePanel({
                           onClick={() => handleResolveAlert(alert.id)}
                           className="flex-1 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold cursor-pointer"
                         >
-                          ✓ Marquer comme résolu
+                           Marquer comme résolu
                         </button>
                       ) : (
-                        <span className="flex-1 py-1.5 text-center rounded-lg bg-slate-900 border border-white/[0.06] text-slate-400 text-[10px] font-bold">
+                        <span className="flex-1 py-1.5 text-center rounded-lg bg-slate-900 border border-white/[0.06] text-slate-400 text-[11px] font-bold">
                           Résolue
                         </span>
                       )}
@@ -955,7 +955,7 @@ export function SftmModulePanel({
                 <div key={r.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
                   <div>
                     <p className="text-xs font-bold text-slate-100">{r.name}</p>
-                    <p className="text-[10px] text-cyan-400 uppercase">
+                    <p className="text-[11px] text-cyan-400 uppercase">
                       {r.type} {r.threshold ? `• Seuil: ${r.threshold}` : ''}
                     </p>
                   </div>
@@ -980,7 +980,7 @@ export function SftmModulePanel({
       {/* ─── 2. GEOFENCES + POI + PLANNED ROUTES ─────────────────────────── */}
       {tab === 'geofences' && (
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="p-2.5 border-b border-slate-800 grid grid-cols-3 gap-1 bg-slate-950/40 text-[10px] font-bold">
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-3 gap-1 bg-slate-950/40 text-[11px] font-bold">
             <button
               onClick={() => setZonesSub('geofences')}
               className={`py-1.5 rounded-lg cursor-pointer ${zonesSub === 'geofences' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
@@ -1018,7 +1018,7 @@ export function SftmModulePanel({
                 {/* Shape Selector: Circle / Rectangle / Polygon */}
                 <div className="grid grid-cols-3 gap-1.5">
                   {[
-                    { id: 'circle' as const, lbl: '⭕ Cercle' },
+                    { id: 'circle' as const, lbl: ' Cercle' },
                     { id: 'rectangle' as const, lbl: '▭ Rectangle' },
                     { id: 'polygon' as const, lbl: '⬟ Polygone' },
                   ].map((sh) => (
@@ -1026,7 +1026,7 @@ export function SftmModulePanel({
                       key={sh.id}
                       type="button"
                       onClick={() => setGForm({ ...gForm, shape: sh.id })}
-                      className={`py-1.5 rounded-xl border text-[10px] font-bold cursor-pointer ${
+                      className={`py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${
                         gForm.shape === sh.id
                           ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
                           : 'bg-slate-900 border-slate-800 text-slate-400'
@@ -1039,7 +1039,7 @@ export function SftmModulePanel({
 
                 {/* Zone Color Swatches + Picker */}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-slate-400 font-bold">Couleur :</span>
+                  <span className="text-[11px] text-slate-400 font-bold">Couleur :</span>
                   <div className="flex items-center gap-1.5">
                     {['#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'].map((col) => (
                       <button
@@ -1139,7 +1139,7 @@ export function SftmModulePanel({
                     />
                     <div>
                       <p className="text-xs font-bold text-slate-100">{g.name}</p>
-                      <p className="text-[10px] text-cyan-400 uppercase">
+                      <p className="text-[11px] text-cyan-400 uppercase">
                         {g.shape === 'rectangle' ? 'Rectangle' : g.type === 'circle' ? 'Cercle' : 'Polygone'}{' '}
                         {g.radius_meters ? `• ${g.radius_meters} m` : ''}
                       </p>
@@ -1187,11 +1187,11 @@ export function SftmModulePanel({
                     }}
                     className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-2 text-slate-100"
                   >
-                    <option value="client">👤 Client</option>
-                    <option value="depot">🏭 Dépôt / Entrepôt</option>
-                    <option value="station">⛽ Station Service</option>
-                    <option value="parking">🅿️ Parking</option>
-                    <option value="danger">⚠️ Zone Danger</option>
+                    <option value="client"> Client</option>
+                    <option value="depot"> Dépôt / Entrepôt</option>
+                    <option value="station"> Station Service</option>
+                    <option value="parking">🅿 Parking</option>
+                    <option value="danger"> Zone Danger</option>
                   </select>
                   <input
                     type="color"
@@ -1222,11 +1222,11 @@ export function SftmModulePanel({
 
               {pois.map((p) => {
                 const iconMap: Record<string, string> = {
-                  client: '👤',
-                  depot: '🏭',
-                  station: '⛽',
-                  parking: '🅿️',
-                  danger: '⚠️',
+                  client: '',
+                  depot: '',
+                  station: '',
+                  parking: '🅿',
+                  danger: '',
                 };
                 return (
                   <div
@@ -1239,11 +1239,11 @@ export function SftmModulePanel({
                         className="w-7 h-7 rounded-full flex items-center justify-center text-sm shrink-0 border border-white/20"
                         style={{ backgroundColor: `${p.color || '#10b981'}33` }}
                       >
-                        {iconMap[p.category] || '📍'}
+                        {iconMap[p.category] || ''}
                       </span>
                       <div>
                         <p className="text-xs font-bold text-slate-100">{p.name}</p>
-                        <p className="text-[10px] text-slate-400 uppercase">{p.category}</p>
+                        <p className="text-[11px] text-slate-400 uppercase">{p.category}</p>
                       </div>
                     </div>
                     <button
@@ -1274,7 +1274,7 @@ export function SftmModulePanel({
                   className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-slate-100"
                 />
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-slate-400 font-bold">Couleur tracé :</span>
+                  <span className="text-[11px] text-slate-400 font-bold">Couleur tracé :</span>
                   <div className="flex items-center gap-1.5">
                     {['#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'].map((col) => (
                       <button
@@ -1341,7 +1341,7 @@ export function SftmModulePanel({
                 >
                   <div>
                     <p className="text-xs font-bold text-slate-100">{rt.name}</p>
-                    <p className="text-[10px] text-cyan-400">{rt.distance_km} km • {rt.waypoints?.length || 0} pts</p>
+                    <p className="text-[11px] text-cyan-400">{rt.distance_km} km • {rt.waypoints?.length || 0} pts</p>
                   </div>
                   <button
                     onClick={(e) => {
@@ -1362,11 +1362,11 @@ export function SftmModulePanel({
       {/* ─── 3. ECO-DRIVING SCORECARD (WIALON / SAMSARA PRO) ─────────────── */}
       {tab === 'eco' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 border border-emerald-500/30 text-xs">
+          <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-xs">
             <p className="font-extrabold text-emerald-300 flex items-center gap-1.5">
               <Award className="w-4 h-4" /> Analyse Eco-Driving & Sécurité (7j)
             </p>
-            <p className="text-[10px] text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-400 mt-0.5">
               Score calculé automatiquement selon survitesses, ralenti moteur et alertes.
             </p>
           </div>
@@ -1385,7 +1385,7 @@ export function SftmModulePanel({
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-xs font-bold text-slate-100">{item.name}</p>
-                    <p className="text-[10px] text-slate-500">{item.licensePlate}</p>
+                    <p className="text-[11px] text-slate-500">{item.licensePlate}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-black text-emerald-400">{item.score}/100</span>
@@ -1410,7 +1410,7 @@ export function SftmModulePanel({
                     style={{ width: `${item.score}%` }}
                   />
                 </div>
-                <div className="grid grid-cols-3 gap-1 text-[10px] text-slate-400 pt-1">
+                <div className="grid grid-cols-3 gap-1 text-[11px] text-slate-400 pt-1">
                   <span>Survitesses: <strong className="text-slate-200">{item.overspeedEvents}</strong></span>
                   <span>Max: <strong className="text-slate-200">{item.maxSpeed} km/h</strong></span>
                   <span>Alertes: <strong className="text-slate-200">{item.alertsCount}</strong></span>
@@ -1426,7 +1426,7 @@ export function SftmModulePanel({
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           {/* Quick Group Creator */}
           <form onSubmit={handleCreateGroup} className="p-2.5 bg-slate-950/70 border border-white/[0.06] rounded-2xl space-y-2 text-xs">
-            <span className="text-[10px] font-bold text-cyan-400 uppercase flex items-center gap-1.5">
+            <span className="text-[11px] font-bold text-cyan-400 uppercase flex items-center gap-1.5">
               <FolderTree className="w-3.5 h-3.5" /> Groupes d&apos;Objets ({groups.length})
             </span>
             <div className="flex gap-1.5">
@@ -1529,7 +1529,7 @@ export function SftmModulePanel({
                     <Truck className="w-4 h-4 text-emerald-400 shrink-0" />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-slate-100 truncate">{v.name}</p>
-                      <p className="text-[10px] text-slate-400">{v.license_plate} • {v.type}</p>
+                      <p className="text-[11px] text-slate-400">{v.license_plate} • {v.type}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
@@ -1573,7 +1573,7 @@ export function SftmModulePanel({
                         }
                       }}
                       title="Imprimer QR Check-in Cabine"
-                      className="px-1.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 text-[10px] font-black cursor-pointer"
+                      className="px-1.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 text-[11px] font-black cursor-pointer"
                     >
                       QR
                     </button>
@@ -1603,7 +1603,7 @@ export function SftmModulePanel({
                     value={v.group_id || ''}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => handleAssignVehicleGroup(v.id, e.target.value)}
-                    className="w-full bg-slate-900/80 border border-slate-800 rounded-lg px-2 py-1 text-[10px] text-slate-300"
+                    className="w-full bg-slate-900/80 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-slate-300"
                   >
                     <option value="">Groupe : Non classé</option>
                     {groups.map((g) => (
@@ -1626,15 +1626,15 @@ export function SftmModulePanel({
           {/* KPI Strip */}
           <div className="grid grid-cols-3 gap-1.5 text-center">
             <div className="p-2 rounded-xl bg-slate-950/80 border border-white/[0.08]">
-              <span className="text-[9px] uppercase text-slate-400 font-bold block">Total</span>
+              <span className="text-[11px] uppercase text-slate-400 font-bold block">Total</span>
               <strong className="text-sm font-black text-white font-mono">{items.length}</strong>
             </div>
             <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-400/25">
-              <span className="text-[9px] uppercase text-emerald-300 font-bold block">Actifs</span>
+              <span className="text-[11px] uppercase text-emerald-300 font-bold block">Actifs</span>
               <strong className="text-sm font-black text-emerald-400 font-mono">{onlineCount}</strong>
             </div>
             <div className="p-2 rounded-xl bg-slate-950/80 border border-white/[0.08]">
-              <span className="text-[9px] uppercase text-slate-400 font-bold block">Inactifs</span>
+              <span className="text-[11px] uppercase text-slate-400 font-bold block">Inactifs</span>
               <strong className="text-sm font-black text-amber-300 font-mono">{offlineCount}</strong>
             </div>
           </div>
@@ -1642,7 +1642,7 @@ export function SftmModulePanel({
           <div className="grid grid-cols-2 gap-1.5">
             <button
               onClick={onOpenWizard}
-              className="py-2 px-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+              className="py-2 px-2.5 rounded-xl bg-emerald-600 text-white font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Nouveau Boîtier
             </button>
@@ -1660,7 +1660,7 @@ export function SftmModulePanel({
           </div>
 
           {/* Contabo Server + 1-click copy ports */}
-          <div className="p-3 rounded-2xl bg-gradient-to-br from-slate-950 via-[#071122] to-emerald-950/30 border border-cyan-500/25 text-[11px] space-y-2">
+          <div className="p-3 rounded-2xl bg-[#111827] border border-white/[0.1] text-[11px] space-y-2">
             <div className="flex items-center justify-between">
               <p className="font-black text-cyan-300 flex items-center gap-1.5">
                 <Server className="w-3.5 h-3.5" /> Serveur Contabo SFTMGPS
@@ -1671,12 +1671,12 @@ export function SftmModulePanel({
                   navigator.clipboard?.writeText('212.56.41.133');
                   setFeedback('IP 212.56.41.133 copiée !');
                 }}
-                className="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[9px] font-black cursor-pointer"
+                className="px-2 py-0.5 rounded-lg bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[11px] font-black cursor-pointer"
               >
-                📋 212.56.41.133
+                 212.56.41.133
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-1 text-[9.5px] font-mono">
+            <div className="grid grid-cols-2 gap-1 text-[11px] font-mono">
               {[
                 { lbl: 'TK103 / Coban', port: '5001' },
                 { lbl: 'GT06 / Concox', port: '5002' },
@@ -1712,7 +1712,7 @@ export function SftmModulePanel({
                       <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
                       <div className="min-w-0">
                         <p className="text-xs font-black font-mono text-slate-100 truncate">{d.imei}</p>
-                        <p className="text-[10px] text-slate-400 uppercase flex items-center gap-1.5">
+                        <p className="text-[11px] text-slate-400 uppercase flex items-center gap-1.5">
                           <span>{d.model || 'GPS'}</span>
                           <span>•</span>
                           <span className={isAct ? 'text-emerald-400 font-bold' : 'text-amber-300'}>{d.status || 'actif'}</span>
@@ -1726,10 +1726,10 @@ export function SftmModulePanel({
                           navigator.clipboard?.writeText(d.imei);
                           setFeedback(`IMEI ${d.imei} copié !`);
                         }}
-                        className="px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-[9px] font-bold cursor-pointer"
+                        className="px-1.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-[11px] font-bold cursor-pointer"
                         title="Copier IMEI"
                       >
-                        📋
+                        
                       </button>
                       <button
                         onClick={() => handleDelete('/api/v1/gps-devices', d.id)}
@@ -1741,7 +1741,7 @@ export function SftmModulePanel({
                     </div>
                   </div>
                   {d.sim_number && (
-                    <p className="text-[10px] text-cyan-300 font-mono pl-6">SIM : {d.sim_number}</p>
+                    <p className="text-[11px] text-cyan-300 font-mono pl-6">SIM : {d.sim_number}</p>
                   )}
                 </div>
               );
@@ -1815,7 +1815,7 @@ export function SftmModulePanel({
                     <Activity className="w-4 h-4 text-emerald-400" />
                     <div>
                       <p className="text-xs font-bold text-slate-100">{s.name}</p>
-                      <p className="text-[10px] text-slate-400 font-mono">
+                      <p className="text-[11px] text-slate-400 font-mono">
                         {s.vehicle_name || 'Véhicule'} • {s.io_param} = <strong className="text-cyan-400">{s.last_value || '--'} {s.unit}</strong>
                       </p>
                     </div>
@@ -1898,7 +1898,7 @@ export function SftmModulePanel({
 
               {commandsList.map((c) => (
                 <div key={c.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-1">
-                  <div className="flex justify-between text-[10px]">
+                  <div className="flex justify-between text-[11px]">
                     <span className="font-bold text-cyan-400">{c.vehicle_name || 'Véhicule'} • {c.channel}</span>
                     <span className="text-emerald-400 uppercase font-bold">{c.status}</span>
                   </div>
@@ -1963,7 +1963,7 @@ export function SftmModulePanel({
                   <p className="text-xs font-bold text-slate-100">
                     {dr.full_name ? `${dr.full_name} • ` : ''}Permis: {dr.license_number}
                   </p>
-                  <p className="text-[10px] text-slate-400 flex items-center gap-2">
+                  <p className="text-[11px] text-slate-400 flex items-center gap-2">
                     <span>{dr.phone || 'Sans tél'}</span>
                     {dr.rfid_tag && (
                       <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono inline-flex items-center gap-1">
@@ -1987,7 +1987,7 @@ export function SftmModulePanel({
       {/* ─── 8. TASKS (DISPATCH) & ASSIGNMENTS ───────────────────────────── */}
       {tab === 'assignments' && (
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[10px] font-bold">
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[11px] font-bold">
             <button
               onClick={() => setTasksSub('tasks')}
               className={`py-1.5 rounded-lg cursor-pointer ${tasksSub === 'tasks' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
@@ -2005,7 +2005,7 @@ export function SftmModulePanel({
           {tasksSub === 'tasks' ? (
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
               {/* KPI Strip */}
-              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
                 <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/25">
                   <span className="text-amber-300 font-black block text-sm">
                     {tasksList.filter((t) => ['pending', 'accepted'].includes(t.status)).length}
@@ -2033,7 +2033,7 @@ export function SftmModulePanel({
                 >
                   <ClipboardList className="w-4 h-4" /> Nouvelle Mission
                 </button>
-                <div className="flex rounded-xl bg-slate-950 border border-slate-800 p-0.5 text-[10px] font-bold">
+                <div className="flex rounded-xl bg-slate-950 border border-slate-800 p-0.5 text-[11px] font-bold">
                   {[
                     { id: 'all' as const, lbl: 'Toutes' },
                     { id: 'active' as const, lbl: 'Actives' },
@@ -2099,7 +2099,7 @@ export function SftmModulePanel({
                       }}
                       className="w-full bg-slate-900 border border-cyan-500/30 rounded-xl px-2.5 py-2 text-cyan-200"
                     >
-                      <option value="">📍 Remplir destination depuis un POI...</option>
+                      <option value=""> Remplir destination depuis un POI...</option>
                       {pois.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} ({Number(p.latitude).toFixed(3)}, {Number(p.longitude).toFixed(3)})
@@ -2150,25 +2150,25 @@ export function SftmModulePanel({
                           );
                         }
                       }}
-                      className="py-1.5 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                      className="py-1.5 px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold cursor-pointer"
                     >
-                      📍 Votre position actuelle
+                       Votre position actuelle
                     </button>
                     {!pickingMissionPickup ? (
                       <button
                         type="button"
                         onClick={() => onStartPickMissionPickup?.()}
-                        className="py-1.5 px-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-300 text-[10px] font-bold cursor-pointer"
+                        className="py-1.5 px-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-300 text-[11px] font-bold cursor-pointer"
                       >
-                        📌 Pin sur carte
+                         Pin sur carte
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => onCancelPickMissionPickup?.()}
-                        className="py-1.5 px-2 rounded-xl bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[10px] font-bold cursor-pointer animate-pulse"
+                        className="py-1.5 px-2 rounded-xl bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[11px] font-bold cursor-pointer animate-pulse"
                       >
-                        ✖ Annuler Pin
+                         Annuler Pin
                       </button>
                     )}
                   </div>
@@ -2197,7 +2197,7 @@ export function SftmModulePanel({
                       type="datetime-local"
                       value={taskForm.due_at}
                       onChange={(e) => setTaskForm({ ...taskForm, due_at: e.target.value })}
-                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-1.5 text-slate-200 text-[10px]"
+                      className="bg-slate-900 border border-slate-800 rounded-xl px-2 py-1.5 text-slate-200 text-[11px]"
                     />
                     <input
                       placeholder="Client / Tél / Notes"
@@ -2234,14 +2234,14 @@ export function SftmModulePanel({
                         Math.sin(dLon / 2) ** 2;
                     const distKm = Math.round(R * 2 * Math.asin(Math.sqrt(a)) * 1.18 * 10) / 10;
                     const etaMin = Math.max(1, Math.round((distKm / Math.max(35, veh.speed || 45)) * 60));
-                    etaBadge = `⏱️ ~${etaMin} min • ${distKm} km`;
+                    etaBadge = ` ~${etaMin} min • ${distKm} km`;
                   }
                   return (
                     <div key={t.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-2">
                       <div className="flex justify-between items-start gap-2">
                         <div>
                           <p className="text-xs font-bold text-slate-100">{t.title}</p>
-                          <p className="text-[10px] text-cyan-400">
+                          <p className="text-[11px] text-cyan-400">
                             {t.vehicle_name || 'Non assigné'} • Priorité {t.priority}
                           </p>
                         </div>
@@ -2265,11 +2265,11 @@ export function SftmModulePanel({
                         </div>
                       </div>
                       {t.delivery_address && (
-                        <p className="text-[11px] text-slate-300">📍 {t.delivery_address}</p>
+                        <p className="text-[11px] text-slate-300"> {t.delivery_address}</p>
                       )}
-                      {t.notes && <p className="text-[10px] text-slate-400">📝 {t.notes}</p>}
+                      {t.notes && <p className="text-[11px] text-slate-400"> {t.notes}</p>}
                       {etaBadge && (
-                        <div className="inline-block px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[10px] font-bold text-emerald-300">
+                        <div className="inline-block px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-bold text-emerald-300">
                           {etaBadge}
                         </div>
                       )}
@@ -2284,7 +2284,7 @@ export function SftmModulePanel({
                           <button
                             key={st.id}
                             onClick={() => handleTaskStatus(t.id, st.id)}
-                            className={`py-1 rounded-lg text-[9px] font-bold cursor-pointer ${
+                            className={`py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                               t.status === st.id
                                 ? st.id === 'completed'
                                   ? 'bg-emerald-600 text-white'
@@ -2355,7 +2355,7 @@ export function SftmModulePanel({
       {/* ─── 9. FUEL REFILLS & TCO EXPENSES (UNIFIED WITH CARBURANT HUB) ─── */}
       {tab === 'fuel' && (
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="px-3 pt-2.5 pb-1 grid grid-cols-2 gap-2 text-center text-[10px]">
+          <div className="px-3 pt-2.5 pb-1 grid grid-cols-2 gap-2 text-center text-[11px]">
             <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-400/25">
               <span className="text-slate-400 block">Total Pleins</span>
               <strong className="text-amber-300 text-xs font-black">{totalFuelCost.toFixed(0)} MAD</strong>
@@ -2365,7 +2365,7 @@ export function SftmModulePanel({
               <strong className="text-cyan-300 text-xs font-black">{totalExpensesAmount.toFixed(0)} MAD</strong>
             </div>
           </div>
-          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[10px] font-bold">
+          <div className="p-2.5 border-b border-slate-800 grid grid-cols-2 gap-1 bg-slate-950/40 text-[11px] font-bold">
             <button
               onClick={() => setFinanceSub('fuel')}
               className={`py-1.5 rounded-lg cursor-pointer ${financeSub === 'fuel' ? 'bg-emerald-600 text-white' : 'text-slate-400'}`}
@@ -2431,7 +2431,7 @@ export function SftmModulePanel({
                     <Fuel className="w-4 h-4 text-amber-400" />
                     <div>
                       <p className="text-xs font-bold text-slate-100">{f.vehicles?.name || 'Véhicule'} • {f.amount_liters} L</p>
-                      <p className="text-[10px] text-slate-400">{f.cost || 0} MAD</p>
+                      <p className="text-[11px] text-slate-400">{f.cost || 0} MAD</p>
                     </div>
                   </div>
                   <button onClick={() => handleDelete('/api/v1/fuel', f.id)} className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer">
@@ -2494,7 +2494,7 @@ export function SftmModulePanel({
                 <div key={m.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
                   <div>
                     <p className="text-xs font-bold text-slate-100">{m.description}</p>
-                    <p className="text-[10px] text-slate-400">{m.vehicles?.name || 'Véhicule'} • {m.cost || 0} MAD</p>
+                    <p className="text-[11px] text-slate-400">{m.vehicles?.name || 'Véhicule'} • {m.cost || 0} MAD</p>
                   </div>
                   <button onClick={() => handleDelete('/api/v1/maintenance', m.id)} className="p-1.5 text-slate-400 hover:text-rose-400 cursor-pointer">
                     <Trash2 className="w-3.5 h-3.5" />
@@ -2566,7 +2566,7 @@ export function SftmModulePanel({
                 <div key={ex.id} className="p-3 bg-slate-950/60 border border-slate-800 rounded-2xl flex items-center justify-between">
                   <div>
                     <p className="text-xs font-bold text-slate-100 uppercase">{ex.category} • {ex.amount} MAD</p>
-                    <p className="text-[10px] text-slate-400">{ex.vehicle_name || 'Flotte'} {ex.description ? `• ${ex.description}` : ''}</p>
+                    <p className="text-[11px] text-slate-400">{ex.vehicle_name || 'Flotte'} {ex.description ? `• ${ex.description}` : ''}</p>
                   </div>
                   <button
                     onClick={() => handleDelete('/api/v1/fleet-tools/expenses', ex.id)}
@@ -2586,7 +2586,7 @@ export function SftmModulePanel({
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <button
             onClick={() => setShowForm(!showForm)}
-            className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Share2 className="w-4 h-4" /> Générer Lien de Suivi Public
           </button>
@@ -2633,7 +2633,7 @@ export function SftmModulePanel({
                 <div className="flex justify-between items-start">
                   <div>
                     <p className="text-xs font-bold text-slate-100">{s.label}</p>
-                    <p className="text-[10px] text-emerald-400">{s.vehicle_name}</p>
+                    <p className="text-[11px] text-emerald-400">{s.vehicle_name}</p>
                   </div>
                   <button
                     onClick={() => handleDelete('/api/v1/fleet-tools/share-links', s.id)}
@@ -2735,16 +2735,16 @@ export function SftmModulePanel({
                 <Settings className="w-4 h-4" /> Configuration SFTMGPS
               </div>
               <div>
-                <span className="text-slate-500 text-[10px] uppercase">Société</span>
+                <span className="text-slate-500 text-[11px] uppercase">Société</span>
                 <p className="text-sm font-bold text-slate-100">{tenantSettings.name}</p>
               </div>
               <div>
-                <span className="text-slate-500 text-[10px] uppercase">Sous-domaine & Serveur</span>
+                <span className="text-slate-500 text-[11px] uppercase">Sous-domaine & Serveur</span>
                 <p className="font-mono text-cyan-400">{tenantSettings.subdomain} • Contabo PostgreSQL</p>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] text-slate-400 block mb-1">Unité vitesse</label>
+                  <label className="text-[11px] text-slate-400 block mb-1">Unité vitesse</label>
                   <select
                     value={tenantSettings.settings?.speed_unit || 'kmh'}
                     onChange={(e) =>
@@ -2760,7 +2760,7 @@ export function SftmModulePanel({
                   </select>
                 </div>
                 <div>
-                  <label className="text-[10px] text-slate-400 block mb-1">Limite vitesse (km/h)</label>
+                  <label className="text-[11px] text-slate-400 block mb-1">Limite vitesse (km/h)</label>
                   <input
                     type="number"
                     value={tenantSettings.settings?.default_speed_limit || '120'}
@@ -2775,7 +2775,7 @@ export function SftmModulePanel({
                 </div>
               </div>
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Webhook Alertes (Telegram / Discord / HTTP)</label>
+                <label className="text-[11px] text-slate-400 block mb-1">Webhook Alertes (Telegram / Discord / HTTP)</label>
                 <input
                   type="url"
                   placeholder="https://..."
@@ -2791,7 +2791,7 @@ export function SftmModulePanel({
               </div>
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 text-white font-bold cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold cursor-pointer"
               >
                 Enregistrer les paramètres
               </button>
@@ -2819,7 +2819,7 @@ export function SftmModulePanel({
               <button
                 key={preset}
                 onClick={() => handleSendChat(preset)}
-                className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-emerald-500/20 border border-white/[0.06] text-[10px] text-slate-300 hover:text-emerald-300 cursor-pointer"
+                className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-emerald-500/20 border border-white/[0.06] text-[11px] text-slate-300 hover:text-emerald-300 cursor-pointer"
               >
                 {preset}
               </button>
@@ -2841,9 +2841,9 @@ export function SftmModulePanel({
                         : 'ml-auto bg-emerald-500/12 border-emerald-500/30'
                     }`}
                   >
-                    <div className="flex justify-between gap-2 text-[9px] font-bold">
+                    <div className="flex justify-between gap-2 text-[11px] font-bold">
                       <span className={isDriver ? 'text-cyan-300' : 'text-emerald-300'}>
-                        {isDriver ? `🚚 ${m.vehicle_name || 'Chauffeur'}` : `📡 Dispatch • ${m.vehicle_name || 'Flotte'}`}
+                        {isDriver ? ` ${m.vehicle_name || 'Chauffeur'}` : ` Dispatch • ${m.vehicle_name || 'Flotte'}`}
                       </span>
                       <span className="text-slate-400">
                         {new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -2894,12 +2894,12 @@ export function SftmModulePanel({
         return (
           <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
             {/* Live Stream Launcher Card */}
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-cyan-500/15 via-slate-950/85 to-emerald-500/15 border border-cyan-400/35 space-y-2.5">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-cyan-400/35 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase text-cyan-300 flex items-center gap-1.5">
+                <span className="text-[11px] font-black uppercase text-cyan-300 flex items-center gap-1.5">
                   <Camera className="w-4 h-4" /> Studio Vidéo Live (JT1078 / RTSP)
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[9px] font-black">
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[11px] font-black">
                   4 Canaux • Quad
                 </span>
               </div>
@@ -2922,7 +2922,7 @@ export function SftmModulePanel({
                   <button
                     type="button"
                     onClick={() => onOpenDashcam(targetVehId)}
-                    className="py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-black flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-2 rounded-xl bg-emerald-600 text-slate-950 font-black flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <PlayCircle className="w-4 h-4" /> Lecteur Live
                   </button>
@@ -2961,14 +2961,14 @@ export function SftmModulePanel({
               <input
                 value={mediaSearch}
                 onChange={(e) => setMediaSearch(e.target.value)}
-                placeholder="🔍 Filtrer captures par véhicule ou note..."
+                placeholder=" Filtrer captures par véhicule ou note..."
                 className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
               />
-              <div className="grid grid-cols-3 gap-1 text-[10px] font-bold">
+              <div className="grid grid-cols-3 gap-1 text-[11px] font-bold">
                 {[
                   { id: 'all' as const, lbl: `Toutes (${mediaList.length})` },
-                  { id: 'road_cam' as const, lbl: '🛣️ Route HD' },
-                  { id: 'cabin_ai' as const, lbl: '👤 Cabine IA' },
+                  { id: 'road_cam' as const, lbl: ' Route HD' },
+                  { id: 'cabin_ai' as const, lbl: ' Cabine IA' },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -2996,7 +2996,7 @@ export function SftmModulePanel({
                   <div className="flex justify-between items-center">
                     <div className="flex items-center gap-1.5">
                       <span className="font-black text-cyan-300">{snap.vehicle_name || 'Véhicule'}</span>
-                      <span className="px-1.5 py-0.5 rounded bg-white/[0.07] text-[9px] font-bold text-slate-300">
+                      <span className="px-1.5 py-0.5 rounded bg-white/[0.07] text-[11px] font-bold text-slate-300">
                         {snap.camera_channel === 'cabin_ai' ? 'Cabine IA' : 'Route HD'}
                       </span>
                     </div>
@@ -3011,11 +3011,11 @@ export function SftmModulePanel({
                     </button>
                   </div>
                   <p className="text-[11px] text-slate-200">{snap.notes}</p>
-                  <div className="flex justify-between items-center text-[10px] text-slate-400 font-mono">
+                  <div className="flex justify-between items-center text-[11px] text-slate-400 font-mono">
                     <span>{new Date(snap.created_at).toLocaleString('fr-FR')}</span>
                     {snap.latitude && (
                       <span className="text-emerald-300">
-                        📍 {Number(snap.latitude).toFixed(3)}, {Number(snap.longitude).toFixed(3)}
+                         {Number(snap.latitude).toFixed(3)}, {Number(snap.longitude).toFixed(3)}
                       </span>
                     )}
                   </div>

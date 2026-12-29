@@ -1,20 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --background: #050811;
-  --foreground: #f8fafc;
-  --card-bg: rgba(10, 17, 34, 0.78);
+  --background: #090d16;
+  --foreground: #f1f5f9;
+  --surface-1: #0e1420;
+  --surface-2: #141c2b;
+  --card-bg: rgba(14, 20, 32, 0.94);
   --card-border: rgba(255, 255, 255, 0.08);
   --accent-emerald: #10b981;
-  --accent-cyan: #06b6d4;
+  --accent-cyan: #10b981;
 }
 
 body {
   background-color: var(--background);
-  background-image:
-    radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 45%),
-    radial-gradient(at 100% 0%, rgba(6, 182, 212, 0.08) 0px, transparent 45%),
-    radial-gradient(at 50% 100%, rgba(59, 130, 246, 0.05) 0px, transparent 50%);
   color: var(--foreground);
   font-family: var(--font-geist-sans), 'Inter', system-ui, -apple-system, sans-serif;
   margin: 0;
@@ -23,63 +21,36 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* 2027 Hyperion Spatial Liquid Glass */
+/* Grounded dark graphite surfaces — no hue gradients or neon glows */
 .sftm-glass {
-  background: linear-gradient(
-    145deg,
-    rgba(10, 17, 34, 0.78) 0%,
-    rgba(5, 9, 20, 0.88) 55%,
-    rgba(8, 22, 34, 0.84) 100%
-  );
-  backdrop-filter: blur(28px) saturate(185%);
-  -webkit-backdrop-filter: blur(28px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow:
-    0 24px 60px -14px rgba(0, 0, 0, 0.75),
-    0 0 0 1px rgba(16, 185, 129, 0.06),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.03);
+  background: rgba(14, 20, 32, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
 }
 
 .sftm-glass-subtle {
-  background: linear-gradient(155deg, rgba(13, 22, 42, 0.65) 0%, rgba(6, 11, 24, 0.78) 100%);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  background: rgba(18, 25, 39, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 12px 32px -8px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.5);
 }
 
 .sftm-bento-card {
-  background: linear-gradient(160deg, rgba(15, 24, 46, 0.74) 0%, rgba(6, 11, 24, 0.88) 100%);
-  backdrop-filter: blur(24px) saturate(170%);
-  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  background: #111827;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 14px 36px -10px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
-  transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .sftm-bento-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(16, 185, 129, 0.38);
-  box-shadow:
-    0 20px 48px -10px rgba(6, 182, 212, 0.18),
-    0 0 24px -4px rgba(16, 185, 129, 0.12),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.16);
-}
-
-@keyframes sftm-aurora-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 .sftm-aurora-pill {
-  background: linear-gradient(120deg, #34d399, #2dd4bf, #22d3ee, #34d399);
-  background-size: 220% 220%;
-  animation: sftm-aurora-shift 6s ease infinite;
+  background-color: #10b981;
 }
 
 .glass-panel {
@@ -124,68 +95,64 @@ body {
   scrollbar-width: none;
 }
 
-/* Leaflet 2026 Spatial Overrides */
+/* Leaflet map overrides */
 .leaflet-container {
-  background-color: #050811 !important;
+  background-color: #090d16 !important;
   font-family: inherit;
 }
 
 .leaflet-popup-content-wrapper {
-  background: linear-gradient(155deg, rgba(11, 19, 38, 0.94), rgba(5, 9, 20, 0.97)) !important;
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(16, 185, 129, 0.28);
-  border-radius: 16px !important;
-  color: #f8fafc !important;
-  box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.75) !important;
+  background: #0e1420 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.65) !important;
 }
 
 .leaflet-popup-tip {
-  background: rgba(11, 19, 38, 0.95) !important;
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background: #0e1420 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .leaflet-control-zoom {
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  border-radius: 18px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
   overflow: hidden;
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: 0 14px 35px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
 }
 
 .leaflet-control-zoom a {
-  background-color: rgba(8, 15, 30, 0.8) !important;
+  background-color: rgba(14, 20, 32, 0.94) !important;
   color: #e2e8f0 !important;
-  width: 36px !important;
-  height: 36px !important;
-  line-height: 36px !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
-  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 34px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .leaflet-control-zoom a:hover {
-  background-color: rgba(16, 185, 129, 0.25) !important;
-  color: #34d399 !important;
+  background-color: #1e293b !important;
+  color: #ffffff !important;
 }
 
 .leaflet-control-attribution {
-  background: rgba(5, 8, 17, 0.65) !important;
-  backdrop-filter: blur(12px);
-  color: rgba(148, 163, 184, 0.75) !important;
-  border-top-left-radius: 10px;
+  background: rgba(9, 13, 22, 0.72) !important;
+  color: rgba(148, 163, 184, 0.8) !important;
+  border-top-left-radius: 8px;
   padding: 2px 8px !important;
-  font-size: 10px !important;
+  font-size: 11px !important;
 }
 
 .leaflet-control-attribution a {
-  color: rgba(52, 211, 153, 0.85) !important;
+  color: #94a3b8 !important;
 }
 
-/* High-performance zero-blur card for Cockpit & Settings overlays */
+/* High-performance flat card for Cockpit & Settings overlays */
 .sftm-fast-card {
-  background: linear-gradient(160deg, #0d1629 0%, #070d1b 100%);
+  background: #111827;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.5);
   contain: layout style paint;
 }
 

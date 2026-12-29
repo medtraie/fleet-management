@@ -70,7 +70,7 @@ export function SftmDiagnosticPanel({
 
   const badge = (ok: boolean, okText = 'OK', failText = 'Alerte') => (
     <span
-      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase inline-flex items-center gap-1 ${
+      className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase inline-flex items-center gap-1 ${
         ok ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
       }`}
     >
@@ -98,7 +98,7 @@ export function SftmDiagnosticPanel({
           <button
             onClick={() => runDiagnostic(vehicleId)}
             disabled={loading || !vehicleId}
-            className="px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+            className="px-3 py-2 rounded-xl bg-emerald-600 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
           >
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             Scanner
@@ -116,13 +116,13 @@ export function SftmDiagnosticPanel({
         {diag && (
           <>
             {/* Score Global */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-cyan-500/10 to-transparent border border-emerald-400/35 flex items-center justify-between">
+            <div className="p-3.5 rounded-2xl bg-[#111827] border border-emerald-500/30 flex items-center justify-between">
               <div>
-                <p className="text-[10px] uppercase font-bold text-slate-400 flex items-center gap-1.5">
+                <p className="text-[11px] uppercase font-bold text-slate-400 flex items-center gap-1.5">
                   <Stethoscope className="w-3.5 h-3.5 text-emerald-400" /> Santé Globale Système
                 </p>
                 <p className="text-2xl font-black text-white mt-0.5">{diag.overallScore}%</p>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[11px] text-slate-400">
                   Vérifié à {new Date(diag.checkedAt).toLocaleTimeString()}
                 </p>
               </div>
@@ -147,7 +147,7 @@ export function SftmDiagnosticPanel({
                 </span>
                 {badge(diag.server.apiOnline && diag.server.postgresOnline, 'En ligne', 'Hors ligne')}
               </div>
-              <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <div className="p-2 rounded-xl bg-slate-950/70 flex justify-between">
                   <span className="text-slate-400">PostgreSQL</span>
                   <strong className="text-emerald-300 font-mono">{diag.server.dbLatencyMs} ms</strong>
@@ -159,7 +159,7 @@ export function SftmDiagnosticPanel({
                   </strong>
                 </div>
               </div>
-              <div className="flex gap-1.5 text-[9px] font-mono">
+              <div className="flex gap-1.5 text-[11px] font-mono">
                 {[
                   { port: 5001, label: 'TK103', ok: diag.server.gpsTcpPorts.p5001 },
                   { port: 5002, label: 'GT06', ok: diag.server.gpsTcpPorts.p5002 },
@@ -187,7 +187,7 @@ export function SftmDiagnosticPanel({
                 </span>
                 {badge(diag.connection.online && socketConnected, 'Connecté', 'Inactif')}
               </div>
-              <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <div className="p-2 rounded-xl bg-slate-950/70 flex justify-between">
                   <span className="text-slate-400">WebSocket</span>
                   <strong className={socketConnected ? 'text-emerald-300' : 'text-amber-300'}>
@@ -225,7 +225,7 @@ export function SftmDiagnosticPanel({
                 </span>
                 {badge(diag.tracker.linked && diag.tracker.gpsFixValid, 'Fix GPS OK', 'À vérifier')}
               </div>
-              <div className="space-y-1 text-[10px] bg-slate-950/70 p-2.5 rounded-xl">
+              <div className="space-y-1 text-[11px] bg-slate-950/70 p-2.5 rounded-xl">
                 <div className="flex justify-between">
                   <span className="text-slate-400">IMEI</span>
                   <strong className="text-white font-mono">{diag.tracker.imei || 'Non associé'}</strong>
@@ -259,13 +259,13 @@ export function SftmDiagnosticPanel({
                 <span className="font-bold text-amber-300 flex items-center gap-1.5">
                   <Gauge className="w-3.5 h-3.5" /> Les Capteurs ({diag.sensors.items.length})
                 </span>
-                <span className="text-[10px] text-slate-400">{diag.sensors.configuredCount} configuré(s)</span>
+                <span className="text-[11px] text-slate-400">{diag.sensors.configuredCount} configuré(s)</span>
               </div>
               <div className="space-y-1">
                 {diag.sensors.items.map((s: any, idx: number) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-950/70 text-[10px]"
+                    className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-950/70 text-[11px]"
                   >
                     <span className="text-slate-300">{s.name}</span>
                     <strong className={s.ok ? 'text-emerald-300 font-mono' : 'text-slate-500 font-mono'}>
@@ -277,7 +277,7 @@ export function SftmDiagnosticPanel({
             </div>
 
             {/* 5. OBD-II / CANBUS (Codes DTC & Moteur) */}
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-indigo-500/15 via-slate-950/90 to-cyan-500/10 border border-indigo-400/30 space-y-2">
+            <div className="p-3 rounded-2xl bg-slate-700 border border-indigo-400/30 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-indigo-200 flex items-center gap-1.5">
                   <Wrench className="w-3.5 h-3.5 text-indigo-300" /> OBD-II / CANBUS (Codes DTC)
@@ -289,9 +289,9 @@ export function SftmDiagnosticPanel({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
                 <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
-                  <span className="text-slate-400 block text-[9px]">Temp. Moteur</span>
+                  <span className="text-slate-400 block text-[11px]">Temp. Moteur</span>
                   <strong className="text-cyan-300 font-mono">
                     {diag.obd?.coolantTempC !== null && diag.obd?.coolantTempC !== undefined
                       ? `${diag.obd.coolantTempC}°C`
@@ -299,13 +299,13 @@ export function SftmDiagnosticPanel({
                   </strong>
                 </div>
                 <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
-                  <span className="text-slate-400 block text-[9px]">Régime (RPM)</span>
+                  <span className="text-slate-400 block text-[11px]">Régime (RPM)</span>
                   <strong className="text-emerald-300 font-mono">
                     {diag.obd?.engineRpm !== null && diag.obd?.engineRpm !== undefined ? diag.obd.engineRpm : '--'}
                   </strong>
                 </div>
                 <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
-                  <span className="text-slate-400 block text-[9px]">Conso OBD</span>
+                  <span className="text-slate-400 block text-[11px]">Conso OBD</span>
                   <strong className="text-amber-300 font-mono">
                     {diag.obd?.obdFuelL100 !== null && diag.obd?.obdFuelL100 !== undefined
                       ? `${diag.obd.obdFuelL100} L/100`
@@ -319,7 +319,7 @@ export function SftmDiagnosticPanel({
                   {diag.obd.dtcCodes.map((d: any, i: number) => (
                     <div
                       key={i}
-                      className="p-2 rounded-xl bg-rose-500/15 border border-rose-400/30 flex items-start justify-between gap-2 text-[10px]"
+                      className="p-2 rounded-xl bg-rose-500/15 border border-rose-400/30 flex items-start justify-between gap-2 text-[11px]"
                     >
                       <span className="font-mono font-black text-rose-300 shrink-0">{d.code}</span>
                       <span className="text-rose-100 text-right">{d.description}</span>
@@ -333,7 +333,7 @@ export function SftmDiagnosticPanel({
                   value={mechPhone}
                   onChange={(e) => setMechPhone(e.target.value)}
                   placeholder="Tél. Mécanicien (optionnel)"
-                  className="flex-1 bg-slate-950/80 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[10px] text-slate-100 outline-none"
+                  className="flex-1 bg-slate-950/80 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[11px] text-slate-100 outline-none"
                 />
                 <button
                   type="button"
@@ -355,19 +355,19 @@ export function SftmDiagnosticPanel({
                       setSendingMech(false);
                     }
                   }}
-                  className="px-2.5 py-1.5 rounded-xl bg-indigo-500/85 hover:bg-indigo-500 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+                  className="px-2.5 py-1.5 rounded-xl bg-indigo-500/85 hover:bg-indigo-500 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <Send className="w-3 h-3" /> {sendingMech ? 'Envoi...' : 'Mécanicien'}
                 </button>
               </div>
-              {mechSent && <p className="text-[10px] text-emerald-300 font-bold">{mechSent}</p>}
+              {mechSent && <p className="text-[11px] text-emerald-300 font-bold">{mechSent}</p>}
             </div>
 
             {/* 6. Recommandations */}
             <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 space-y-1.5">
               <p className="font-bold text-emerald-300 text-[11px]">Diagnostic & Recommandations</p>
               {diag.recommendations.map((rec: string, i: number) => (
-                <p key={i} className="text-[10px] text-slate-200 leading-relaxed">
+                <p key={i} className="text-[11px] text-slate-200 leading-relaxed">
                   • {rec}
                 </p>
               ))}

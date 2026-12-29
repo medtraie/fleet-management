@@ -446,7 +446,7 @@ export function SftmIntelPanel({
     const onEpodNew = (pod: any) => {
       if (!pod?.id) return;
       setPodsData((prev) => (prev.some((x) => x.id === pod.id) ? prev : [pod, ...prev]));
-      if (sub === 'epod') say(`📦 Nouvel e-POD reçu : ${pod.recipient_name}`);
+      if (sub === 'epod') say(` Nouvel e-POD reçu : ${pod.recipient_name}`);
     };
     socket.on('epod:new', onEpodNew);
     return () => {
@@ -541,10 +541,10 @@ export function SftmIntelPanel({
       } else {
         const err = await res.json().catch(() => ({}));
         const msg = Array.isArray(err?.message) ? err.message.join(', ') : err?.message || `Erreur HTTP ${res.status}`;
-        say(`⚠️ ${msg}`);
+        say(` ${msg}`);
       }
     } catch {
-      say('⚠️ Impossible de joindre le serveur pour enregistrer la règle.');
+      say(' Impossible de joindre le serveur pour enregistrer la règle.');
     }
   };
 
@@ -648,7 +648,7 @@ export function SftmIntelPanel({
 
   const stat = (label: string, value: React.ReactNode, tone = 'text-white') => (
     <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.08]">
-      <span className="text-[9px] uppercase font-bold text-slate-400 block">{label}</span>
+      <span className="text-[11px] uppercase font-bold text-slate-400 block">{label}</span>
       <span className={`text-sm font-black ${tone}`}>{value}</span>
     </div>
   );
@@ -656,7 +656,7 @@ export function SftmIntelPanel({
   return (
     <div className="flex-1 flex flex-col min-h-0">
       {!forcedSub && (
-        <div className="p-2 border-b border-white/[0.08] grid grid-cols-4 gap-1 bg-white/[0.02] text-[9px] font-bold shrink-0">
+        <div className="p-2 border-b border-white/[0.08] grid grid-cols-4 gap-1 bg-white/[0.02] text-[11px] font-bold shrink-0">
           {subs.map((s) => {
             const Icon = s.icon;
             return (
@@ -665,7 +665,7 @@ export function SftmIntelPanel({
                 onClick={() => setSub(s.id)}
                 className={`px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 cursor-pointer shrink-0 transition-all ${
                   sub === s.id
-                    ? 'bg-gradient-to-b from-emerald-500/30 to-cyan-500/20 text-emerald-200 border border-emerald-400/45 shadow'
+                    ? 'bg-emerald-500/15 text-emerald-200 border border-emerald-400/45 shadow'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
                 }`}
               >
@@ -707,7 +707,7 @@ export function SftmIntelPanel({
           {canExport && (
             <button
               onClick={exportCsv}
-              className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-emerald-500/20 border border-white/[0.1] hover:border-emerald-400/40 text-emerald-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer ml-auto shrink-0"
+              className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-emerald-500/20 border border-white/[0.1] hover:border-emerald-400/40 text-emerald-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer ml-auto shrink-0"
               title="Exporter le rapport en CSV (Excel)"
             >
               <Download className="w-3.5 h-3.5" /> CSV
@@ -751,10 +751,10 @@ export function SftmIntelPanel({
                   </span>
                   <span className="text-slate-400">{t.durationMin} min</span>
                 </div>
-                <p className="text-[10px] text-slate-500 font-mono">
+                <p className="text-[11px] text-slate-500 font-mono">
                   {fmtTime(t.start)} → {fmtTime(t.end)}
                 </p>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[11px] text-slate-400">
                   Moy. {t.avgSpeed} km/h • Max {t.maxSpeed} km/h
                 </p>
               </div>
@@ -768,7 +768,7 @@ export function SftmIntelPanel({
                 <span className="flex items-center gap-1.5 text-amber-300 font-bold">
                   <PauseCircle className="w-3.5 h-3.5" /> Arrêt {s.durationMin} min
                 </span>
-                <span className="text-[10px] text-slate-500">
+                <span className="text-[11px] text-slate-500">
                   {fmtTime(s.start)} {s.ignitionOn ? '• moteur ON' : ''}
                 </span>
               </div>
@@ -809,7 +809,7 @@ export function SftmIntelPanel({
                   {e.type === 'fill' ? 'Plein' : 'Vol suspect'} {e.type === 'fill' ? '+' : '−'}
                   {e.liters} L
                 </span>
-                <span className="text-[10px] text-slate-500">{fmtTime(e.ts)}</span>
+                <span className="text-[11px] text-slate-500">{fmtTime(e.ts)}</span>
               </div>
             ))}
           </>
@@ -818,12 +818,12 @@ export function SftmIntelPanel({
         {/* ── CO2 SUSTAINABILITY ── */}
         {sub === 'co2' && co2Data && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 border border-emerald-500/30 flex items-center justify-between">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-between">
               <div>
-                <span className="text-[9px] uppercase font-bold text-slate-400 block">Empreinte totale</span>
+                <span className="text-[11px] uppercase font-bold text-slate-400 block">Empreinte totale</span>
                 <span className="text-xl font-black text-emerald-300">{co2Data.totalCo2Kg} kg CO₂</span>
               </div>
-              <div className="text-right text-[10px] text-slate-400">
+              <div className="text-right text-[11px] text-slate-400">
                 <TreePine className="w-5 h-5 text-emerald-400 ml-auto" />
                 ≈ {co2Data.treesToOffset} arbres / an
               </div>
@@ -834,12 +834,12 @@ export function SftmIntelPanel({
                   <span className="text-slate-100">{v.name}</span>
                   <span className="text-emerald-300">{v.co2Kg} kg</span>
                 </div>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[11px] text-slate-400">
                   {v.distanceKm} km • {v.fuelLiters} L • ralenti {v.idleMinutes} min ({v.idleLiters} L gaspillés)
                 </p>
               </div>
             ))}
-            <p className="text-[10px] text-slate-600 text-center">
+            <p className="text-[11px] text-slate-600 text-center">
               Facteur diesel {co2Data.factor} kg CO₂/L. Consommation estimée à 8,5 L/100 km sans capteur carburant.
             </p>
           </>
@@ -932,13 +932,13 @@ export function SftmIntelPanel({
                 <div className="flex justify-between items-start">
                   <div>
                     <p className="font-bold text-slate-100">{i.vehicle_name}</p>
-                    <p className="text-[10px] text-slate-500">
+                    <p className="text-[11px] text-slate-500">
                       {i.inspection_type === 'pre_trip' ? 'Avant départ' : 'Après trajet'} • {i.driver_name || '—'} •{' '}
                       {new Date(i.created_at).toLocaleString()}
                     </p>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase ${
                       i.status === 'ok'
                         ? 'bg-emerald-500/20 text-emerald-300'
                         : i.status === 'resolved'
@@ -984,8 +984,8 @@ export function SftmIntelPanel({
           return (
             <>
               {/* Maintenance KPI Strip */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/12 via-slate-950/80 to-amber-500/10 border border-white/[0.1] space-y-2">
-                <div className="grid grid-cols-4 gap-1 text-center text-[9px] font-black">
+              <div className="p-3 rounded-2xl bg-[#111827] border border-white/[0.1] space-y-2">
+                <div className="grid grid-cols-4 gap-1 text-center text-[11px] font-black">
                   <div className="p-1.5 rounded-xl bg-white/[0.05] text-slate-200">
                     <span className="text-xs block text-white">{intervals.length}</span>
                     Intervalles
@@ -1006,7 +1006,7 @@ export function SftmIntelPanel({
               </div>
 
               {/* Sub-tabs: Intervalles vs Interventions */}
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/[0.08] text-[10px] font-black">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/[0.08] text-[11px] font-black">
                 <button
                   type="button"
                   onClick={() => {
@@ -1017,7 +1017,7 @@ export function SftmIntelPanel({
                     serviceSub === 'intervals' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'
                   }`}
                 >
-                  📅 Intervalles ({intervals.length})
+                   Intervalles ({intervals.length})
                 </button>
                 <button
                   type="button"
@@ -1029,7 +1029,7 @@ export function SftmIntelPanel({
                     serviceSub === 'interventions' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400'
                   }`}
                 >
-                  🛠️ Interventions ({maintLogs.length})
+                   Interventions ({maintLogs.length})
                 </button>
               </div>
 
@@ -1078,7 +1078,7 @@ export function SftmIntelPanel({
                                 every_days: tpl.days,
                               })
                             }
-                            className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-emerald-500/20 border border-white/[0.08] text-[9px] font-bold text-emerald-300 cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-emerald-500/20 border border-white/[0.08] text-[11px] font-bold text-emerald-300 cursor-pointer"
                           >
                             {tpl.name}
                           </button>
@@ -1144,12 +1144,12 @@ export function SftmIntelPanel({
                         <div className="flex justify-between items-start">
                           <div>
                             <p className="font-bold text-slate-100">{s.name}</p>
-                            <p className="text-[10px] text-slate-400">
+                            <p className="text-[11px] text-slate-400">
                               {s.vehicle_name} • odomètre {s.currentOdometer} km
                             </p>
                           </div>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase ${
                               s.status === 'overdue'
                                 ? 'bg-rose-500/25 text-rose-300'
                                 : s.status === 'soon'
@@ -1194,7 +1194,7 @@ export function SftmIntelPanel({
                             onClick={() => act(`/service-intervals/${s.id}/done`, 'PUT', 'Entretien effectué, compteur remis à zéro.')}
                             className="flex-1 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold cursor-pointer"
                           >
-                            ✅ Entretien effectué
+                             Entretien effectué
                           </button>
                           <button
                             onClick={() => act(`/service-intervals/${s.id}`, 'DELETE', 'Intervalle supprimé.')}
@@ -1270,7 +1270,7 @@ export function SftmIntelPanel({
                             key={d}
                             type="button"
                             onClick={() => setMaintForm({ ...maintForm, description: d })}
-                            className="px-2 py-0.5 rounded-lg bg-slate-900 border border-white/[0.08] text-[9px] font-bold text-cyan-300 cursor-pointer"
+                            className="px-2 py-0.5 rounded-lg bg-slate-900 border border-white/[0.08] text-[11px] font-bold text-cyan-300 cursor-pointer"
                           >
                             {d}
                           </button>
@@ -1315,7 +1315,7 @@ export function SftmIntelPanel({
                     </form>
                   )}
 
-                  <div className="grid grid-cols-4 gap-1 text-[10px] font-bold">
+                  <div className="grid grid-cols-4 gap-1 text-[11px] font-bold">
                     {[
                       { id: 'all' as const, lbl: 'Toutes' },
                       { id: 'scheduled' as const, lbl: 'Planifiées' },
@@ -1340,7 +1340,7 @@ export function SftmIntelPanel({
                       <div className="flex justify-between items-start gap-2">
                         <div>
                           <p className="font-bold text-white">{m.description}</p>
-                          <p className="text-[10px] text-cyan-300">
+                          <p className="text-[11px] text-cyan-300">
                             {m.vehicles?.name || 'Véhicule'} • {Number(m.cost || 0).toLocaleString()} MAD
                           </p>
                         </div>
@@ -1358,14 +1358,14 @@ export function SftmIntelPanel({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <p className="text-[10px] text-slate-400">
-                        📅 {new Date(m.scheduled_at).toLocaleString('fr-FR')}
+                      <p className="text-[11px] text-slate-400">
+                         {new Date(m.scheduled_at).toLocaleString('fr-FR')}
                       </p>
                       <div className="grid grid-cols-3 gap-1">
                         {[
                           { id: 'scheduled', lbl: 'Planifiée' },
                           { id: 'in_progress', lbl: 'En atelier' },
-                          { id: 'completed', lbl: 'Terminée ✓' },
+                          { id: 'completed', lbl: 'Terminée ' },
                         ].map((st) => (
                           <button
                             key={st.id}
@@ -1381,7 +1381,7 @@ export function SftmIntelPanel({
                               });
                               load();
                             }}
-                            className={`py-1 rounded-lg text-[9px] font-bold cursor-pointer ${
+                            className={`py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                               m.status === st.id ? 'bg-emerald-500 text-slate-950' : 'bg-slate-900 text-slate-400'
                             }`}
                           >
@@ -1438,10 +1438,10 @@ export function SftmIntelPanel({
           return (
             <div className="space-y-3">
               {/* KPI Summary */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/90 to-cyan-500/15 border border-emerald-400/30 space-y-2">
+              <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 space-y-2">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
+                    <span className="text-[11px] font-black uppercase tracking-widest text-emerald-300">
                       GPSWOX+ Maintenance Engine
                     </span>
                     <h4 className="text-xs font-extrabold text-white">Révisions &amp; Rappels Automatiques</h4>
@@ -1449,26 +1449,26 @@ export function SftmIntelPanel({
                   <button
                     type="button"
                     onClick={exportRevisionsPdf}
-                    className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 text-emerald-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 text-emerald-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <Printer className="w-3 h-3" /> PDF
                   </button>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5 text-center text-[10px]">
+                <div className="grid grid-cols-4 gap-1.5 text-center text-[11px]">
                   <div className="p-1.5 rounded-xl bg-slate-950/80">
-                    <span className="text-slate-400 block text-[9px]">Total</span>
+                    <span className="text-slate-400 block text-[11px]">Total</span>
                     <strong className="text-white">{totalRev}</strong>
                   </div>
                   <div className="p-1.5 rounded-xl bg-slate-950/80">
-                    <span className="text-slate-400 block text-[9px]">À jour</span>
+                    <span className="text-slate-400 block text-[11px]">À jour</span>
                     <strong className="text-emerald-300">{okCnt}</strong>
                   </div>
                   <div className="p-1.5 rounded-xl bg-slate-950/80">
-                    <span className="text-slate-400 block text-[9px]">Rappel</span>
+                    <span className="text-slate-400 block text-[11px]">Rappel</span>
                     <strong className="text-amber-300">{remCnt}</strong>
                   </div>
                   <div className="p-1.5 rounded-xl bg-slate-950/80">
-                    <span className="text-slate-400 block text-[9px]">Expirées</span>
+                    <span className="text-slate-400 block text-[11px]">Expirées</span>
                     <strong className="text-rose-400">{expCnt}</strong>
                   </div>
                 </div>
@@ -1478,14 +1478,14 @@ export function SftmIntelPanel({
                 <button
                   type="button"
                   onClick={() => setRevFilter(revFilter === 'all' ? 'urgent' : 'all')}
-                  className="px-3 py-2 rounded-xl bg-white/[0.06] border border-white/[0.1] text-[10px] font-bold text-slate-200 cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-white/[0.06] border border-white/[0.1] text-[11px] font-bold text-slate-200 cursor-pointer"
                 >
                   {revFilter === 'all' ? 'Voir Urgentes' : 'Voir Toutes'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowForm(!showForm)}
-                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2 rounded-xl bg-rose-600 text-white font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" /> Ajouter une révision
                 </button>
@@ -1515,7 +1515,7 @@ export function SftmIntelPanel({
                         key={preset}
                         type="button"
                         onClick={() => setRevForm({ ...revForm, name: preset })}
-                        className="px-2 py-0.5 rounded-lg bg-white/[0.07] hover:bg-emerald-500/25 text-[9px] text-slate-200 cursor-pointer"
+                        className="px-2 py-0.5 rounded-lg bg-white/[0.07] hover:bg-emerald-500/25 text-[11px] text-slate-200 cursor-pointer"
                       >
                         + {preset}
                       </button>
@@ -1552,7 +1552,7 @@ export function SftmIntelPanel({
                   </select>
 
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">Nom :</label>
+                    <label className="text-[11px] text-slate-400 block mb-0.5">Nom :</label>
                     <input
                       required
                       value={revForm.name}
@@ -1564,7 +1564,7 @@ export function SftmIntelPanel({
 
                   <div className="grid grid-cols-2 gap-1.5">
                     <div>
-                      <label className="text-[9px] text-slate-400 block mb-0.5">Expiration par :</label>
+                      <label className="text-[11px] text-slate-400 block mb-0.5">Expiration par :</label>
                       <select
                         value={revForm.expiration_by}
                         onChange={(e) => {
@@ -1584,7 +1584,7 @@ export function SftmIntelPanel({
                       </select>
                     </div>
                     <div>
-                      <label className="text-[9px] text-slate-400 block mb-0.5">
+                      <label className="text-[11px] text-slate-400 block mb-0.5">
                         Intervalle ({revForm.expiration_by === 'odometer' ? 'km' : revForm.expiration_by === 'engine_hours' ? 'h' : 'j'}) :
                       </label>
                       <input
@@ -1599,7 +1599,7 @@ export function SftmIntelPanel({
                   </div>
 
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">
+                    <label className="text-[11px] text-slate-400 block mb-0.5">
                       Créer un rappel lorsqu&apos;il reste ({revForm.expiration_by === 'odometer' ? 'km' : revForm.expiration_by === 'engine_hours' ? 'h' : 'jours'}) :
                     </label>
                     <input
@@ -1622,7 +1622,7 @@ export function SftmIntelPanel({
 
                   <div className="grid grid-cols-2 gap-1.5">
                     <div>
-                      <label className="text-[9px] text-slate-400 block mb-0.5">Odomètre :</label>
+                      <label className="text-[11px] text-slate-400 block mb-0.5">Odomètre :</label>
                       <input
                         type="number"
                         value={revForm.current_odometer}
@@ -1632,7 +1632,7 @@ export function SftmIntelPanel({
                       />
                     </div>
                     <div>
-                      <label className="text-[9px] text-slate-400 block mb-0.5">Heures moteur actuels :</label>
+                      <label className="text-[11px] text-slate-400 block mb-0.5">Heures moteur actuels :</label>
                       <input
                         type="number"
                         step="0.1"
@@ -1645,7 +1645,7 @@ export function SftmIntelPanel({
                   </div>
 
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">Description :</label>
+                    <label className="text-[11px] text-slate-400 block mb-0.5">Description :</label>
                     <input
                       value={revForm.description}
                       onChange={(e) => setRevForm({ ...revForm, description: e.target.value })}
@@ -1656,7 +1656,7 @@ export function SftmIntelPanel({
 
                   <div className="grid grid-cols-2 gap-1.5 items-end">
                     <div>
-                      <label className="text-[9px] text-slate-400 block mb-0.5">E-mail :</label>
+                      <label className="text-[11px] text-slate-400 block mb-0.5">E-mail :</label>
                       <input
                         type="email"
                         value={revForm.notify_email}
@@ -1665,7 +1665,7 @@ export function SftmIntelPanel({
                         className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                       />
                     </div>
-                    <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-[10px] text-emerald-200 cursor-pointer">
+                    <label className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-[11px] text-emerald-200 cursor-pointer">
                       <span>WhatsApp Auto</span>
                       <input
                         type="checkbox"
@@ -1709,12 +1709,12 @@ export function SftmIntelPanel({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-bold text-white truncate">{r.name}</p>
-                        <p className="text-[10px] text-cyan-300">
+                        <p className="text-[11px] text-cyan-300">
                           {r.vehicle_name} • {r.expiration_by === 'odometer' ? 'Odomètre' : r.expiration_by === 'engine_hours' ? 'Heures moteur' : 'Journées'} ({r.interval_value} {r.unit})
                         </p>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-black shrink-0 ${
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-black shrink-0 ${
                           r.status === 'expired'
                             ? 'bg-rose-500/25 text-rose-200'
                             : r.status === 'reminder'
@@ -1735,7 +1735,7 @@ export function SftmIntelPanel({
                       />
                     </div>
 
-                    <div className="flex items-center justify-between text-[9px] text-slate-400">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
                       <span>
                         Actuel: {r.expiration_by === 'engine_hours' ? `${r.liveEngineHours} h` : `${r.liveOdometer} km`}
                         {r.auto_renew ? ' • Auto-Renouv.' : ''}
@@ -1820,14 +1820,14 @@ export function SftmIntelPanel({
               protocol: 'Teltonika Codec 8 / 8 Extended / Codec 12',
               port: '5001',
               commands: [
-                { cmd: `  setparam 2001:${apn}`, desc: 'Configure l’APN SIM (Note : 2 espaces au début si sans login SMS).' },
-                { cmd: `  setparam 2004:${serverIp}`, desc: 'Définit l’IP du serveur SFTMGPS (212.56.41.133).' },
-                { cmd: `  setparam 2005:${serverPort}`, desc: 'Définit le port TCP du serveur SFTMGPS (5001).' },
-                { cmd: `  setparam 2006:0`, desc: 'Sélectionne le protocole TCP (0 = TCP, 1 = UDP).' },
-                { cmd: `  getinfo`, desc: 'Retourne les infos système (IMEI, Firmware, GPS Fix, GPRS).' },
-                { cmd: `  setdigout 1`, desc: 'Active la sortie digitale DOUT1 (Coupure moteur).' },
-                { cmd: `  setdigout 0`, desc: 'Désactive DOUT1 (Rétablissement moteur).' },
-                { cmd: `  cpureset`, desc: 'Redémarre le processeur du boîtier Teltonika.' },
+                { cmd: ` setparam 2001:${apn}`, desc: 'Configure l’APN SIM (Note : 2 espaces au début si sans login SMS).' },
+                { cmd: ` setparam 2004:${serverIp}`, desc: 'Définit l’IP du serveur SFTMGPS (212.56.41.133).' },
+                { cmd: ` setparam 2005:${serverPort}`, desc: 'Définit le port TCP du serveur SFTMGPS (5001).' },
+                { cmd: ` setparam 2006:0`, desc: 'Sélectionne le protocole TCP (0 = TCP, 1 = UDP).' },
+                { cmd: ` getinfo`, desc: 'Retourne les infos système (IMEI, Firmware, GPS Fix, GPRS).' },
+                { cmd: ` setdigout 1`, desc: 'Active la sortie digitale DOUT1 (Coupure moteur).' },
+                { cmd: ` setdigout 0`, desc: 'Désactive DOUT1 (Rétablissement moteur).' },
+                { cmd: ` cpureset`, desc: 'Redémarre le processeur du boîtier Teltonika.' },
               ],
             },
             sinotrack: {
@@ -2028,11 +2028,11 @@ export function SftmIntelPanel({
           return (
             <div className="space-y-3">
               {/* Server Info Banner */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/85 to-cyan-500/15 border border-emerald-400/35 space-y-1.5">
+              <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase text-emerald-300">Serveur Contabo SFTMGPS</span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black">
-                    ✓ Actif • Auto-Détection
+                  <span className="text-[11px] font-black uppercase text-emerald-300">Serveur Contabo SFTMGPS</span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black">
+                     Actif • Auto-Détection
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -2042,9 +2042,9 @@ export function SftmIntelPanel({
                   <button
                     type="button"
                     onClick={printActivationSheet}
-                    className="px-2 py-0.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[9px] font-bold cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[11px] font-bold cursor-pointer"
                   >
-                    🖨 Fiche Tech
+                     Fiche Tech
                   </button>
                 </div>
               </div>
@@ -2052,7 +2052,7 @@ export function SftmIntelPanel({
               {/* Search + Manufacturer Selector */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-black uppercase text-slate-400">
+                  <label className="text-[11px] font-black uppercase text-slate-400">
                     Fabricant / Modèle ({filteredBrands.length}/{Object.keys(protocols).length})
                   </label>
                 </div>
@@ -2060,7 +2060,7 @@ export function SftmIntelPanel({
                   value={activationSearch}
                   onChange={(e) => setActivationSearch(e.target.value)}
                   placeholder="Rechercher modèle (ex: FMB920, TK303, GT06, Sinotrack...)"
-                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[10px] text-slate-100"
+                  className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[11px] text-slate-100"
                 />
                 <div className="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
                   {filteredBrands.map(([k, info]) => (
@@ -2068,14 +2068,14 @@ export function SftmIntelPanel({
                       key={k}
                       type="button"
                       onClick={() => setActivationBrand(k)}
-                      className={`p-2 rounded-xl border text-left text-[10px] font-bold cursor-pointer transition ${
+                      className={`p-2 rounded-xl border text-left text-[11px] font-bold cursor-pointer transition ${
                         activationBrand === k
                           ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
                           : 'bg-slate-950/60 border-white/[0.08] text-slate-300 hover:border-white/20'
                       }`}
                     >
                       <span className="block font-black text-xs">{info.brand}</span>
-                      <span className="text-[9px] text-slate-400 truncate block">{info.protocol}</span>
+                      <span className="text-[11px] text-slate-400 truncate block">{info.protocol}</span>
                     </button>
                   ))}
                 </div>
@@ -2084,12 +2084,12 @@ export function SftmIntelPanel({
               {/* Models & SIM APN + Interval Config */}
               <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-xs">
                 <div>
-                  <span className="text-[10px] text-cyan-300 font-black uppercase">Modèles compatibles :</span>
+                  <span className="text-[11px] text-cyan-300 font-black uppercase">Modèles compatibles :</span>
                   <p className="text-[11px] text-slate-200 font-semibold mt-0.5">{cur.models}</p>
                 </div>
 
                 <div className="space-y-1.5 pt-1 border-t border-white/[0.06]">
-                  <span className="text-[10px] text-slate-400 font-bold">Opérateur SIM Maroc (APN) :</span>
+                  <span className="text-[11px] text-slate-400 font-bold">Opérateur SIM Maroc (APN) :</span>
                   <div className="grid grid-cols-3 gap-1">
                     {[
                       { lbl: 'Maroc Telecom', apn: 'internet.iam.ma' },
@@ -2100,7 +2100,7 @@ export function SftmIntelPanel({
                         key={op.apn}
                         type="button"
                         onClick={() => setActivationApn(op.apn)}
-                        className={`py-1 px-1.5 rounded-lg border text-[9px] font-bold cursor-pointer ${
+                        className={`py-1 px-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
                           activationApn === op.apn
                             ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-200'
                             : 'bg-slate-900 border-white/[0.08] text-slate-400'
@@ -2115,24 +2115,24 @@ export function SftmIntelPanel({
                       value={activationApn}
                       onChange={(e) => setActivationApn(e.target.value)}
                       placeholder="APN"
-                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[10px] text-slate-100 font-mono"
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[11px] text-slate-100 font-mono"
                     />
                     <input
                       value={activationPass}
                       onChange={(e) => setActivationPass(e.target.value)}
                       placeholder="Pass (123456)"
-                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[10px] text-slate-100 font-mono"
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[11px] text-slate-100 font-mono"
                     />
                     <select
                       value={activationInterval}
                       onChange={(e) => setActivationInterval(e.target.value)}
-                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-1.5 py-1 text-[10px] text-cyan-300 font-bold"
+                      className="bg-slate-900 border border-white/[0.1] rounded-xl px-1.5 py-1 text-[11px] text-cyan-300 font-bold"
                       title="Intervalle d'envoi GPS"
                     >
-                      <option value="10">⏱ 10s</option>
-                      <option value="20">⏱ 20s</option>
-                      <option value="30">⏱ 30s</option>
-                      <option value="60">⏱ 60s</option>
+                      <option value="10"> 10s</option>
+                      <option value="20"> 20s</option>
+                      <option value="30"> 30s</option>
+                      <option value="60"> 60s</option>
                     </select>
                   </div>
                   <div className="flex gap-1.5">
@@ -2140,16 +2140,16 @@ export function SftmIntelPanel({
                       value={activationSimPhone}
                       onChange={(e) => setActivationSimPhone(e.target.value)}
                       placeholder="N° SIM du boîtier (ex: +2126XXXXXXXX)"
-                      className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[10px] text-slate-100 font-mono"
+                      className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-[11px] text-slate-100 font-mono"
                     />
                     {activationSimPhone.trim() && (
                       <button
                         type="button"
                         disabled={sendingBatchSms}
                         onClick={sendAllSmsSequence}
-                        className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-[9.5px] font-black cursor-pointer shrink-0 disabled:opacity-50"
+                        className="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-slate-950 text-[11px] font-black cursor-pointer shrink-0 disabled:opacity-50"
                       >
-                        {sendingBatchSms ? 'Envoi...' : '⚡ Tout SMS'}
+                        {sendingBatchSms ? 'Envoi...' : ' Tout SMS'}
                       </button>
                     )}
                   </div>
@@ -2158,7 +2158,7 @@ export function SftmIntelPanel({
 
               {/* Activation Progress Bar */}
               <div className="p-2.5 rounded-2xl bg-slate-950/75 border border-white/[0.08] space-y-1.5">
-                <div className="flex items-center justify-between text-[10px]">
+                <div className="flex items-center justify-between text-[11px]">
                   <span className="font-black uppercase text-emerald-300">
                     Commandes d&apos;activation ({doneCount}/{cur.commands.length})
                   </span>
@@ -2168,14 +2168,14 @@ export function SftmIntelPanel({
                       navigator.clipboard?.writeText(cur.commands.map((c) => c.cmd).join('\n'));
                       say('Toutes les commandes copiées !');
                     }}
-                    className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[9px] font-black cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-[11px] font-black cursor-pointer"
                   >
-                    📋 Tout copier
+                     Tout copier
                   </button>
                 </div>
                 <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all"
+                    className="h-full bg-emerald-600 transition-all"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -2208,7 +2208,7 @@ export function SftmIntelPanel({
                             title="Marquer comme envoyée"
                           />
                           <div className="min-w-0">
-                            <span className="text-[9px] font-black text-slate-500 uppercase mr-1.5">#{idx + 1}</span>
+                            <span className="text-[11px] font-black text-slate-500 uppercase mr-1.5">#{idx + 1}</span>
                             <code className="text-[11px] font-mono text-cyan-300 break-all select-all">
                               {item.cmd}
                             </code>
@@ -2222,18 +2222,18 @@ export function SftmIntelPanel({
                               setActivationChecked((prev) => ({ ...prev, [key]: true }));
                               say(`Commande #${idx + 1} copiée !`);
                             }}
-                            className="px-1.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[9px] font-bold cursor-pointer"
+                            className="px-1.5 py-1 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] text-slate-200 text-[11px] font-bold cursor-pointer"
                             title="Copier la commande"
                           >
-                            📋
+                            
                           </button>
                           <a
                             href={`sms:${cleanPhone}?body=${encodeURIComponent(item.cmd)}`}
                             onClick={() => setActivationChecked((prev) => ({ ...prev, [key]: true }))}
-                            className="px-1.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-[9px] font-bold"
+                            className="px-1.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-[11px] font-bold"
                             title="Ouvrir dans l'app SMS du téléphone"
                           >
-                            📱
+                            
                           </a>
                           {cleanPhone && (
                             <button
@@ -2255,15 +2255,15 @@ export function SftmIntelPanel({
                                   say(d.detail || d.error || 'SMS échoué');
                                 }
                               }}
-                              className="px-1.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[9px] font-bold cursor-pointer"
+                              className="px-1.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold cursor-pointer"
                               title="Envoyer via Passerelle SMS"
                             >
-                              📲
+                              
                             </button>
                           )}
                         </div>
                       </div>
-                      <p className="text-[10px] text-slate-400 leading-relaxed pl-5">{item.desc}</p>
+                      <p className="text-[11px] text-slate-400 leading-relaxed pl-5">{item.desc}</p>
                     </div>
                   );
                 })}
@@ -2275,11 +2275,11 @@ export function SftmIntelPanel({
         {/* ── HOS / TACHOGRAPH DRIVING HOURS ── */}
         {sub === 'hos' && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/10 to-emerald-500/10 border border-cyan-500/30 space-y-1">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-cyan-500/30 space-y-1">
               <p className="font-extrabold text-cyan-300 flex items-center gap-1.5">
                 <Clock className="w-4 h-4" /> Heures de Conduite & Conformité (HOS)
               </p>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[11px] text-slate-400">
                 Suivi des temps de conduite (limite 9h/jour) et ralenti moteur.
               </p>
             </div>
@@ -2291,10 +2291,10 @@ export function SftmIntelPanel({
                   <div className="flex justify-between items-center">
                     <div>
                       <p className="font-bold text-slate-100">{h.name}</p>
-                      <p className="text-[10px] text-slate-500">{h.licensePlate}</p>
+                      <p className="text-[11px] text-slate-500">{h.licensePlate}</p>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase ${
                         h.complianceStatus === 'exceeded'
                           ? 'bg-rose-500/20 text-rose-300'
                           : h.complianceStatus === 'warning'
@@ -2317,7 +2317,7 @@ export function SftmIntelPanel({
                       style={{ width: `${h.usagePct}%` }}
                     />
                   </div>
-                  <p className="text-[10px] text-slate-400">
+                  <p className="text-[11px] text-slate-400">
                     Conduite : <strong className="text-slate-200">{h.drivingMinutes} min</strong> • Ralenti :{' '}
                     <strong className="text-amber-300">{h.idleMinutes} min</strong>
                   </p>
@@ -2334,17 +2334,17 @@ export function SftmIntelPanel({
             : 100;
           return (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/30 flex items-center justify-between gap-2">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-between gap-2">
               <div>
                 <p className="font-black text-emerald-300 flex items-center gap-1.5">
                   <Award className="w-4 h-4" /> AI Safety Score &amp; Eco-Coaching
                 </p>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[11px] text-slate-400">
                   Freinages brusques, accélérations, survitesse &amp; ralenti.
                 </p>
               </div>
               <div className="px-2.5 py-1 rounded-xl bg-slate-950/80 border border-emerald-400/30 text-center shrink-0">
-                <span className="text-[8px] text-slate-400 block uppercase">Moy. Flotte</span>
+                <span className="text-[11px] text-slate-400 block uppercase">Moy. Flotte</span>
                 <strong className="text-xs font-black text-emerald-300">{avgScore}/100</strong>
               </div>
             </div>
@@ -2356,7 +2356,7 @@ export function SftmIntelPanel({
                   <div className="flex justify-between items-center">
                     <div>
                       <p className="font-bold text-white">{s.name}</p>
-                      <p className="text-[10px] text-slate-400">{s.licensePlate || 'Sans plaque'}</p>
+                      <p className="text-[11px] text-slate-400">{s.licensePlate || 'Sans plaque'}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span
@@ -2371,7 +2371,7 @@ export function SftmIntelPanel({
                         {s.safetyScore}/100 ({s.grade})
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-lg text-[9px] font-black uppercase ${
+                        className={`px-2 py-0.5 rounded-lg text-[11px] font-black uppercase ${
                           s.safetyScore >= 85
                             ? 'bg-emerald-500/20 text-emerald-300'
                             : s.safetyScore >= 70
@@ -2383,7 +2383,7 @@ export function SftmIntelPanel({
                       </span>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px]">
                     <div className="p-1.5 rounded-xl bg-slate-950/70 text-center">
                       <span className="text-slate-500 block">Freinages</span>
                       <strong className="text-rose-300">{s.harshBraking}</strong>
@@ -2397,8 +2397,8 @@ export function SftmIntelPanel({
                       <strong className="text-cyan-300">{s.overspeed}</strong>
                     </div>
                   </div>
-                  <p className="text-[10px] text-emerald-300/90 bg-emerald-500/10 px-2.5 py-1.5 rounded-xl border border-emerald-500/20">
-                    💡 {s.coachingTip}
+                  <p className="text-[11px] text-emerald-300/90 bg-emerald-500/10 px-2.5 py-1.5 rounded-xl border border-emerald-500/20">
+                     {s.coachingTip}
                   </p>
                 </div>
               ))
@@ -2410,11 +2410,11 @@ export function SftmIntelPanel({
         {/* ── SAMSARA OBD-II / EV + NAVIXY COLD-CHAIN DIAGNOSTICS ── */}
         {sub === 'diagnostics' && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-blue-500/10 border border-cyan-400/30 space-y-1">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-cyan-400/30 space-y-1">
               <p className="font-black text-cyan-300 flex items-center gap-1.5">
                 <Cpu className="w-4 h-4" /> OBD-II / EV & Chaîne du Froid
               </p>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[11px] text-slate-400">
                 Diagnostic moteur CAN-Bus, niveau batterie/EV et sondes de température.
               </p>
             </div>
@@ -2426,17 +2426,17 @@ export function SftmIntelPanel({
                   <div className="flex justify-between items-center">
                     <div>
                       <p className="font-bold text-white">{d.name}</p>
-                      <p className="text-[10px] text-slate-400">{d.licensePlate || 'OBD-II Connected'}</p>
+                      <p className="text-[11px] text-slate-400">{d.licensePlate || 'OBD-II Connected'}</p>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase ${
                         d.dtcCount > 0 ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
                       }`}
                     >
                       {d.engineHealth}
                     </span>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px]">
                     <div className="p-2 rounded-xl bg-slate-950/70 flex flex-col gap-0.5">
                       <span className="text-slate-500 flex items-center gap-1">
                         <BatteryCharging className="w-3 h-3 text-emerald-400" /> Batterie
@@ -2464,7 +2464,7 @@ export function SftmIntelPanel({
           </>
         )}
 
-        {/* ── GPSWOX / NAVIXY AUTOMATED NOTIFICATION RULES ENGINE (2027) ── */}
+        {/* ── GPSWOX / NAVIXY AUTOMATED NOTIFICATION RULES ENGINE () ── */}
         {sub === 'rules' && (() => {
           const activeCnt = rulesData.filter((r) => r.is_active).length;
           const pausedCnt = rulesData.length - activeCnt;
@@ -2479,24 +2479,24 @@ export function SftmIntelPanel({
           };
           return (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/90 to-cyan-500/15 border border-emerald-400/30 grid grid-cols-3 gap-1.5 text-center text-[10px]">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 grid grid-cols-3 gap-1.5 text-center text-[11px]">
               <div className="p-1.5 rounded-xl bg-slate-950/80">
-                <span className="text-slate-400 block text-[9px]">Total Règles</span>
+                <span className="text-slate-400 block text-[11px]">Total Règles</span>
                 <strong className="text-white">{rulesData.length}</strong>
               </div>
               <div className="p-1.5 rounded-xl bg-slate-950/80">
-                <span className="text-slate-400 block text-[9px]">Actives</span>
+                <span className="text-slate-400 block text-[11px]">Actives</span>
                 <strong className="text-emerald-300">{activeCnt}</strong>
               </div>
               <div className="p-1.5 rounded-xl bg-slate-950/80">
-                <span className="text-slate-400 block text-[9px]">En pause</span>
+                <span className="text-slate-400 block text-[11px]">En pause</span>
                 <strong className="text-amber-300">{pausedCnt}</strong>
               </div>
             </div>
 
             <button
               onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Nouvelle Règle Automatique
             </button>
@@ -2513,7 +2513,7 @@ export function SftmIntelPanel({
                       key={p.name}
                       type="button"
                       onClick={() => setRuleForm({ ...ruleForm, ...p })}
-                      className="px-2 py-0.5 rounded-lg bg-white/[0.06] hover:bg-emerald-500/20 text-[9px] text-slate-200 cursor-pointer"
+                      className="px-2 py-0.5 rounded-lg bg-white/[0.06] hover:bg-emerald-500/20 text-[11px] text-slate-200 cursor-pointer"
                     >
                       + {p.name}
                     </button>
@@ -2570,7 +2570,7 @@ export function SftmIntelPanel({
                   <option value="night">Horaire : Nuit uniquement (20:00–06:00)</option>
                   <option value="weekend">Horaire : Week-end</option>
                 </select>
-                <div className="flex items-center justify-between text-[10px] text-slate-300 px-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-300 px-1">
                   <label className="flex items-center gap-1.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -2608,7 +2608,7 @@ export function SftmIntelPanel({
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => act(`/rules/${r.id}/toggle`, 'PUT', r.is_active ? 'Règle mise en pause.' : 'Règle activée.')}
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-black cursor-pointer ${
                         r.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
                       }`}
                     >
@@ -2622,12 +2622,12 @@ export function SftmIntelPanel({
                     </button>
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[11px] text-slate-400">
                   <strong className="text-cyan-300">{ruleLabels[r.rule_type] || r.rule_type}</strong>
                   {r.threshold_value !== null && <> • Seuil: <strong className="text-white">{r.threshold_value}</strong></>}
                   {' '}• <span className="text-slate-300">{r.vehicle_name || 'Toute la flotte'}</span>
                 </p>
-                <div className="flex gap-1 text-[9px] text-slate-400">
+                <div className="flex gap-1 text-[11px] text-slate-400">
                   {r.notify_whatsapp !== false && <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">WhatsApp</span>}
                   {r.notify_email && <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">Email</span>}
                   {r.notify_webhook && <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300">Webhook</span>}
@@ -2735,7 +2735,7 @@ export function SftmIntelPanel({
                 </table>
               </div>
               <div class="ftr">
-                <div>SFTMGPS Hyperion Spatial OS • Rapport télémétrique officiel</div>
+                <div>SFTMGPS Télématique Flotte • Rapport télémétrique officiel</div>
                 <div>Visa Direction : _______________________</div>
               </div>
               <script>setTimeout(()=>window.print(),300);</script></body></html>`);
@@ -2744,7 +2744,7 @@ export function SftmIntelPanel({
 
           return (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-cyan-500/10 via-slate-950/90 to-emerald-500/10 border border-cyan-400/25 space-y-2.5">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-cyan-400/25 space-y-2.5">
               <div className="flex items-center justify-between">
                 <p className="font-black text-cyan-300 flex items-center gap-1.5">
                   <FileText className="w-4 h-4" /> Générateur de Rapports
@@ -2770,14 +2770,14 @@ export function SftmIntelPanel({
                           : d.message || d.error || 'Configurez Gmail dans WhatsApp & Email',
                       );
                     }}
-                    className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold cursor-pointer"
                   >
-                    📧 Gmail
+                     Gmail
                   </button>
                   <button
                     type="button"
                     onClick={exportReportPdf}
-                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[10px] font-black flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[11px] font-black flex items-center gap-1 cursor-pointer"
                   >
                     <Printer className="w-3 h-3" /> PDF Pro
                   </button>
@@ -2794,27 +2794,27 @@ export function SftmIntelPanel({
                   {vehiclesList.length === 0 && <option value="">-- Aucun véhicule --</option>}
                   {vehiclesList.map((v) => (
                     <option key={v.vehicleId} value={v.vehicleId}>
-                      🚗 {v.name}
+                       {v.name}
                     </option>
                   ))}
                 </select>
                 <div className="grid grid-cols-2 gap-1.5">
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">Du :</label>
+                    <label className="text-[11px] text-slate-400 block mb-0.5">Du :</label>
                     <input
                       type="date"
                       value={reportFrom}
                       onChange={(e) => setReportFrom(e.target.value)}
-                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[10px] text-slate-100"
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[11px] text-slate-100"
                     />
                   </div>
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">Au :</label>
+                    <label className="text-[11px] text-slate-400 block mb-0.5">Au :</label>
                     <input
                       type="date"
                       value={reportTo}
                       onChange={(e) => setReportTo(e.target.value)}
-                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[10px] text-slate-100"
+                      className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-[11px] text-slate-100"
                     />
                   </div>
                 </div>
@@ -2879,7 +2879,7 @@ export function SftmIntelPanel({
                   <button
                     type="button"
                     onClick={load}
-                    className="rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] cursor-pointer"
+                    className="rounded-xl bg-emerald-600 text-slate-950 font-black text-[11px] cursor-pointer"
                   >
                     Générer Rapport
                   </button>
@@ -2890,7 +2890,7 @@ export function SftmIntelPanel({
             {/* Inline Chart Preview */}
             {chartCol && rows.length > 0 && (
               <div className="p-2.5 rounded-2xl bg-slate-950/90 border border-white/[0.08] space-y-1.5">
-                <div className="flex justify-between text-[10px] text-slate-400">
+                <div className="flex justify-between text-[11px] text-slate-400">
                   <span className="font-bold text-cyan-300 uppercase">Aperçu Graphique • {chartCol.replace(/_/g, ' ')}</span>
                   <span>{rows.length} lignes</span>
                 </div>
@@ -2899,10 +2899,10 @@ export function SftmIntelPanel({
                     const maxV = Math.max(1, ...rows.map((x) => Math.abs(Number(x[chartCol] || 0))));
                     const pct = Math.min(100, Math.max(4, Math.round((Math.abs(Number(r[chartCol] || 0)) / maxV) * 100)));
                     return (
-                      <div key={idx} className="flex items-center gap-2 text-[9px]">
+                      <div key={idx} className="flex items-center gap-2 text-[11px]">
                         <span className="w-20 truncate text-slate-300">{String((labelCol ? r[labelCol] : `#${idx + 1}`) || `#${idx + 1}`)}</span>
                         <div className="flex-1 h-2 bg-slate-900 rounded-full overflow-hidden">
-                          <div className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full" style={{ width: `${pct}%` }} />
+                          <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${pct}%` }} />
                         </div>
                         <span className="w-12 text-right font-mono text-white font-bold">{r[chartCol]}</span>
                       </div>
@@ -2914,7 +2914,7 @@ export function SftmIntelPanel({
 
             {rows.length ? (
               <div className="overflow-x-auto rounded-2xl border border-white/[0.08]">
-                <table className="w-full text-[10px]">
+                <table className="w-full text-[11px]">
                   <thead className="bg-white/[0.05] text-slate-300">
                     <tr>
                       {cols.map((k) => (
@@ -2949,7 +2949,7 @@ export function SftmIntelPanel({
           <>
             <button
               onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-emerald-500/15 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Planifier un Rapport Automatique
             </button>
@@ -3012,7 +3012,7 @@ export function SftmIntelPanel({
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => act(`/scheduled-reports/${s.id}/toggle`, 'PUT', s.is_active ? 'Planning mis en pause.' : 'Planning activé.')}
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-black cursor-pointer ${
                         s.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
                       }`}
                     >
@@ -3026,14 +3026,14 @@ export function SftmIntelPanel({
                     </button>
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[11px] text-slate-400">
                   {s.report_type.toUpperCase()} • {s.frequency} • {s.format.toUpperCase()} → <strong className="text-cyan-300">{s.email}</strong>
                 </p>
                 {s.last_sent_at && (
-                  <p className="text-[9px] text-emerald-400">Dernier envoi SMTP : {new Date(s.last_sent_at).toLocaleString()}</p>
+                  <p className="text-[11px] text-emerald-400">Dernier envoi SMTP : {new Date(s.last_sent_at).toLocaleString()}</p>
                 )}
                 {s.last_error && (
-                  <p className="text-[9px] text-amber-300">Note SMTP : {s.last_error}</p>
+                  <p className="text-[11px] text-amber-300">Note SMTP : {s.last_error}</p>
                 )}
               </div>
             ))}
@@ -3048,7 +3048,7 @@ export function SftmIntelPanel({
           <>
             <button
               onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Enregistrer un Trajet (Carnet)
             </button>
@@ -3110,7 +3110,7 @@ export function SftmIntelPanel({
                   <span className="font-bold text-white">{l.vehicle_name}</span>
                   <div className="flex items-center gap-1.5">
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-black uppercase ${
                         l.category === 'business'
                           ? 'bg-emerald-500/20 text-emerald-300'
                           : l.category === 'client'
@@ -3128,7 +3128,7 @@ export function SftmIntelPanel({
                     </button>
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-300">
+                <p className="text-[11px] text-slate-300">
                   <strong>{l.distance_km} km</strong> • {l.driver_name || 'N/A'} {l.client_name ? `• ${l.client_name}` : ''}
                 </p>
               </div>
@@ -3144,7 +3144,7 @@ export function SftmIntelPanel({
           <>
             <button
               onClick={() => setShowForm(!showForm)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-emerald-500/15 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Créer un Sous-utilisateur
             </button>
@@ -3203,7 +3203,7 @@ export function SftmIntelPanel({
                   <option value="">-- Lier à un véhicule (opt. / requis PWA) --</option>
                   {vehiclesList.map((v) => (
                     <option key={v.vehicleId} value={v.vehicleId}>
-                      🚗 {v.name}
+                       {v.name}
                     </option>
                   ))}
                 </select>
@@ -3218,13 +3218,13 @@ export function SftmIntelPanel({
                   <p className="font-bold text-white truncate">
                     {u.first_name || 'Utilisateur'} {u.last_name || ''}
                   </p>
-                  <p className="text-[10px] text-slate-400 truncate">{u.email}</p>
+                  <p className="text-[11px] text-slate-400 truncate">{u.email}</p>
                   {u.vehicle_name && (
-                    <p className="text-[10px] text-emerald-300 font-semibold mt-0.5">🚗 {u.vehicle_name}</p>
+                    <p className="text-[11px] text-emerald-300 font-semibold mt-0.5"> {u.vehicle_name}</p>
                   )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[9px] font-black uppercase">
+                  <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[11px] font-black uppercase">
                     {u.role}
                   </span>
                   {u.role !== 'tenant_admin' && u.role !== 'admin' && (
@@ -3274,7 +3274,7 @@ export function SftmIntelPanel({
                     type="button"
                     key={tpl.payload}
                     onClick={() => setCmdForm({ ...cmdForm, command_payload: tpl.payload })}
-                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-cyan-500/20 border border-white/[0.08] text-[9px] font-bold text-cyan-300 cursor-pointer"
+                    className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-cyan-500/20 border border-white/[0.08] text-[11px] font-bold text-cyan-300 cursor-pointer"
                   >
                     {tpl.label}
                   </button>
@@ -3292,7 +3292,7 @@ export function SftmIntelPanel({
                   Envoyer
                 </button>
               </div>
-              <div className="flex items-center gap-2 text-[10px] text-slate-400">
+              <div className="flex items-center gap-2 text-[11px] text-slate-400">
                 <span>Planifier (optionnel) :</span>
                 <input
                   type="datetime-local"
@@ -3302,14 +3302,14 @@ export function SftmIntelPanel({
                 />
               </div>
             </form>
-            <p className="text-[10px] font-bold uppercase text-slate-400 px-1">Historique des commandes</p>
+            <p className="text-[11px] font-bold uppercase text-slate-400 px-1">Historique des commandes</p>
             {commandsData.map((c) => (
               <div key={c.id} className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex items-center justify-between">
                 <div>
                   <p className="font-bold text-white">{c.vehicle_name || 'Véhicule'}</p>
-                  <p className="text-[10px] text-cyan-300 font-mono">{c.command_payload}</p>
+                  <p className="text-[11px] text-cyan-300 font-mono">{c.command_payload}</p>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black uppercase">
                   {c.status}
                 </span>
               </div>
@@ -3323,24 +3323,24 @@ export function SftmIntelPanel({
         {/* ── SAAS SUPER ADMIN / BILLING / DEVICE QUOTA / SMS GATEWAY ── */}
         {sub === 'saas' && saasData && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/30 space-y-2">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 space-y-2">
               <div className="flex justify-between items-center">
                 <p className="font-black text-white flex items-center gap-1.5">
                   <CreditCard className="w-4 h-4 text-emerald-400" /> {saasData.name}
                 </p>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black uppercase">
                   {saasData.plan_name} • {saasData.billing_status}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className="p-2 rounded-xl bg-slate-950/70">
-                  <span className="text-slate-400 block text-[9px]">Appareils utilisés</span>
+                  <span className="text-slate-400 block text-[11px]">Appareils utilisés</span>
                   <strong className="text-white font-mono">
                     {saasData.usedDevices} / {saasData.max_devices}
                   </strong>
                 </div>
                 <div className="p-2 rounded-xl bg-slate-950/70">
-                  <span className="text-slate-400 block text-[9px]">Serveur Email SMTP</span>
+                  <span className="text-slate-400 block text-[11px]">Serveur Email SMTP</span>
                   <strong className={saasData.smtpConfigured ? 'text-emerald-300' : 'text-amber-300'}>
                     {saasData.smtpConfigured ? 'Configuré' : 'Non configuré'}
                   </strong>
@@ -3363,7 +3363,7 @@ export function SftmIntelPanel({
                       say(`Plan mis à jour : ${plan}`);
                       load();
                     }}
-                    className={`py-1.5 rounded-xl text-[10px] font-black border cursor-pointer ${
+                    className={`py-1.5 rounded-xl text-[11px] font-black border cursor-pointer ${
                       saasData.plan_name === plan
                         ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
                         : 'bg-slate-900 border-white/[0.08] text-slate-300'
@@ -3402,7 +3402,7 @@ export function SftmIntelPanel({
                 value={saasData.sms_gateway_url || ''}
                 onChange={(e) => setSaasData({ ...saasData, sms_gateway_url: e.target.value })}
                 placeholder="https://api.sms.com/send?to={phone}&msg={message}"
-                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
               />
               <button type="submit" className="w-full py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-black cursor-pointer">
                 Enregistrer Passerelle SMS
@@ -3412,7 +3412,7 @@ export function SftmIntelPanel({
                   value={smsTestPhone}
                   onChange={(e) => setSmsTestPhone(e.target.value)}
                   placeholder="+212600000000"
-                  className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 text-[10px]"
+                  className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 text-[11px]"
                 />
                 <button
                   type="button"
@@ -3425,7 +3425,7 @@ export function SftmIntelPanel({
                     const d = await r.json().catch(() => ({}));
                     say(d.sent ? 'SMS test envoyé !' : d.error || d.message || 'Échec envoi SMS');
                   }}
-                  className="px-2.5 py-1 rounded-xl bg-white/[0.08] text-emerald-300 font-bold text-[10px] cursor-pointer"
+                  className="px-2.5 py-1 rounded-xl bg-white/[0.08] text-emerald-300 font-bold text-[11px] cursor-pointer"
                 >
                   Test SMS
                 </button>
@@ -3464,18 +3464,18 @@ export function SftmIntelPanel({
                 value={saasData.whatsapp_phone || ''}
                 onChange={(e) => setSaasData({ ...saasData, whatsapp_phone: e.target.value })}
                 placeholder="Numéro Manager (ex: +212612345678)"
-                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
               />
               <input
                 value={saasData.whatsapp_api_url || ''}
                 onChange={(e) => setSaasData({ ...saasData, whatsapp_api_url: e.target.value })}
                 placeholder="URL API (CallMeBot / Evolution / Webhook: ?phone={phone}&text={message})"
-                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
               />
 
               {/* Selective Automatic Alert Toggles */}
               <div className="p-2.5 rounded-xl bg-slate-950/60 border border-white/[0.08] space-y-1.5">
-                <div className="flex items-center justify-between text-[10px]">
+                <div className="flex items-center justify-between text-[11px]">
                   <span className="font-bold text-cyan-300">Alertes automatiques à envoyer :</span>
                   <div className="flex gap-2">
                     <button
@@ -3526,20 +3526,20 @@ export function SftmIntelPanel({
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                   {[
-                    { key: 'radar', label: '📡 Radar / Survitesse' },
+                    { key: 'radar', label: ' Radar / Survitesse' },
                     { key: 'sos', label: '🆘 SOS Chauffeur' },
-                    { key: 'tow', label: '🚨 Remorquage (ACC OFF)' },
-                    { key: 'immobilizer', label: '🔒 Coupure Nocturne' },
-                    { key: 'geofence', label: '📍 Entrée/Sortie Zone' },
-                    { key: 'fuel_theft', label: '⛽ Vol / Chute Carburant' },
-                    { key: 'documents', label: '📄 Documents Expirants' },
-                    { key: 'maintenance', label: '🛠️ Entretien / Vidange' },
-                    { key: 'dvir', label: '🔧 Défaut DVIR' },
-                    { key: 'epod', label: '📦 Livraison e-POD' },
-                    { key: 'cold_chain', label: '❄️ Chaîne du Froid' },
-                    { key: 'adas_dms', label: '👁️ ADAS / DMS Fatigue' },
+                    { key: 'tow', label: ' Remorquage (ACC OFF)' },
+                    { key: 'immobilizer', label: ' Coupure Nocturne' },
+                    { key: 'geofence', label: ' Entrée/Sortie Zone' },
+                    { key: 'fuel_theft', label: ' Vol / Chute Carburant' },
+                    { key: 'documents', label: ' Documents Expirants' },
+                    { key: 'maintenance', label: ' Entretien / Vidange' },
+                    { key: 'dvir', label: ' Défaut DVIR' },
+                    { key: 'epod', label: ' Livraison e-POD' },
+                    { key: 'cold_chain', label: ' Chaîne du Froid' },
+                    { key: 'adas_dms', label: ' ADAS / DMS Fatigue' },
                   ].map((ev) => {
                     const checked = saasData.whatsapp_events?.[ev.key] !== false;
                     return (
@@ -3586,7 +3586,7 @@ export function SftmIntelPanel({
                     const d = await r.json().catch(() => ({}));
                     say(d.sent ? 'Message WhatsApp envoyé !' : d.reason || d.error || 'Vérifiez l’URL API WhatsApp');
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-white/[0.08] text-emerald-300 font-bold text-[10px] cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-white/[0.08] text-emerald-300 font-bold text-[11px] cursor-pointer"
                 >
                   Test WA
                 </button>
@@ -3614,7 +3614,7 @@ export function SftmIntelPanel({
               className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 space-y-2"
             >
               <div className="flex items-center justify-between">
-                <p className="font-bold text-cyan-300 text-xs">📧 Rapports &amp; Alertes Gratuits via Gmail</p>
+                <p className="font-bold text-cyan-300 text-xs"> Rapports &amp; Alertes Gratuits via Gmail</p>
                 <input
                   type="checkbox"
                   checked={!!saasData.gmail_enabled}
@@ -3626,23 +3626,23 @@ export function SftmIntelPanel({
                 value={saasData.gmail_user || ''}
                 onChange={(e) => setSaasData({ ...saasData, gmail_user: e.target.value })}
                 placeholder="Votre Gmail expéditeur (ex: flotte@gmail.com)"
-                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
               />
               <input
                 type="password"
                 value={saasData.gmail_app_pass || ''}
                 onChange={(e) => setSaasData({ ...saasData, gmail_app_pass: e.target.value })}
                 placeholder="Mot de passe d'application Google (16 caractères)"
-                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
               />
               <input
                 type="email"
                 value={saasData.gmail_to || ''}
                 onChange={(e) => setSaasData({ ...saasData, gmail_to: e.target.value })}
                 placeholder="Email destinataire (Rapports & Alertes)"
-                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[10px]"
+                className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
               />
-              <label className="flex items-center justify-between text-[10px] text-slate-300 px-1 cursor-pointer">
+              <label className="flex items-center justify-between text-[11px] text-slate-300 px-1 cursor-pointer">
                 <span>Envoyer aussi les alertes automatiques par Gmail</span>
                 <input
                   type="checkbox"
@@ -3665,7 +3665,7 @@ export function SftmIntelPanel({
                     const d = await r.json().catch(() => ({}));
                     say(d.sent ? `Email envoyé à ${d.to} !` : d.error || d.message || 'Échec envoi Gmail');
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-white/[0.08] text-cyan-300 font-bold text-[10px] cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-white/[0.08] text-cyan-300 font-bold text-[11px] cursor-pointer"
                 >
                   Test Email
                 </button>
@@ -3677,24 +3677,24 @@ export function SftmIntelPanel({
         {/* ── AI FUEL THEFT & IDLE AUDIT ── */}
         {sub === 'ai_fuel' && aiFuelData && (
           <div className="space-y-3">
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-rose-500/15 via-slate-950/85 to-amber-500/15 border border-rose-400/35 space-y-2">
+            <div className="p-3 rounded-2xl bg-rose-600 border border-rose-400/35 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase text-amber-300">Audit IA Carburant ({aiFuelData.days}j)</span>
-                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[9px] font-black">
+                <span className="text-[11px] font-black uppercase text-amber-300">Audit IA Carburant ({aiFuelData.days}j)</span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[11px] font-black">
                   {aiFuelData.totalTheftEvents} Vol(s) suspect(s)
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
                 <div className="p-2 rounded-xl bg-slate-950/80">
-                  <span className="text-slate-400 block text-[9px]">Ralenti Total</span>
+                  <span className="text-slate-400 block text-[11px]">Ralenti Total</span>
                   <strong className="text-amber-300">{Math.round(aiFuelData.totalIdleMinutes / 60)}h {aiFuelData.totalIdleMinutes % 60}m</strong>
                 </div>
                 <div className="p-2 rounded-xl bg-slate-950/80">
-                  <span className="text-slate-400 block text-[9px]">Gaspi Estimé</span>
+                  <span className="text-slate-400 block text-[11px]">Gaspi Estimé</span>
                   <strong className="text-white">{aiFuelData.totalWastedLiters} L</strong>
                 </div>
                 <div className="p-2 rounded-xl bg-slate-950/80">
-                  <span className="text-slate-400 block text-[9px]">Perte Totale</span>
+                  <span className="text-slate-400 block text-[11px]">Perte Totale</span>
                   <strong className="text-rose-300">{Number(aiFuelData.totalWastedMad).toLocaleString()} MAD</strong>
                 </div>
               </div>
@@ -3715,17 +3715,17 @@ export function SftmIntelPanel({
                   <span className="font-black text-white">{v.vehicle_name}</span>
                   <span className="text-xs font-black text-rose-300">-{v.wastedMad} MAD</span>
                 </div>
-                <p className="text-[10px] text-slate-400">
+                <p className="text-[11px] text-slate-400">
                   {v.distanceKm} km • Ralenti : <strong>{v.idleMinutes} min</strong> ({v.idleWastedLiters} L) • Chutes :{' '}
                   <strong className={v.dropsCount > 0 ? 'text-rose-300' : 'text-slate-200'}>{v.dropsCount}</strong>
                 </p>
-                <p className="text-[10px] text-slate-200 leading-relaxed">{v.recommendation}</p>
+                <p className="text-[11px] text-slate-200 leading-relaxed">{v.recommendation}</p>
               </div>
             ))}
           </div>
         )}
 
-        {/* ── TRIP P&L & AUTOROUTE JAWAZ CALCULATOR (2027 FUTURISTIC + PDF) ── */}
+        {/* ── TRIP P&L & AUTOROUTE JAWAZ CALCULATOR ( FUTURISTIC + PDF) ── */}
         {sub === 'trip_pnl' && (() => {
           const allTrips = tripPnlData.trips || [];
           const q = pnlSearch.trim().toLowerCase();
@@ -3785,7 +3785,7 @@ export function SftmIntelPanel({
               </div>
               <table><thead><tr><th>Trajet / Véhicule</th><th style="text-align:right">Facturé</th><th style="text-align:right">Fuel</th><th style="text-align:right">Jawaz</th><th style="text-align:right">Frais</th><th style="text-align:right">Net &amp; Marge</th></tr></thead>
               <tbody>${rowsHtml || '<tr><td colspan="6" style="text-align:center;color:#94a3b8">Aucun trajet</td></tr>'}</tbody></table>
-              <div class="ftr">SFTMGPS Hyperion Spatial OS • Document comptable généré automatiquement</div>
+              <div class="ftr">SFTMGPS Télématique Flotte • Document comptable généré automatiquement</div>
               <script>setTimeout(()=>window.print(),300);</script></body></html>`);
             w.document.close();
           };
@@ -3794,34 +3794,34 @@ export function SftmIntelPanel({
 
           return (
           <div className="space-y-3">
-            <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-emerald-500/20 via-slate-950/90 to-cyan-500/20 border border-emerald-400/35 shadow-lg shadow-emerald-950/30 space-y-2.5">
+            <div className="relative overflow-hidden p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 shadow-lg space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
-                    FinTech Engine 2027
+                  <span className="text-[11px] font-black uppercase tracking-widest text-emerald-300">
+                    FinTech Engine 
                   </span>
                   <h4 className="text-xs font-extrabold text-white">Rentabilité P&amp;L &amp; Péages Jawaz</h4>
                 </div>
                 <button
                   type="button"
                   onClick={() => exportPnlPdf(filteredTrips, 'Rapport P&L Jawaz')}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 text-emerald-200 text-[10px] font-extrabold flex items-center gap-1 transition cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-emerald-500 hover:text-slate-950 border border-white/15 text-emerald-200 text-[11px] font-extrabold flex items-center gap-1 transition cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" /> PDF
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+              <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
                 <div className="p-2 rounded-xl bg-slate-950/85 border border-white/[0.06]">
-                  <span className="text-slate-400 block text-[9px]">CA Transport</span>
+                  <span className="text-slate-400 block text-[11px]">CA Transport</span>
                   <strong className="text-white">{Number(tripPnlData.totalRevenue).toLocaleString()} MAD</strong>
                 </div>
                 <div className="p-2 rounded-xl bg-slate-950/85 border border-white/[0.06]">
-                  <span className="text-slate-400 block text-[9px]">Péage Jawaz</span>
+                  <span className="text-slate-400 block text-[11px]">Péage Jawaz</span>
                   <strong className="text-amber-300">{Number(tripPnlData.totalJawaz).toLocaleString()} MAD</strong>
                 </div>
                 <div className="p-2 rounded-xl bg-slate-950/85 border border-emerald-400/20">
-                  <span className="text-slate-400 block text-[9px]">Bénéfice Net</span>
+                  <span className="text-slate-400 block text-[11px]">Bénéfice Net</span>
                   <strong className="text-emerald-300">
                     {Number(tripPnlData.totalNetProfit).toLocaleString()} MAD
                   </strong>
@@ -3829,13 +3829,13 @@ export function SftmIntelPanel({
               </div>
 
               <div className="space-y-1">
-                <div className="flex justify-between text-[9px] text-slate-300">
+                <div className="flex justify-between text-[11px] text-slate-300">
                   <span>Marge Nette Moyenne</span>
                   <span className="font-black text-emerald-300">{tripPnlData.avgMarginPct}%</span>
                 </div>
                 <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden border border-white/[0.06]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-400 transition-all duration-500"
+                    className="h-full rounded-full bg-emerald-600 transition-all duration-500"
                     style={{ width: `${marginPct}%` }}
                   />
                 </div>
@@ -3851,7 +3851,7 @@ export function SftmIntelPanel({
               />
               <button
                 onClick={() => setShowForm(!showForm)}
-                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-[11px] font-black flex items-center gap-1 cursor-pointer shrink-0"
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 text-slate-950 text-[11px] font-black flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" /> Nouveau
               </button>
@@ -3928,7 +3928,7 @@ export function SftmIntelPanel({
                     className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                   />
                 </div>
-                <label className="flex items-center justify-between text-[10px] text-slate-300 px-1 cursor-pointer">
+                <label className="flex items-center justify-between text-[11px] text-slate-300 px-1 cursor-pointer">
                   <span>Inclure estimation Péage Autoroute (Jawaz ~0.45 MAD/km)</span>
                   <input
                     type="checkbox"
@@ -3950,18 +3950,18 @@ export function SftmIntelPanel({
               filteredTrips.map((t: any) => (
                 <div
                   key={t.id}
-                  className="p-3 rounded-2xl bg-gradient-to-br from-white/[0.05] to-white/[0.02] border border-white/[0.09] hover:border-emerald-400/35 transition space-y-1.5"
+                  className="p-3 rounded-2xl bg-[#111827] border border-white/[0.09] hover:border-emerald-500/35 transition space-y-1.5"
                 >
                   <div className="flex justify-between items-start gap-2">
                     <div className="min-w-0">
                       <p className="font-bold text-white truncate">{t.title}</p>
-                      <p className="text-[10px] text-cyan-300">
+                      <p className="text-[11px] text-cyan-300">
                         {t.vehicle_name || 'Flotte'} • {t.distance_km} km
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
                           t.net_profit_mad >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
                         }`}
                       >
@@ -3984,7 +3984,7 @@ export function SftmIntelPanel({
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-4 gap-1 text-[9px] text-slate-400 pt-1 border-t border-white/[0.05]">
+                  <div className="grid grid-cols-4 gap-1 text-[11px] text-slate-400 pt-1 border-t border-white/[0.05]">
                     <span>Facturé: <strong className="text-slate-200">{t.revenue_mad}</strong></span>
                     <span>Fuel: <strong className="text-slate-200">{t.fuel_cost_mad}</strong></span>
                     <span>Jawaz: <strong className="text-amber-300">{t.jawaz_toll_mad}</strong></span>
@@ -4108,7 +4108,7 @@ export function SftmIntelPanel({
                 <tfoot><tr><td colspan="4">TOTAL FLOTTE (${fleet.length} véhicules)</td><td style="text-align:right">${totals.distanceKm} km</td><td style="text-align:right;color:#0284c7">${totalDrivingLiters} L (${totalDrivingCost.toLocaleString()} MAD)</td><td style="text-align:right">${totals.idleWasteLiters} L</td><td style="text-align:right">${totals.estimatedLiters} L</td><td style="text-align:right">${Number(totals.estimatedCostMad).toLocaleString()} MAD</td><td style="text-align:right">${avgCostKm} DH</td></tr></tfoot>
               </table>
               <div class="ftr">
-                <div>SFTMGPS Hyperion Spatial OS • Document officiel d&apos;audit carburant</div>
+                <div>SFTMGPS Télématique Flotte • Document officiel d&apos;audit carburant</div>
                 <div>Visa Responsable Flotte : _______________________</div>
               </div>
               <script>setTimeout(()=>window.print(),300);</script></body></html>`);
@@ -4130,22 +4130,22 @@ export function SftmIntelPanel({
 
           return (
             <div className="space-y-3">
-              <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-500/20 via-slate-950/90 to-emerald-500/15 border border-amber-400/35 flex items-center justify-between gap-2">
+              <div className="p-3.5 rounded-2xl bg-[#111827] border border-amber-500/35 flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-amber-300">
-                    Fuel Intelligence 2027
+                  <span className="text-[11px] font-black uppercase tracking-widest text-amber-300">
+                    Fuel Intelligence 
                   </span>
                   <h4 className="text-xs font-extrabold text-white flex items-center gap-1.5">
                     <Droplets className="w-3.5 h-3.5 text-amber-300" /> Estimation Carburant &amp; Coûts
                   </h4>
-                  <p className="text-[10px] text-slate-300">
+                  <p className="text-[11px] text-slate-300">
                     Calcul GPS réel par véhicule ({fuelEstDays} derniers jours)
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={exportFuelEstPdf}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-amber-500 hover:text-slate-950 text-amber-200 text-[10px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
+                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-amber-500 hover:text-slate-950 text-amber-200 text-[11px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <Printer className="w-3.5 h-3.5" /> PDF
                 </button>
@@ -4205,34 +4205,34 @@ export function SftmIntelPanel({
                 const drvCost = Math.round(drvL * Number(sel.cost_per_liter ?? 15) * 100) / 100;
                 return (
                 <div className="space-y-1.5">
-                  <div className="p-2.5 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/15 border border-cyan-400/35 flex items-center justify-between">
+                  <div className="p-2.5 rounded-2xl bg-emerald-500/15 border border-cyan-400/35 flex items-center justify-between">
                     <div>
-                      <span className="text-[9px] uppercase font-black text-cyan-300 block">
+                      <span className="text-[11px] uppercase font-black text-cyan-300 block">
                         Consommation Estimée ({sel.distance_km} km)
                       </span>
                       <span className="text-sm font-black text-white">
                         {drvL.toFixed(2)} L <span className="text-emerald-300">• {drvCost.toLocaleString()} MAD</span>
                       </span>
                     </div>
-                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-slate-950/80 text-cyan-200 font-mono border border-white/[0.08]">
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-950/80 text-cyan-200 font-mono border border-white/[0.08]">
                       {Number(sel.liters_per_100).toFixed(2)} {sel.measure_unit}
                     </span>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 text-center">
                     <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                      <div className="text-[9px] text-slate-400">Distance</div>
+                      <div className="text-[11px] text-slate-400">Distance</div>
                       <div className="text-xs font-extrabold text-cyan-300">{sel.distance_km} km</div>
                     </div>
                     <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                      <div className="text-[9px] text-slate-400">Carburant</div>
+                      <div className="text-[11px] text-slate-400">Carburant</div>
                       <div className="text-xs font-extrabold text-amber-300">{sel.estimated_liters} L</div>
                     </div>
                     <div className="p-2 rounded-xl bg-white/[0.04] border border-emerald-400/25">
-                      <div className="text-[9px] text-slate-400">Coût Estimé</div>
+                      <div className="text-[11px] text-slate-400">Coût Estimé</div>
                       <div className="text-xs font-extrabold text-emerald-300">{sel.estimated_cost_mad} MAD</div>
                     </div>
                     <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                      <div className="text-[9px] text-slate-400">Coût / km</div>
+                      <div className="text-[11px] text-slate-400">Coût / km</div>
                       <div className="text-xs font-extrabold text-white">{sel.cost_per_km_mad} DH</div>
                     </div>
                   </div>
@@ -4241,8 +4241,8 @@ export function SftmIntelPanel({
               })()}
 
               {sel && sel.idle_waste_liters > 0 && (
-                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/25 text-[10px] text-rose-200 flex items-center justify-between">
-                  <span>⏳ Ralenti moteur ({sel.idle_min} min)</span>
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-400/25 text-[11px] text-rose-200 flex items-center justify-between">
+                  <span> Ralenti moteur ({sel.idle_min} min)</span>
                   <strong>
                     -{sel.idle_waste_liters} L ({Math.round(sel.idle_waste_liters * sel.cost_per_liter)} MAD gaspillés)
                   </strong>
@@ -4271,11 +4271,11 @@ export function SftmIntelPanel({
                 }}
                 className="p-3 rounded-2xl bg-slate-950/90 border border-white/[0.1] space-y-2 text-[11px]"
               >
-                <p className="font-bold text-amber-200 text-[10px] uppercase tracking-wider">
+                <p className="font-bold text-amber-200 text-[11px] uppercase tracking-wider">
                   Paramètres d&apos;estimation du véhicule
                 </p>
                 <div>
-                  <label className="text-[9px] text-slate-400 block mb-0.5">Mesure du carburant :</label>
+                  <label className="text-[11px] text-slate-400 block mb-0.5">Mesure du carburant :</label>
                   <select
                     value={fuelEstForm.measure_unit}
                     onChange={(e) => setFuelEstForm({ ...fuelEstForm, measure_unit: e.target.value as any })}
@@ -4288,7 +4288,7 @@ export function SftmIntelPanel({
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">
+                    <label className="text-[11px] text-slate-400 block mb-0.5">
                       {fuelEstForm.measure_unit === 'km/L'
                         ? 'km par Litre :'
                         : fuelEstForm.measure_unit === 'L/h'
@@ -4305,7 +4305,7 @@ export function SftmIntelPanel({
                     />
                   </div>
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">Coût pour litre (MAD) :</label>
+                    <label className="text-[11px] text-slate-400 block mb-0.5">Coût pour litre (MAD) :</label>
                     <input
                       type="number"
                       step="0.01"
@@ -4317,7 +4317,7 @@ export function SftmIntelPanel({
                   </div>
                 </div>
                 <div>
-                  <label className="text-[9px] text-slate-400 block mb-0.5">Capacité réservoir (L) :</label>
+                  <label className="text-[11px] text-slate-400 block mb-0.5">Capacité réservoir (L) :</label>
                   <input
                     type="number"
                     value={fuelEstForm.tank_capacity}
@@ -4327,14 +4327,14 @@ export function SftmIntelPanel({
                 </div>
                 <button
                   type="submit"
-                  className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-black cursor-pointer"
+                  className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
                 >
                   Enregistrer &amp; Calculer Estimation
                 </button>
               </form>
 
               {/* Live Quick Simulator */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-cyan-500/10 to-emerald-500/10 border border-cyan-400/25 space-y-2 text-[11px]">
+              <div className="p-3 rounded-2xl bg-emerald-500/15 border border-cyan-400/25 space-y-2 text-[11px]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-cyan-200">Simulateur Rapide</span>
                   <div className="flex items-center gap-1">
@@ -4345,18 +4345,18 @@ export function SftmIntelPanel({
                       onChange={(e) => setSimDistanceKm(e.target.value)}
                       className="w-20 bg-slate-900 border border-white/[0.12] rounded-lg px-2 py-0.5 text-right text-white font-mono"
                     />
-                    <span className="text-[10px] text-slate-400">
+                    <span className="text-[11px] text-slate-400">
                       {fuelEstForm.measure_unit === 'L/h' ? 'h' : 'km'}
                     </span>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-center">
                   <div className="p-2 rounded-xl bg-slate-950/75 border border-white/[0.06]">
-                    <span className="text-[9px] text-slate-400 block">Consommation Estimée</span>
+                    <span className="text-[11px] text-slate-400 block">Consommation Estimée</span>
                     <strong className="text-amber-300 font-black">{simLiters.toFixed(2)} L</strong>
                   </div>
                   <div className="p-2 rounded-xl bg-slate-950/75 border border-emerald-400/25">
-                    <span className="text-[9px] text-slate-400 block">Coût Estimé</span>
+                    <span className="text-[11px] text-slate-400 block">Coût Estimé</span>
                     <strong className="text-emerald-300 font-black">{simCostMad.toFixed(2)} MAD</strong>
                   </div>
                 </div>
@@ -4364,7 +4364,7 @@ export function SftmIntelPanel({
 
               {/* Fleet Summary */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] text-slate-400 px-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-400 px-1">
                   <span className="font-bold uppercase">Synthèse Flotte ({fleet.length})</span>
                   <strong className="text-emerald-300">
                     {totals.estimatedLiters} L • {Number(totals.estimatedCostMad).toLocaleString()} MAD
@@ -4386,7 +4386,7 @@ export function SftmIntelPanel({
                       });
                       if (r.ok) setFuelEstData(await r.json());
                     }}
-                    className={`p-2.5 rounded-2xl border cursor-pointer flex items-center justify-between text-[10px] ${
+                    className={`p-2.5 rounded-2xl border cursor-pointer flex items-center justify-between text-[11px] ${
                       f.vehicle_id === fuelEstForm.vehicle_id
                         ? 'bg-amber-500/10 border-amber-400/40'
                         : 'bg-white/[0.03] border-white/[0.08]'
@@ -4394,13 +4394,13 @@ export function SftmIntelPanel({
                   >
                     <div>
                       <p className="font-bold text-white">{f.vehicle_name}</p>
-                      <p className="text-[9px] text-slate-400">
+                      <p className="text-[11px] text-slate-400">
                         {f.distance_km} km • {Number(f.liters_per_100).toFixed(2)} {f.measure_unit} @ {Number(f.cost_per_liter).toFixed(2)} MAD/L
                       </p>
                     </div>
                     <div className="text-right">
                       <p className="font-black text-amber-300">{f.estimated_liters} L</p>
-                      <p className="text-[9px] text-emerald-300 font-bold">{f.estimated_cost_mad} MAD</p>
+                      <p className="text-[11px] text-emerald-300 font-bold">{f.estimated_cost_mad} MAD</p>
                     </div>
                   </div>
                 ))}
@@ -4463,17 +4463,17 @@ export function SftmIntelPanel({
 
           return (
             <div className="space-y-3">
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-slate-950/90 to-cyan-500/15 border border-emerald-400/30 space-y-2.5">
+              <div className="p-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[9px] font-black uppercase tracking-widest text-emerald-300">
-                      Traceur Studio 2027 Pro
+                    <span className="text-[11px] font-black uppercase tracking-widest text-emerald-300">
+                      Traceur Studio Traceur
                     </span>
                     <h4 className="text-xs font-extrabold text-white flex items-center gap-1.5">
                       <Navigation className="w-3.5 h-3.5 text-emerald-300" /> Icônes 3D, Anti-Dérive &amp; Précision
                     </h4>
                   </div>
-                  <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
                     {previewHeading}° Cap • {traceurForm.size}px
                   </span>
                 </div>
@@ -4495,7 +4495,7 @@ export function SftmIntelPanel({
                   />
                 </div>
 
-                <div className="flex items-center gap-2 text-[10px]">
+                <div className="flex items-center gap-2 text-[11px]">
                   <span className="text-slate-400 shrink-0">Tester Cap 360°</span>
                   <input
                     type="range"
@@ -4521,14 +4521,14 @@ export function SftmIntelPanel({
                 {vehiclesList.length === 0 && <option value="">-- Aucun véhicule --</option>}
                 {vehiclesList.map((v) => (
                   <option key={v.vehicleId} value={v.vehicleId}>
-                    🚗 {v.name} {v.licensePlate ? `(${v.licensePlate})` : ''}
+                     {v.name} {v.licensePlate ? `(${v.licensePlate})` : ''}
                   </option>
                 ))}
               </select>
 
               {/* 8 Top-Down Vehicle Icon Cards */}
               <div className="space-y-1.5">
-                <span className="text-[10px] font-bold uppercase text-slate-400 px-1">
+                <span className="text-[11px] font-bold uppercase text-slate-400 px-1">
                   Modèle d&apos;icône Traceur
                 </span>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -4547,12 +4547,12 @@ export function SftmIntelPanel({
                         onClick={() => setTraceurForm({ ...traceurForm, iconType: ic.id })}
                         className={`p-2 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer transition-all ${
                           active
-                            ? 'bg-emerald-500/20 border-emerald-400 shadow-lg shadow-emerald-950/40'
+                            ? 'bg-emerald-500/20 border-emerald-400 shadow-lg '
                             : 'bg-white/[0.03] border-white/[0.08] hover:border-white/25'
                         }`}
                       >
                         <div className="h-9 flex items-center justify-center" dangerouslySetInnerHTML={{ __html: thumb }} />
-                        <span className="text-[9px] font-bold text-slate-200 truncate max-w-full">{ic.label}</span>
+                        <span className="text-[11px] font-bold text-slate-200 truncate max-w-full">{ic.label}</span>
                       </button>
                     );
                   })}
@@ -4561,7 +4561,7 @@ export function SftmIntelPanel({
 
               {/* Color Picker */}
               <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2">
-                <div className="flex items-center justify-between text-[10px]">
+                <div className="flex items-center justify-between text-[11px]">
                   <span className="font-bold text-slate-200">Couleur du Traceur</span>
                   <input
                     type="color"
@@ -4586,7 +4586,7 @@ export function SftmIntelPanel({
                     />
                   ))}
                 </div>
-                <label className="flex items-center justify-between text-[10px] text-cyan-200 pt-1 cursor-pointer">
+                <label className="flex items-center justify-between text-[11px] text-cyan-200 pt-1 cursor-pointer">
                   <span>Couleur dynamique selon statut (Actif / Ralenti / Off)</span>
                   <input
                     type="checkbox"
@@ -4597,7 +4597,7 @@ export function SftmIntelPanel({
               </div>
 
               {/* World-Class Map Behavior & Anti-Jitter Precision Settings */}
-              <div className="p-3 rounded-2xl bg-slate-950/90 border border-white/[0.08] space-y-2.5 text-[10px]">
+              <div className="p-3 rounded-2xl bg-slate-950/90 border border-white/[0.08] space-y-2.5 text-[11px]">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-300 font-bold">Taille sur carte (Échelle rue)</span>
                   <div className="flex gap-1">
@@ -4692,7 +4692,7 @@ export function SftmIntelPanel({
                 <button
                   type="button"
                   onClick={() => saveTraceur(false)}
-                  className="py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-[11px] cursor-pointer"
+                  className="py-2 rounded-xl bg-emerald-600 text-slate-950 font-black text-[11px] cursor-pointer"
                 >
                   Enregistrer Véhicule
                 </button>
@@ -4708,7 +4708,7 @@ export function SftmIntelPanel({
           );
         })()}
 
-        {/* ── COLD-CHAIN MONITORING & GRAPH (2027 CRYO-GUARD) ── */}
+        {/* ── COLD-CHAIN MONITORING & GRAPH ( CRYO-GUARD) ── */}
         {sub === 'cold_chain' && (() => {
           const pts: Array<{ time: string; tempC: number; breach: boolean }> = coldChainData?.points || [];
           const stats = coldChainData?.stats || {};
@@ -4734,21 +4734,21 @@ export function SftmIntelPanel({
 
           return (
             <div className="space-y-3">
-              <div className="relative overflow-hidden p-3.5 rounded-2xl bg-gradient-to-br from-cyan-500/20 via-slate-950/90 to-sky-500/20 border border-cyan-400/35 shadow-lg shadow-cyan-950/30 flex items-center justify-between gap-2">
+              <div className="relative overflow-hidden p-3.5 rounded-2xl bg-emerald-500/15 border border-cyan-400/35 shadow-lg flex items-center justify-between gap-2">
                 <div>
-                  <span className="text-[9px] font-black uppercase tracking-widest text-cyan-300">
-                    Cryo-Guard AI 2027
+                  <span className="text-[11px] font-black uppercase tracking-widest text-cyan-300">
+                    Cryo-Guard AI 
                   </span>
                   <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
                     <Thermometer className="w-3.5 h-3.5 text-cyan-300" />
                     Chaîne du Froid (Pharma / Agro)
                   </div>
-                  <div className="text-[10px] text-slate-300">
+                  <div className="text-[11px] text-slate-300">
                     Alerte auto WhatsApp &amp; Gmail si hors-seuil &gt; {coldChainCfg.alertDelayMin} min
                   </div>
                 </div>
                 <span
-                  className={`px-2.5 py-1 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-black uppercase shrink-0 ${
                     stats.inBreachNow
                       ? 'bg-rose-500/25 text-rose-200 border border-rose-400/50 animate-pulse'
                       : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
@@ -4797,25 +4797,25 @@ export function SftmIntelPanel({
 
               <div className="grid grid-cols-4 gap-1.5 text-center">
                 <div className="p-2 rounded-xl bg-white/[0.04] border border-cyan-400/20">
-                  <div className="text-[9px] text-slate-400">Actuelle</div>
+                  <div className="text-[11px] text-slate-400">Actuelle</div>
                   <div className={`text-xs font-extrabold ${stats.inBreachNow ? 'text-rose-400' : 'text-cyan-300'}`}>
                     {stats.currentTempC !== null && stats.currentTempC !== undefined ? `${stats.currentTempC}°C` : '--'}
                   </div>
                 </div>
                 <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                  <div className="text-[9px] text-slate-400">Min</div>
+                  <div className="text-[11px] text-slate-400">Min</div>
                   <div className="text-xs font-extrabold text-sky-300">
                     {stats.minObserved !== null && stats.minObserved !== undefined ? `${stats.minObserved}°C` : '--'}
                   </div>
                 </div>
                 <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                  <div className="text-[9px] text-slate-400">Max</div>
+                  <div className="text-[11px] text-slate-400">Max</div>
                   <div className="text-xs font-extrabold text-amber-300">
                     {stats.maxObserved !== null && stats.maxObserved !== undefined ? `${stats.maxObserved}°C` : '--'}
                   </div>
                 </div>
                 <div className="p-2 rounded-xl bg-white/[0.04] border border-white/[0.06]">
-                  <div className="text-[9px] text-slate-400">Moyenne</div>
+                  <div className="text-[11px] text-slate-400">Moyenne</div>
                   <div className="text-xs font-extrabold text-emerald-300">
                     {stats.avgObserved !== null && stats.avgObserved !== undefined ? `${stats.avgObserved}°C` : '--'}
                   </div>
@@ -4823,9 +4823,9 @@ export function SftmIntelPanel({
               </div>
 
               <div className="p-3 rounded-2xl bg-slate-950/95 border border-cyan-400/20">
-                <div className="flex items-center justify-between text-[10px] text-slate-300 mb-2">
+                <div className="flex items-center justify-between text-[11px] text-slate-300 mb-2">
                   <span className="font-bold text-cyan-200">Télémétrie Thermique (°C)</span>
-                  <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-[9px]">
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-[11px]">
                     Zone Sûre : {minCfg}°C .. {maxCfg}°C
                   </span>
                 </div>
@@ -4856,7 +4856,7 @@ export function SftmIntelPanel({
                     })}
                   </svg>
                 ) : (
-                  <div className="h-24 flex items-center justify-center text-[10px] text-slate-400 text-center">
+                  <div className="h-24 flex items-center justify-center text-[11px] text-slate-400 text-center">
                     Aucune donnée capteur température reçue pour ce véhicule sur la période.
                   </div>
                 )}
@@ -4864,13 +4864,13 @@ export function SftmIntelPanel({
 
               {coldChainData?.recentAlerts?.length > 0 && (
                 <div className="p-2.5 rounded-2xl bg-rose-500/10 border border-rose-400/25 space-y-1.5">
-                  <div className="text-[10px] font-black text-rose-200 uppercase">
+                  <div className="text-[11px] font-black text-rose-200 uppercase">
                     Dernières Alertes Hors-Seuil ({coldChainData.recentAlerts.length})
                   </div>
                   {coldChainData.recentAlerts.slice(0, 3).map((al: any) => (
-                    <div key={al.id} className="text-[10px] text-rose-100/90 flex justify-between gap-2 border-t border-rose-400/15 pt-1">
+                    <div key={al.id} className="text-[11px] text-rose-100/90 flex justify-between gap-2 border-t border-rose-400/15 pt-1">
                       <span className="truncate">{al.message}</span>
-                      <span className="text-[9px] text-rose-300 shrink-0">
+                      <span className="text-[11px] text-rose-300 shrink-0">
                         {al.created_at ? new Date(al.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}
                       </span>
                     </div>
@@ -4881,7 +4881,7 @@ export function SftmIntelPanel({
               <div className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-[11px]">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-200">Configuration Seuils &amp; Alertes</span>
-                  <label className="flex items-center gap-1.5 text-[10px] text-cyan-300 cursor-pointer">
+                  <label className="flex items-center gap-1.5 text-[11px] text-cyan-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={coldChainCfg.enabled}
@@ -4892,7 +4892,7 @@ export function SftmIntelPanel({
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">Min (°C)</label>
+                    <label className="text-[11px] text-slate-400 block mb-0.5">Min (°C)</label>
                     <input
                       type="number"
                       value={coldChainCfg.minTempC}
@@ -4901,7 +4901,7 @@ export function SftmIntelPanel({
                     />
                   </div>
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">Max (°C)</label>
+                    <label className="text-[11px] text-slate-400 block mb-0.5">Max (°C)</label>
                     <input
                       type="number"
                       value={coldChainCfg.maxTempC}
@@ -4910,7 +4910,7 @@ export function SftmIntelPanel({
                     />
                   </div>
                   <div>
-                    <label className="text-[9px] text-slate-400 block mb-0.5">Délai (min)</label>
+                    <label className="text-[11px] text-slate-400 block mb-0.5">Délai (min)</label>
                     <input
                       type="number"
                       min={1}
@@ -4934,7 +4934,7 @@ export function SftmIntelPanel({
                       load();
                     }
                   }}
-                  className="w-full py-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-400 hover:opacity-95 text-slate-950 font-black cursor-pointer"
+                  className="w-full py-1.5 rounded-xl bg-emerald-600 hover:opacity-95 text-slate-950 font-black cursor-pointer"
                 >
                   Enregistrer Seuils &amp; Alerte WhatsApp/Gmail
                 </button>
@@ -4975,27 +4975,27 @@ export function SftmIntelPanel({
           });
 
           const docTypeLabels: Record<string, string> = {
-            assurance: '🛡️ Assurance',
-            visite_technique: '🔧 Visite Technique',
-            vignette: '🏷️ Vignette',
-            carte_grise: '🪪 Carte Grise',
-            autorisation: '📜 Agrément / Mأذونية',
-            permis: '🚗 Permis Conduire',
-            extincteur: '🧯 Extincteur',
-            tachygraphe: '⏱️ Tachygraphe',
+            assurance: ' Assurance',
+            visite_technique: ' Visite Technique',
+            vignette: ' Vignette',
+            carte_grise: ' Carte Grise',
+            autorisation: ' Agrément / Mأذونية',
+            permis: ' Permis Conduire',
+            extincteur: ' Extincteur',
+            tachygraphe: ' Tachygraphe',
           };
 
           return (
             <>
               {/* Smart Compliance Score & KPI Bar */}
-              <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500/12 via-slate-950/80 to-cyan-500/12 border border-white/[0.1] space-y-2">
+              <div className="p-3 rounded-2xl bg-emerald-600 border border-white/[0.1] space-y-2">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-black uppercase text-cyan-300">Conformité Flotte</span>
+                    <span className="text-[11px] font-black uppercase text-cyan-300">Conformité Flotte</span>
                     <p className="text-lg font-black text-white">{compliancePct}% Conforme</p>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-400 block">Budget Annuel Docs</span>
+                    <span className="text-[11px] text-slate-400 block">Budget Annuel Docs</span>
                     <strong className="text-xs font-black text-emerald-300">{totalCost.toLocaleString()} MAD</strong>
                   </div>
                 </div>
@@ -5007,7 +5007,7 @@ export function SftmIntelPanel({
                     style={{ width: `${compliancePct}%` }}
                   />
                 </div>
-                <div className="grid grid-cols-4 gap-1 text-center text-[9px] font-black pt-0.5">
+                <div className="grid grid-cols-4 gap-1 text-center text-[11px] font-black pt-0.5">
                   <div className="p-1.5 rounded-xl bg-rose-500/15 text-rose-300">{expiredCnt} Expirés</div>
                   <div className="p-1.5 rounded-xl bg-orange-500/15 text-orange-300">{crit7Cnt} ≤7j</div>
                   <div className="p-1.5 rounded-xl bg-amber-500/15 text-amber-300">{soon30Cnt} ≤30j</div>
@@ -5019,7 +5019,7 @@ export function SftmIntelPanel({
               <div className="flex gap-1.5">
                 <button
                   onClick={() => setShowForm(!showForm)}
-                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" /> Ajouter Document
                 </button>
@@ -5090,14 +5090,14 @@ export function SftmIntelPanel({
                       onChange={(e) => setDocForm({ ...docForm, doc_type: e.target.value })}
                       className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1.5 text-slate-100"
                     >
-                      <option value="assurance">🛡️ Assurance</option>
-                      <option value="visite_technique">🔧 Visite Technique</option>
-                      <option value="vignette">🏷️ Vignette</option>
-                      <option value="carte_grise">🪪 Carte Grise</option>
-                      <option value="autorisation">📜 Agrément / Mأذونية</option>
-                      <option value="permis">🚗 Permis de conduire</option>
-                      <option value="extincteur">🧯 Extincteur</option>
-                      <option value="tachygraphe">⏱️ Tachygraphe</option>
+                      <option value="assurance"> Assurance</option>
+                      <option value="visite_technique"> Visite Technique</option>
+                      <option value="vignette"> Vignette</option>
+                      <option value="carte_grise"> Carte Grise</option>
+                      <option value="autorisation"> Agrément / Mأذونية</option>
+                      <option value="permis"> Permis de conduire</option>
+                      <option value="extincteur"> Extincteur</option>
+                      <option value="tachygraphe"> Tachygraphe</option>
                     </select>
                     <select
                       value={docForm.vehicle_id}
@@ -5167,8 +5167,8 @@ export function SftmIntelPanel({
                     placeholder="Notes (optionnel)"
                     className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
                   />
-                  <label className="block text-[10px] text-cyan-300 font-bold cursor-pointer">
-                    📎 Joindre Scan / Photo du document (optionnel) :
+                  <label className="block text-[11px] text-cyan-300 font-bold cursor-pointer">
+                     Joindre Scan / Photo du document (optionnel) :
                     <input
                       type="file"
                       accept="image/*"
@@ -5197,7 +5197,7 @@ export function SftmIntelPanel({
                         };
                         reader.readAsDataURL(f);
                       }}
-                      className="mt-1 block w-full text-[10px] text-slate-400"
+                      className="mt-1 block w-full text-[11px] text-slate-400"
                     />
                   </label>
                   <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
@@ -5211,15 +5211,15 @@ export function SftmIntelPanel({
                 <input
                   value={docSearch}
                   onChange={(e) => setDocSearch(e.target.value)}
-                  placeholder="🔍 Rechercher (Véhicule, N° police, AXA, Dekra...)"
+                  placeholder=" Rechercher (Véhicule, N° police, AXA, Dekra...)"
                   className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
                 />
-                <div className="grid grid-cols-4 gap-1 text-[10px] font-bold">
+                <div className="grid grid-cols-4 gap-1 text-[11px] font-bold">
                   {[
                     { id: 'all' as const, lbl: 'Tous' },
-                    { id: 'urgent' as const, lbl: '🔴 Urgents' },
-                    { id: 'soon' as const, lbl: '🟡 ≤30j' },
-                    { id: 'valid' as const, lbl: '🟢 Valides' },
+                    { id: 'urgent' as const, lbl: ' Urgents' },
+                    { id: 'soon' as const, lbl: ' ≤30j' },
+                    { id: 'valid' as const, lbl: ' Valides' },
                   ].map((f) => (
                     <button
                       key={f.id}
@@ -5252,7 +5252,7 @@ export function SftmIntelPanel({
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
                           d.daysRemaining <= 0
                             ? 'bg-rose-500 text-white'
                             : d.daysRemaining <= 7
@@ -5272,13 +5272,13 @@ export function SftmIntelPanel({
                       </button>
                     </div>
                   </div>
-                  <p className="text-[10px] text-slate-300">
+                  <p className="text-[11px] text-slate-300">
                     {d.vehicle_name || d.driver_name || 'Flotte'}
                     {d.issuer ? ` • ${d.issuer}` : ''}
                     {d.doc_number ? ` • N° ${d.doc_number}` : ''}
                     {Number(d.cost) > 0 ? ` • ${Number(d.cost).toLocaleString()} MAD` : ''}
                   </p>
-                  <p className="text-[10px] text-slate-400">
+                  <p className="text-[11px] text-slate-400">
                     Expiration : <strong className="text-slate-200">{String(d.expiry_date).slice(0, 10)}</strong>
                     {d.notes ? ` • ${d.notes}` : ''}
                   </p>
@@ -5293,9 +5293,9 @@ export function SftmIntelPanel({
                     <button
                       type="button"
                       onClick={() => act(`/documents/${d.id}/renew`, 'PUT', 'Document renouvelé (+1 an) !')}
-                      className="py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[10px] font-bold cursor-pointer"
+                      className="py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold cursor-pointer"
                     >
-                      🔄 Renouveler (+1 an)
+                       Renouveler (+1 an)
                     </button>
                     <button
                       type="button"
@@ -5307,9 +5307,9 @@ export function SftmIntelPanel({
                         const res = await r.json().catch(() => ({}));
                         say(res.sent ? 'Rappel WhatsApp/Email envoyé !' : res.detail?.reason || 'Rappel enregistré');
                       }}
-                      className="py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[10px] font-bold cursor-pointer"
+                      className="py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-[11px] font-bold cursor-pointer"
                     >
-                      📲 Rappel Maintenant
+                       Rappel Maintenant
                     </button>
                   </div>
                 </div>
@@ -5324,11 +5324,11 @@ export function SftmIntelPanel({
         {/* ── ADVANCED ANTI-THEFT (TOW ALERT & NIGHT AUTO-IMMOBILIZER) ── */}
         {sub === 'security' && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-rose-500/15 to-amber-500/10 border border-rose-400/35 space-y-1">
+            <div className="p-3 rounded-2xl bg-rose-600 border border-rose-400/35 space-y-1">
               <p className="font-black text-rose-300 flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4" /> Protection Anti-Vol Avancée
               </p>
-              <p className="text-[10px] text-slate-300">
+              <p className="text-[11px] text-slate-300">
                 Détection de remorquage (ACC OFF &gt; 50m) et coupure moteur nocturne sécurisée (à 0 km/h).
               </p>
             </div>
@@ -5375,7 +5375,7 @@ export function SftmIntelPanel({
               </label>
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div>
-                  <span className="text-slate-400 block text-[9px]">Début (heure)</span>
+                  <span className="text-slate-400 block text-[11px]">Début (heure)</span>
                   <input
                     type="number"
                     min="0"
@@ -5386,7 +5386,7 @@ export function SftmIntelPanel({
                   />
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[9px]">Fin (heure)</span>
+                  <span className="text-slate-400 block text-[11px]">Fin (heure)</span>
                   <input
                     type="number"
                     min="0"
@@ -5439,12 +5439,12 @@ export function SftmIntelPanel({
         {sub === 'epod' && (
           <>
             {/* Client Logistics Portal & Webhook API */}
-            <div className="p-3 rounded-2xl bg-gradient-to-br from-violet-500/15 via-slate-950/90 to-cyan-500/15 border border-violet-400/30 space-y-2.5">
+            <div className="p-3 rounded-2xl bg-slate-700 border border-violet-400/30 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="font-black text-violet-200 text-[11px] flex items-center gap-1.5">
                   <ExternalLink className="w-3.5 h-3.5 text-violet-300" /> Portail Client &amp; Webhook API
                 </span>
-                <span className="text-[9px] px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-200 font-bold">
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-200 font-bold">
                   B2B Self-Service
                 </span>
               </div>
@@ -5485,7 +5485,7 @@ export function SftmIntelPanel({
                     return (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/[0.06] text-[10px]"
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-white/[0.06] text-[11px]"
                       >
                         <span className="font-bold text-white truncate">{p.client_name}</span>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -5521,7 +5521,7 @@ export function SftmIntelPanel({
                 </div>
               )}
 
-              <div className="pt-1 border-t border-white/[0.08] space-y-1.5 text-[10px]">
+              <div className="pt-1 border-t border-white/[0.08] space-y-1.5 text-[11px]">
                 <label className="flex items-center justify-between cursor-pointer text-slate-200 font-bold">
                   <span>Webhook ERP / API Temps Réel</span>
                   <input
@@ -5575,7 +5575,7 @@ export function SftmIntelPanel({
             </div>
 
             {/* Live ETA Calculator */}
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500/15 to-emerald-500/10 border border-cyan-400/30 space-y-2">
+            <div className="p-3 rounded-2xl bg-emerald-500/15 border border-cyan-400/30 space-y-2">
               <p className="font-black text-cyan-300 flex items-center gap-1.5">
                 <Clock className="w-4 h-4" /> Calculateur ETA Temps Réel
               </p>
@@ -5594,7 +5594,7 @@ export function SftmIntelPanel({
                   }}
                   className="w-full bg-slate-900 border border-emerald-400/30 rounded-xl px-2 py-1.5 text-emerald-200 text-[11px]"
                 >
-                  <option value="">📦 Pré-remplir depuis une Mission active...</option>
+                  <option value=""> Pré-remplir depuis une Mission active...</option>
                   {epodTasks
                     .filter((t) => t.status !== 'completed' && t.vehicle_id && t.delivery_lat && t.delivery_lng)
                     .map((t) => (
@@ -5621,13 +5621,13 @@ export function SftmIntelPanel({
                   value={etaTarget.lat}
                   onChange={(e) => setEtaTarget({ ...etaTarget, lat: e.target.value })}
                   placeholder="Lat destination"
-                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono text-[10px]"
+                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono text-[11px]"
                 />
                 <input
                   value={etaTarget.lng}
                   onChange={(e) => setEtaTarget({ ...etaTarget, lng: e.target.value })}
                   placeholder="Lng destination"
-                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono text-[10px]"
+                  className="bg-slate-900 border border-white/[0.1] rounded-xl px-2 py-1 text-slate-100 font-mono text-[11px]"
                 />
               </div>
               <button
@@ -5653,7 +5653,7 @@ export function SftmIntelPanel({
                     <span className="text-emerald-300 font-black">ETA : ~{etaRes.etaMinutes} min</span>
                   </div>
                   {etaRes.arrivalTimeIso && (
-                    <div className="flex justify-between items-center text-[10px]">
+                    <div className="flex justify-between items-center text-[11px]">
                       <span className="text-cyan-300">
                         Arrivée estimée :{' '}
                         <strong>
@@ -5671,13 +5671,13 @@ export function SftmIntelPanel({
                             minute: '2-digit',
                           });
                           navigator.clipboard?.writeText(
-                            `🚚 SFTMGPS ETA : ${etaRes.vehicleName || 'Votre chauffeur'} arrive dans ~${etaRes.etaMinutes} min (${etaRes.distanceKm} km) vers ${hhmm}.`,
+                            ` SFTMGPS ETA : ${etaRes.vehicleName || 'Votre chauffeur'} arrive dans ~${etaRes.etaMinutes} min (${etaRes.distanceKm} km) vers ${hhmm}.`,
                           );
                           say('Message ETA client copié !');
                         }}
                         className="px-2 py-0.5 rounded-lg bg-white/[0.08] text-slate-200 font-bold cursor-pointer"
                       >
-                        📋 Copier ETA
+                         Copier ETA
                       </button>
                     </div>
                   )}
@@ -5760,7 +5760,7 @@ export function SftmIntelPanel({
                   className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100"
                 />
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] text-slate-400">
+                  <div className="flex justify-between text-[11px] text-slate-400">
                     <span>Signature du destinataire :</span>
                     <button
                       type="button"
@@ -5805,7 +5805,7 @@ export function SftmIntelPanel({
                     className="w-full h-[90px] bg-slate-900 border border-white/[0.15] rounded-xl touch-none cursor-crosshair"
                   />
                 </div>
-                <label className="block text-[10px] text-slate-300">
+                <label className="block text-[11px] text-slate-300">
                   Photo livraison (optionnel) :
                   <input
                     type="file"
@@ -5835,7 +5835,7 @@ export function SftmIntelPanel({
                       };
                       reader.readAsDataURL(f);
                     }}
-                    className="mt-1 block w-full text-[10px] text-slate-400"
+                    className="mt-1 block w-full text-[11px] text-slate-400"
                   />
                 </label>
                 <button type="submit" className="w-full py-2 rounded-xl bg-emerald-500 text-slate-950 font-black cursor-pointer">
@@ -5847,7 +5847,7 @@ export function SftmIntelPanel({
             <input
               value={podSearch}
               onChange={(e) => setPodSearch(e.target.value)}
-              placeholder="🔍 Filtrer e-POD par destinataire ou véhicule..."
+              placeholder=" Filtrer e-POD par destinataire ou véhicule..."
               className="w-full bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1.5 text-slate-100 text-[11px]"
             />
 
@@ -5902,18 +5902,18 @@ export function SftmIntelPanel({
                       </button>
                     </div>
                   </div>
-                  <p className="text-[10px] text-slate-400">
+                  <p className="text-[11px] text-slate-400">
                     {p.vehicle_name || 'Livraison'} • {new Date(p.delivered_at).toLocaleString('fr-FR')}
                   </p>
-                  {p.notes && <p className="text-[10px] text-slate-300">📝 {p.notes}</p>}
+                  {p.notes && <p className="text-[11px] text-slate-300"> {p.notes}</p>}
                   {p.latitude && p.longitude && (
                     <a
                       href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[10px] text-cyan-300 hover:underline"
+                      className="inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:underline"
                     >
-                      📍 {Number(p.latitude).toFixed(4)}, {Number(p.longitude).toFixed(4)}
+                       {Number(p.latitude).toFixed(4)}, {Number(p.longitude).toFixed(4)}
                     </a>
                   )}
                   {p.signature_data && (
@@ -5930,11 +5930,11 @@ export function SftmIntelPanel({
         {/* ── DRIVER PWA & CLOUD ROUTE ARCHIVE ── */}
         {sub === 'archive' && (
           <>
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-400/35 space-y-2.5">
+            <div className="p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 space-y-2.5">
               <p className="font-black text-emerald-300 flex items-center gap-1.5">
                 <Smartphone className="w-4 h-4" /> Application Chauffeur Mobile (PWA)
               </p>
-              <p className="text-[10px] text-slate-300 leading-relaxed">
+              <p className="text-[11px] text-slate-300 leading-relaxed">
                 1. Créez le compte du chauffeur (<span className="text-emerald-300 font-bold">Email + Mdps + Véhicule</span>) dans <span className="text-cyan-300 font-bold">Analyse → Accès</span>.
                 <br />
                 2. Partagez le lien <span className="font-mono text-white">/driver</span> au chauffeur pour qu’il l’installe et se connecte.
@@ -5957,7 +5957,7 @@ export function SftmIntelPanel({
                   }}
                   className="py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-slate-100 font-bold text-xs cursor-pointer"
                 >
-                  📋 Copier Lien
+                   Copier Lien
                 </button>
               </div>
             </div>
@@ -6000,7 +6000,7 @@ export function SftmIntelPanel({
             </div>
 
             {archiveData.runs?.map((r: any) => (
-              <div key={r.id} className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex justify-between text-[10px]">
+              <div key={r.id} className="p-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] flex justify-between text-[11px]">
                 <span className="text-slate-300">&gt; {r.older_than_days} jours</span>
                 <strong className="text-emerald-300">{r.deleted_points} pts archivés</strong>
               </div>

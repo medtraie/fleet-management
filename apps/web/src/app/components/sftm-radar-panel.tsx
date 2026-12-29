@@ -130,11 +130,11 @@ export function SftmRadarPanel({
       <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs">
         {tab === 'alerts' && (
           <>
-            <div className="p-3 rounded-2xl bg-gradient-to-r from-rose-500/15 to-amber-500/10 border border-rose-400/30 space-y-1">
+            <div className="p-3 rounded-2xl bg-rose-600 border border-rose-400/30 space-y-1">
               <p className="font-black text-rose-300 flex items-center gap-1.5">
                 <Radar className="w-4 h-4 animate-pulse" /> Alertes Excès de Vitesse Radar
               </p>
-              <p className="text-[10px] text-slate-300">
+              <p className="text-[11px] text-slate-300">
                 Cliquez sur une alerte pour zoomer directement sur le lieu de l&apos;infraction avec disques lumineux.
               </p>
             </div>
@@ -143,7 +143,7 @@ export function SftmRadarPanel({
               <div className="text-center py-10 text-slate-500 space-y-2">
                 <Radar className="w-10 h-10 mx-auto text-slate-700" />
                 <p>Aucune infraction radar enregistrée.</p>
-                <p className="text-[10px] text-slate-600">
+                <p className="text-[11px] text-slate-600">
                   Dès qu&apos;un véhicule dépasse la limite d&apos;un radar, l&apos;alerte apparaît ici.
                 </p>
               </div>
@@ -160,11 +160,11 @@ export function SftmRadarPanel({
                 >
                   <div className="flex justify-between items-center gap-2">
                     <span className="font-black text-white truncate">{a.vehicle_name}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black font-mono shrink-0">
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-black font-mono shrink-0">
                       {Math.round(a.speed_kmh)} / {a.speed_limit} km/h (+{Math.round(a.excess_kmh)})
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[10px] text-slate-300">
+                  <div className="flex items-center justify-between text-[11px] text-slate-300">
                     <span className="truncate flex items-center gap-1">
                       <MapPin className="w-3 h-3 text-rose-400 shrink-0" /> {a.radar_name}
                     </span>
@@ -178,7 +178,7 @@ export function SftmRadarPanel({
                         e.stopPropagation();
                         ackAlert(a.id);
                       }}
-                      className="w-full mt-1 py-1 rounded-xl bg-white/[0.06] hover:bg-emerald-500/20 text-emerald-300 font-bold text-[10px] flex items-center justify-center gap-1 cursor-pointer"
+                      className="w-full mt-1 py-1 rounded-xl bg-white/[0.06] hover:bg-emerald-500/20 text-emerald-300 font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <CheckCircle2 className="w-3 h-3" /> Acquitter l&apos;alerte
                     </button>
@@ -193,7 +193,7 @@ export function SftmRadarPanel({
           <>
             <button
               onClick={() => setShowAdd(!showAdd)}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 rounded-xl bg-emerald-500/15 border border-cyan-400/40 text-cyan-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Ajouter un Radar Personnalisé
             </button>
@@ -265,7 +265,7 @@ export function SftmRadarPanel({
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black border-2 shrink-0 ${
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-black border-2 shrink-0 ${
                       r.radar_type === 'redlight'
                         ? 'bg-rose-500/20 border-rose-500 text-rose-300'
                         : 'bg-cyan-500/15 border-rose-500 text-white'
@@ -275,7 +275,7 @@ export function SftmRadarPanel({
                   </span>
                   <div className="min-w-0">
                     <p className="font-bold text-white truncate">{r.name}</p>
-                    <p className="text-[10px] text-slate-400 font-mono">
+                    <p className="text-[11px] text-slate-400 font-mono">
                       {r.latitude.toFixed(4)}, {r.longitude.toFixed(4)}
                     </p>
                   </div>

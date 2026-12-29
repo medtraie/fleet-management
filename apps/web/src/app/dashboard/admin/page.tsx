@@ -289,21 +289,21 @@ export default function SuperAdminPanelPage() {
 
   return (
     <div className="min-h-screen bg-[#04070f] text-slate-100 flex flex-col md:flex-row">
-      {/* ─── GPSWOX-STYLE ADMIN SIDEBAR (2027 DARK EDITION) ─── */}
+      {/* ─── GPSWOX-STYLE ADMIN SIDEBAR ( DARK EDITION) ─── */}
       <aside className="md:w-64 bg-[#070d1b] border-b md:border-b-0 md:border-r border-white/[0.08] flex flex-col shrink-0">
         <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-400 flex items-center justify-center text-slate-950 font-black">
+            <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-slate-950 font-black">
               <Radio className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-black text-white tracking-tight">SFTMGPS</span>
-                <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 uppercase">
+                <span className="text-[11px] font-black px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 uppercase">
                   {me?.isSuperAdmin ? 'Super Admin' : 'Revendeur'}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400">Console Administration SaaS</p>
+              <p className="text-[11px] text-slate-400">Console Administration SaaS</p>
             </div>
           </div>
         </div>
@@ -329,7 +329,7 @@ export default function SuperAdminPanelPage() {
             <span className="flex items-center gap-2.5">
               <Users className="w-4 h-4 text-cyan-400" /> Clients &amp; Revendeurs
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[10px] font-mono">
+            <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[11px] font-mono">
               {accounts.length}
             </span>
           </button>
@@ -346,7 +346,7 @@ export default function SuperAdminPanelPage() {
             <span className="flex items-center gap-2.5">
               <Navigation className="w-4 h-4 text-emerald-400" /> Objects (Boîtiers)
             </span>
-            <span className="flex items-center gap-1 text-[10px] font-mono">
+            <span className="flex items-center gap-1 text-[11px] font-mono">
               <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">{onlineObjects}</span>
               <span className="px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400">{offlineObjects}</span>
             </span>
@@ -395,7 +395,7 @@ export default function SuperAdminPanelPage() {
 
         <div className="p-4 border-t border-white/[0.08] hidden md:block space-y-1">
           <p className="text-xs font-bold text-white truncate">{me?.email || '—'}</p>
-          <p className="text-[10px] text-slate-500">
+          <p className="text-[11px] text-slate-500">
             © SFTMGPS Enterprise SaaS • Contabo
           </p>
         </div>
@@ -489,7 +489,7 @@ export default function SuperAdminPanelPage() {
                     <button
                       type="button"
                       onClick={() => setShowAddMenu((v) => !v)}
-                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-lg"
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shadow-lg"
                     >
                       <Plus className="w-4 h-4" /> Nouveau
                     </button>
@@ -524,7 +524,7 @@ export default function SuperAdminPanelPage() {
               {/* Clients Table */}
               <div className="rounded-2xl bg-[#081020] border border-white/[0.08] overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#060b16] text-[10px] uppercase text-slate-400 border-b border-white/[0.08]">
+                  <thead className="bg-[#060b16] text-[11px] uppercase text-slate-400 border-b border-white/[0.08]">
                     <tr>
                       <th className="px-4 py-3">Active</th>
                       <th className="px-4 py-3">Email &amp; Société</th>
@@ -550,7 +550,7 @@ export default function SuperAdminPanelPage() {
                           <tr key={acc.id} className="hover:bg-white/[0.02]">
                             <td className="px-4 py-3">
                               <span
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-black ${
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-black ${
                                   isSuspended
                                     ? 'bg-rose-500/20 text-rose-300'
                                     : 'bg-emerald-500/20 text-emerald-300'
@@ -561,9 +561,9 @@ export default function SuperAdminPanelPage() {
                             </td>
                             <td className="px-4 py-3">
                               <div className="font-bold text-white">{acc.admin_email || '—'}</div>
-                              <div className="text-[10px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                              <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
                                 <span>{acc.name}</span>
-                                <span className="px-1.5 py-0.2 rounded bg-white/[0.07] text-cyan-300 font-bold uppercase text-[9px]">
+                                <span className="px-1.5 py-0.2 rounded bg-white/[0.07] text-cyan-300 font-bold uppercase text-[11px]">
                                   {acc.account_type}
                                 </span>
                               </div>
@@ -579,7 +579,7 @@ export default function SuperAdminPanelPage() {
                                   type="button"
                                   onClick={() => handleImpersonate(acc)}
                                   title="Login as (Se connecter au compte)"
-                                  className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                                  className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                                 >
                                   <LogIn className="w-3 h-3" /> Login
                                 </button>
@@ -604,7 +604,7 @@ export default function SuperAdminPanelPage() {
                                       loadAll();
                                     }
                                   }}
-                                  className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 text-[10px] font-bold cursor-pointer"
+                                  className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold cursor-pointer"
                                 >
                                   +30j
                                 </button>
@@ -678,7 +678,7 @@ export default function SuperAdminPanelPage() {
               </div>
               <div className="rounded-2xl bg-[#081020] border border-white/[0.08] overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#060b16] text-[10px] uppercase text-slate-400 border-b border-white/[0.08]">
+                  <thead className="bg-[#060b16] text-[11px] uppercase text-slate-400 border-b border-white/[0.08]">
                     <tr>
                       <th className="px-4 py-3">Statut</th>
                       <th className="px-4 py-3">Nom / Matricule</th>
@@ -693,7 +693,7 @@ export default function SuperAdminPanelPage() {
                       <tr key={o.id} className="hover:bg-white/[0.02]">
                         <td className="px-4 py-3">
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                               o.online ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
                             }`}
                           >
@@ -707,7 +707,7 @@ export default function SuperAdminPanelPage() {
                         <td className="px-4 py-3 text-slate-300">{o.model}</td>
                         <td className="px-4 py-3">
                           <div className="text-slate-200 font-semibold">{o.owner_name}</div>
-                          <div className="text-[10px] text-slate-400">{o.owner_email}</div>
+                          <div className="text-[11px] text-slate-400">{o.owner_email}</div>
                         </td>
                         <td className="px-4 py-3 font-mono text-slate-400">{fmtDateTime(o.last_signal_at)}</td>
                       </tr>
@@ -799,7 +799,7 @@ export default function SuperAdminPanelPage() {
           {tab === 'logs' && (
             <div className="rounded-2xl bg-[#081020] border border-white/[0.08] overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#060b16] text-[10px] uppercase text-slate-400 border-b border-white/[0.08]">
+                <thead className="bg-[#060b16] text-[11px] uppercase text-slate-400 border-b border-white/[0.08]">
                   <tr>
                     <th className="px-4 py-3">Email</th>
                     <th className="px-4 py-3">Société</th>
@@ -814,8 +814,8 @@ export default function SuperAdminPanelPage() {
                     <tr key={`${l.email}-${idx}`}>
                       <td className="px-4 py-3 font-bold text-white">{l.email}</td>
                       <td className="px-4 py-3 text-slate-300">{l.tenant_name}</td>
-                      <td className="px-4 py-3 uppercase text-[10px] font-bold text-cyan-300">{l.account_type}</td>
-                      <td className="px-4 py-3 uppercase text-[10px] font-bold text-emerald-300">{l.status}</td>
+                      <td className="px-4 py-3 uppercase text-[11px] font-bold text-cyan-300">{l.account_type}</td>
+                      <td className="px-4 py-3 uppercase text-[11px] font-bold text-emerald-300">{l.status}</td>
                       <td className="px-4 py-3 font-mono text-slate-300">{fmtDateTime(l.last_login_at)}</td>
                       <td className="px-4 py-3 font-mono text-slate-500">{fmtDateTime(l.created_at)}</td>
                     </tr>
@@ -842,7 +842,7 @@ export default function SuperAdminPanelPage() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400 font-bold">Type</label>
+                <label className="text-[11px] text-slate-400 font-bold">Type</label>
                 <select
                   value={userForm.account_type}
                   onChange={(e) => setUserForm({ ...userForm, account_type: e.target.value as any })}
@@ -854,7 +854,7 @@ export default function SuperAdminPanelPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400 font-bold">Manager Parent</label>
+                <label className="text-[11px] text-slate-400 font-bold">Manager Parent</label>
                 <select
                   value={userForm.parent_tenant_id}
                   onChange={(e) => setUserForm({ ...userForm, parent_tenant_id: e.target.value })}
@@ -897,7 +897,7 @@ export default function SuperAdminPanelPage() {
                 className="bg-slate-900 border border-white/[0.1] rounded-xl px-3 py-2 text-white"
               />
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400 font-bold">Devices limit</label>
+                <label className="text-[11px] text-slate-400 font-bold">Devices limit</label>
                 <input
                   type="number"
                   min={1}
@@ -907,7 +907,7 @@ export default function SuperAdminPanelPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400 font-bold">Expiration (Durée)</label>
+                <label className="text-[11px] text-slate-400 font-bold">Expiration (Durée)</label>
                 <select
                   value={userForm.duration_days}
                   onChange={(e) => setUserForm({ ...userForm, duration_days: Number(e.target.value) })}
@@ -1026,7 +1026,7 @@ export default function SuperAdminPanelPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400 font-bold">Devices limit</label>
+                <label className="text-[11px] text-slate-400 font-bold">Devices limit</label>
                 <input
                   type="number"
                   min={1}
@@ -1036,7 +1036,7 @@ export default function SuperAdminPanelPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400 font-bold">Date d&apos;expiration</label>
+                <label className="text-[11px] text-slate-400 font-bold">Date d&apos;expiration</label>
                 <input
                   type="datetime-local"
                   value={editForm.expires_at}
@@ -1045,7 +1045,7 @@ export default function SuperAdminPanelPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] text-slate-400 font-bold">Note Facture</label>
+                <label className="text-[11px] text-slate-400 font-bold">Note Facture</label>
                 <input
                   value={editForm.billing_notes}
                   onChange={(e) => setEditForm({ ...editForm, billing_notes: e.target.value })}

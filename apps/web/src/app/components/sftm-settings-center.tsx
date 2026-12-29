@@ -156,7 +156,7 @@ export interface SftmMasterSettings {
 
 export const DEFAULT_MASTER_SETTINGS: SftmMasterSettings = {
   companyName: 'SFTMGPS Fleet Enterprise',
-  brandSubtitle: 'Hyperion Spatial OS',
+  brandSubtitle: 'Télématique Flotte',
   language: 'fr',
   timezone: 'Africa/Casablanca',
   speedUnit: 'kmh',
@@ -574,11 +574,11 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
         {/* Top Bar */}
         <div className="px-5 py-3.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3 bg-[#060b16]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-slate-950">
+            <div className="w-9 h-9 rounded-2xl bg-emerald-600 flex items-center justify-center text-slate-950">
               <Settings className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400">
+              <span className="text-[11px] font-black uppercase tracking-[0.2em] text-emerald-400">
                 {isSuperAdmin
                   ? 'SFTMGPS • Super Admin Control Center'
                   : isReseller
@@ -613,7 +613,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs hover:brightness-110 flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-emerald-600 text-slate-950 font-black text-xs hover:brightness-110 flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" /> {saving ? 'Enregistrement...' : 'Enregistrer & Appliquer'}
             </button>
@@ -648,7 +648,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                   <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-emerald-400' : 'text-slate-400'}`} />
                   <div className="min-w-0">
                     <p className="text-xs font-extrabold truncate">{item.label}</p>
-                    <p className="text-[10px] text-slate-400 truncate hidden md:block">{item.desc}</p>
+                    <p className="text-[11px] text-slate-400 truncate hidden md:block">{item.desc}</p>
                   </div>
                 </button>
               );
@@ -675,7 +675,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
 
                 {/* One-Click Industry Presets */}
                 <div className="p-4 rounded-2xl bg-[#0a1222] border border-white/[0.08] space-y-2.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" /> Profils Métiers Rapides (1 clic)
                   </span>
                   <div className="flex flex-wrap gap-2">
@@ -739,7 +739,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
 
                 {/* HUD & Top/Bottom Map Interface Elements */}
                 <div className="p-4 rounded-2xl bg-[#0a1222] border border-white/[0.08] space-y-3">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-slate-300">
                     Éléments d&apos;Interface Carte &amp; HUD (Afficher / Masquer)
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
@@ -777,7 +777,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                       <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300 block">
                         Configurer les Widgets (Barre Télémétrie Basse)
                       </span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[11px] text-slate-400">
                         Activez uniquement les widgets souhaités pour garder la carte dégagée
                       </span>
                     </div>
@@ -809,7 +809,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                               uiVisibility: { ...prev.uiVisibility, bottomDock: true, ...p.cfg },
                             }))
                           }
-                          className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-emerald-500/20 border border-white/[0.1] text-[10px] font-bold text-cyan-300 cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-emerald-500/20 border border-white/[0.1] text-[11px] font-bold text-cyan-300 cursor-pointer"
                         >
                           {p.lbl}
                         </button>
@@ -839,7 +839,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         >
                           <div className="min-w-0">
                             <span className="block text-[11px] font-extrabold truncate">{lbl}</span>
-                            <span className="block text-[9px] text-slate-400 truncate">{desc}</span>
+                            <span className="block text-[11px] text-slate-400 truncate">{desc}</span>
                           </div>
                           {on ? <Eye className="w-4 h-4 shrink-0 text-emerald-400" /> : <EyeOff className="w-4 h-4 shrink-0" />}
                         </button>
@@ -887,7 +887,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                             } catch {}
                             onApplySettings(next);
                           }}
-                          className="text-[10px] font-bold text-slate-300 hover:text-emerald-300 cursor-pointer"
+                          className="text-[11px] font-bold text-slate-300 hover:text-emerald-300 cursor-pointer"
                         >
                           {allOn ? 'Tout masquer' : 'Tout afficher'}
                         </button>
@@ -944,7 +944,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                     <button
                       type="button"
                       onClick={() => setShowNewResellerForm((v) => !v)}
-                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer"
                     >
                       <Plus className="w-4 h-4" /> Nouveau Revendeur / Client
                     </button>
@@ -954,9 +954,9 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                 {/* Offline Billing & Auto-Suspend Policy Banner */}
                 <div className="px-4 py-2.5 rounded-2xl bg-cyan-500/10 border border-cyan-400/30 text-[11px] text-cyan-200 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    🛡️ <strong>Suspension Automatique Active</strong> : tout compte expiré est bloqué automatiquement à la connexion et sur l&apos;API (cascade parent → sous-comptes).
+                     <strong>Suspension Automatique Active</strong> : tout compte expiré est bloqué automatiquement à la connexion et sur l&apos;API (cascade parent → sous-comptes).
                   </span>
-                  <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-900 border border-white/10 text-emerald-300">
+                  <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-900 border border-white/10 text-emerald-300">
                     Paiement Hors-Ligne (Manuel) • Sans Stripe / CMI
                   </span>
                 </div>
@@ -964,25 +964,25 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                 {/* KPI Summary Row */}
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
                   <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Total Comptes</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold block">Total Comptes</span>
                     <strong className="text-lg font-black text-white">{resellerData?.stats?.totalAccounts ?? 0}</strong>
                   </div>
                   <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Revendeurs</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold block">Revendeurs</span>
                     <strong className="text-lg font-black text-cyan-300">
                       {(resellerData?.stats?.resellers ?? 0) + (resellerData?.stats?.subResellers ?? 0)}
                     </strong>
                   </div>
                   <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Actifs</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold block">Actifs</span>
                     <strong className="text-lg font-black text-emerald-400">{resellerData?.stats?.active ?? 0}</strong>
                   </div>
                   <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Expire &lt; 7j</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold block">Expire &lt; 7j</span>
                     <strong className="text-lg font-black text-amber-300">{resellerData?.stats?.expiringSoon7d ?? 0}</strong>
                   </div>
                   <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold block">Suspendus</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold block">Suspendus</span>
                     <strong className="text-lg font-black text-rose-400">{resellerData?.stats?.suspended ?? 0}</strong>
                   </div>
                 </div>
@@ -1019,7 +1019,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                     <p className="text-xs font-black text-emerald-300 uppercase">Créer un Revendeur / Sous-Revendeur / Client</p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-400">Type de Compte</label>
+                        <label className="text-[11px] font-bold text-slate-400">Type de Compte</label>
                         <select
                           value={resellerForm.account_type}
                           onChange={(e) => setResellerForm({ ...resellerForm, account_type: e.target.value as any })}
@@ -1031,7 +1031,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-400">Rattaché à (Parent)</label>
+                        <label className="text-[11px] font-bold text-slate-400">Rattaché à (Parent)</label>
                         <select
                           value={resellerForm.parent_tenant_id}
                           onChange={(e) => setResellerForm({ ...resellerForm, parent_tenant_id: e.target.value })}
@@ -1048,7 +1048,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-400">Nom Société / Revendeur</label>
+                        <label className="text-[11px] font-bold text-slate-400">Nom Société / Revendeur</label>
                         <input
                           required
                           value={resellerForm.name}
@@ -1058,7 +1058,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-400">Email Admin (Connexion)</label>
+                        <label className="text-[11px] font-bold text-slate-400">Email Admin (Connexion)</label>
                         <input
                           required
                           type="email"
@@ -1069,7 +1069,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-400">Mot de passe (min 6 car.)</label>
+                        <label className="text-[11px] font-bold text-slate-400">Mot de passe (min 6 car.)</label>
                         <input
                           required
                           minLength={6}
@@ -1081,7 +1081,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-400">Téléphone / WhatsApp</label>
+                        <label className="text-[11px] font-bold text-slate-400">Téléphone / WhatsApp</label>
                         <input
                           value={resellerForm.contact_phone}
                           onChange={(e) => setResellerForm({ ...resellerForm, contact_phone: e.target.value })}
@@ -1090,7 +1090,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-400">Quota Appareils GPS Max</label>
+                        <label className="text-[11px] font-bold text-slate-400">Quota Appareils GPS Max</label>
                         <input
                           type="number"
                           min={1}
@@ -1100,7 +1100,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-400">Quota Sous-Comptes Max</label>
+                        <label className="text-[11px] font-bold text-slate-400">Quota Sous-Comptes Max</label>
                         <input
                           type="number"
                           min={0}
@@ -1111,7 +1111,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-400">Validité / Échéance Facture</label>
+                        <label className="text-[11px] font-bold text-slate-400">Validité / Échéance Facture</label>
                         <select
                           value={resellerForm.duration_days}
                           onChange={(e) => setResellerForm({ ...resellerForm, duration_days: Number(e.target.value) })}
@@ -1223,7 +1223,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                           <div className="min-w-0 space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span
-                                className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                className={`text-[11px] font-black uppercase px-2 py-0.5 rounded-full ${
                                   acc.account_type === 'reseller'
                                     ? 'bg-cyan-500/20 text-cyan-300'
                                     : acc.account_type === 'sub_reseller'
@@ -1239,7 +1239,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                               </span>
                               <span className="text-xs font-extrabold text-white">{acc.name}</span>
                               <span
-                                className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                className={`text-[11px] font-black uppercase px-2 py-0.5 rounded-full ${
                                   isSuspended ? 'bg-rose-500/25 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'
                                 }`}
                               >
@@ -1253,7 +1253,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                                 <> • Sous-comptes: <strong className="text-slate-200">{acc.sub_count}/{acc.max_sub_accounts}</strong></>
                               )}
                             </p>
-                            <p className="text-[10px] text-slate-400 flex items-center gap-2 flex-wrap">
+                            <p className="text-[11px] text-slate-400 flex items-center gap-2 flex-wrap">
                               <CalendarClock className="w-3 h-3 text-amber-400" />
                               <span>
                                 Échéance:{' '}
@@ -1281,7 +1281,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                                   fetchResellerTree();
                                 }
                               }}
-                              className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[10px] font-extrabold cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[11px] font-extrabold cursor-pointer"
                             >
                               +30j
                             </button>
@@ -1299,7 +1299,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                                   fetchResellerTree();
                                 }
                               }}
-                              className="px-2.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[10px] font-extrabold cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-[11px] font-extrabold cursor-pointer"
                             >
                               +1 An
                             </button>
@@ -1316,7 +1316,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                                   fetchResellerTree();
                                 }
                               }}
-                              className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-extrabold flex items-center gap-1 cursor-pointer ${
+                              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${
                                 isSuspended
                                   ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
                                   : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
@@ -1375,7 +1375,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                       type="button"
                       onClick={handleOptimizeServer}
                       disabled={optimizing}
-                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 text-slate-950 font-black text-[11px] flex items-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] flex items-center gap-1.5 cursor-pointer"
                     >
                       <Zap className="w-3.5 h-3.5" /> {optimizing ? 'Optimisation...' : 'Accélérer Serveur'}
                     </button>
@@ -1469,7 +1469,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                 {/* Secondary Server & PostgreSQL Telemetry */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="p-3.5 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold flex items-center gap-1">
+                    <span className="text-[11px] text-slate-400 uppercase font-bold flex items-center gap-1">
                       <Database className="w-3 h-3 text-cyan-400" /> Points GPS Stockés
                     </span>
                     <p className="text-base font-black text-white font-mono mt-1">
@@ -1477,19 +1477,19 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                     </p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Uptime Serveur</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold">Uptime Serveur</span>
                     <p className="text-base font-black text-emerald-400 font-mono mt-1">
                       {health ? formatUptime(health.uptimeSeconds || 0) : '—'}
                     </p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Pool PostgreSQL</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold">Pool PostgreSQL</span>
                     <p className="text-base font-black text-cyan-300 font-mono mt-1">
                       {health?.database?.pool?.totalCount ?? 0} actifs / {health?.database?.pool?.idleCount ?? 0} libres
                     </p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Cache API Rapide</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold">Cache API Rapide</span>
                     <p className="text-base font-black text-amber-300 font-mono mt-1">
                       {health?.cache?.hits ?? 0} hits / {health?.cache?.entries ?? 0} clés
                     </p>
@@ -1561,7 +1561,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.07] space-y-1.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Unité Vitesse</span>
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Unité Vitesse</span>
                     <div className="grid grid-cols-2 gap-1">
                       {(['kmh', 'mph'] as const).map((u) => (
                         <button
@@ -1578,7 +1578,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.07] space-y-1.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Unité Carburant</span>
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Unité Carburant</span>
                     <div className="grid grid-cols-2 gap-1">
                       {(['L', 'gal'] as const).map((u) => (
                         <button
@@ -1595,7 +1595,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                     </div>
                   </div>
                   <div className="p-3 rounded-2xl bg-[#0a1222] border border-white/[0.07] space-y-1.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Devise</span>
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Devise</span>
                     <div className="grid grid-cols-3 gap-1">
                       {(['MAD', 'EUR', 'USD'] as const).map((c) => (
                         <button
@@ -1649,7 +1649,7 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
                           key={id}
                           type="button"
                           onClick={() => setForm({ ...form, defaultCameraMode: id })}
-                          className={`py-1.5 rounded-xl text-[10px] font-extrabold cursor-pointer ${
+                          className={`py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer ${
                             form.defaultCameraMode === id
                               ? 'bg-emerald-500 text-slate-950'
                               : 'bg-white/[0.06] text-slate-300'
@@ -2103,17 +2103,17 @@ export const SftmSettingsCenter = React.memo(function SftmSettingsCenter({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-3.5 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Flux WebSocket Live</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold">Flux WebSocket Live</span>
                     <p className={`text-sm font-black mt-1 ${socketConnected ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {socketConnected ? '● Connecté (Temps Réel)' : '○ Reconnexion...'}
                     </p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Véhicules Actifs</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold">Véhicules Actifs</span>
                     <p className="text-sm font-black text-white mt-1">{vehiclesCount} unités suivies</p>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                    <span className="text-[10px] text-slate-400 uppercase font-bold">Moteur Base de Données</span>
+                    <span className="text-[11px] text-slate-400 uppercase font-bold">Moteur Base de Données</span>
                     <p className="text-sm font-black text-cyan-300 mt-1">PostgreSQL + PostGIS (Indexé)</p>
                   </div>
                 </div>

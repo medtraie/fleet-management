@@ -193,7 +193,7 @@ export default function VehiclesPage() {
                 onClick={() => setShowModal(false)}
                 className="text-slate-400 hover:text-slate-200 text-lg cursor-pointer"
               >
-                ✕
+                
               </button>
             </div>
 

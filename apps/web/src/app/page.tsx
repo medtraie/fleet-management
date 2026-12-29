@@ -25,7 +25,7 @@ export default function Home() {
 
       {/* Hero Section */}
       <main className="flex-1 flex flex-col items-center justify-center text-center px-4 py-20 max-w-4xl mx-auto">
-        <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight bg-gradient-to-r from-slate-100 to-slate-400 bg-clip-text text-transparent">
+        <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight bg-gradient-to-r from-slate-100 to-slate-400 text-slate-100">
           Gestion de Flotte GPS <span className="text-emerald-500">Nouvelle Génération</span>
         </h1>
         <p className="mt-6 text-lg text-slate-400 max-w-2xl leading-relaxed">
@@ -35,7 +35,7 @@ export default function Home() {
         <div className="mt-10 flex gap-4">
           <Link
             href="/register"
-            className="rounded-md bg-emerald-600 px-6 py-3 text-base font-medium text-white hover:bg-emerald-700 transition-colors shadow-lg shadow-emerald-950/50"
+            className="rounded-md bg-emerald-600 px-6 py-3 text-base font-medium text-white hover:bg-emerald-700 transition-colors shadow-lg "
           >
             Commencer l'essai gratuit
           </Link>
@@ -51,7 +51,7 @@ export default function Home() {
         <section className="mt-24 grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-5xl">
           <div className="glass-panel p-6 text-left">
             <div className="w-10 h-10 rounded-md bg-emerald-900/50 flex items-center justify-center text-emerald-400 border border-emerald-800 mb-4">
-              📍
+              
             </div>
             <h3 className="text-lg font-bold text-slate-200">Suivi GPS Temps Réel</h3>
             <p className="mt-2 text-sm text-slate-400 leading-relaxed">
@@ -60,7 +60,7 @@ export default function Home() {
           </div>
           <div className="glass-panel p-6 text-left">
             <div className="w-10 h-10 rounded-md bg-emerald-900/50 flex items-center justify-center text-emerald-400 border border-emerald-800 mb-4">
-              ⛽
+              
             </div>
             <h3 className="text-lg font-bold text-slate-200">Analyse de Carburant</h3>
             <p className="mt-2 text-sm text-slate-400 leading-relaxed">
@@ -69,7 +69,7 @@ export default function Home() {
           </div>
           <div className="glass-panel p-6 text-left">
             <div className="w-10 h-10 rounded-md bg-emerald-900/50 flex items-center justify-center text-emerald-400 border border-emerald-800 mb-4">
-              🛡️
+              
             </div>
             <h3 className="text-lg font-bold text-slate-200">Isolation Multi-Tenant</h3>
             <p className="mt-2 text-sm text-slate-400 leading-relaxed">

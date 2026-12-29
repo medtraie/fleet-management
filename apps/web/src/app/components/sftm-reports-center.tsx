@@ -1169,11 +1169,11 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
         {/* Top Bar */}
         <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#060b16] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-slate-950">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-600 flex items-center justify-center text-slate-950">
               <FileBarChart2 className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-400">
+              <span className="text-[11px] font-black uppercase tracking-[0.2em] text-emerald-400">
                 SFTMGPS • Centre de Rapports Professionnels
               </span>
               <h2 className="text-base sm:text-lg font-black text-white">
@@ -1227,7 +1227,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
               <div className="p-3.5 rounded-2xl bg-[#0a1222] border border-white/[0.08] space-y-3 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase">Véhicule</label>
+                    <label className="text-[11px] font-bold text-slate-400 uppercase">Véhicule</label>
                     <select
                       value={vehicleId}
                       onChange={(e) => setVehicleId(e.target.value)}
@@ -1242,7 +1242,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase">Période rapide</label>
+                    <label className="text-[11px] font-bold text-slate-400 uppercase">Période rapide</label>
                     <select
                       value={days}
                       onChange={(e) => {
@@ -1263,7 +1263,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase">Du</label>
+                    <label className="text-[11px] font-bold text-slate-400 uppercase">Du</label>
                     <input
                       type="date"
                       value={reportFrom}
@@ -1272,7 +1272,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-slate-400 uppercase">Au</label>
+                    <label className="text-[11px] font-bold text-slate-400 uppercase">Au</label>
                     <input
                       type="date"
                       value={reportTo}
@@ -1283,7 +1283,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="flex items-center justify-between gap-1.5 bg-slate-950/60 px-2.5 py-1.5 rounded-xl border border-white/[0.06]">
-                    <label className="text-[10px] font-bold text-slate-400">Seuil km/h</label>
+                    <label className="text-[11px] font-bold text-slate-400">Seuil km/h</label>
                     <input
                       type="number"
                       min={30}
@@ -1294,7 +1294,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     />
                   </div>
                   <div className="flex items-center justify-between gap-1.5 bg-slate-950/60 px-2.5 py-1.5 rounded-xl border border-white/[0.06]">
-                    <label className="text-[10px] font-bold text-slate-400">Arrêt min</label>
+                    <label className="text-[11px] font-bold text-slate-400">Arrêt min</label>
                     <input
                       type="number"
                       min={1}
@@ -1309,7 +1309,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
 
               {/* Quick Executive Packs & Saved Templates */}
               <div className="space-y-2 p-3 rounded-2xl bg-[#0a1222] border border-white/[0.08]">
-                <span className="text-[10px] font-black uppercase text-cyan-300 block">Packs Rapides (1 clic)</span>
+                <span className="text-[11px] font-black uppercase text-cyan-300 block">Packs Rapides (1 clic)</span>
                 <div className="grid grid-cols-2 gap-1.5">
                   {REPORT_PACKS.map((pk) => (
                     <button
@@ -1319,7 +1319,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                         setSelectedReports(pk.reports);
                         notify(`Pack "${pk.label}" sélectionné (${pk.reports.length} rapports)`);
                       }}
-                      className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-extrabold text-left cursor-pointer hover:brightness-125 ${pk.color}`}
+                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold text-left cursor-pointer hover:brightness-125 ${pk.color}`}
                     >
                       {pk.label}
                     </button>
@@ -1330,12 +1330,12 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     value={templateName}
                     onChange={(e) => setTemplateName(e.target.value)}
                     placeholder="Sauver sélection (ex: Client A)"
-                    className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1 text-[10px] text-white"
+                    className="flex-1 bg-slate-900 border border-white/[0.1] rounded-xl px-2.5 py-1 text-[11px] text-white"
                   />
                   <button
                     type="button"
                     onClick={saveCurrentTemplate}
-                    className="px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <Bookmark className="w-3 h-3" /> Sauver
                   </button>
@@ -1345,7 +1345,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     {savedTemplates.map((tpl) => (
                       <span
                         key={tpl.id}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 border border-white/[0.1] text-[10px] text-slate-200"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 border border-white/[0.1] text-[11px] text-slate-200"
                       >
                         <button
                           type="button"
@@ -1376,7 +1376,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                   <span className="text-[11px] font-black uppercase text-emerald-300 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" /> Rapports ({selectedReports.length}/{REPORT_CATALOG.length})
                   </span>
-                  <div className="flex gap-2 text-[10px] font-bold">
+                  <div className="flex gap-2 text-[11px] font-bold">
                     <button
                       type="button"
                       onClick={() => setSelectedReports(REPORT_CATALOG.map((r) => r.id))}
@@ -1412,7 +1412,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                       key={cat}
                       type="button"
                       onClick={() => setCategoryFilter(cat)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                      className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                         categoryFilter === cat
                           ? 'bg-emerald-500 text-slate-950 font-black'
                           : 'bg-slate-900 text-slate-400 hover:text-white border border-white/[0.06]'
@@ -1458,12 +1458,12 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                           <div className="flex items-center gap-1.5">
                             <p className="text-xs font-extrabold truncate">{rpt.title}</p>
                             {rpt.isNew && (
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[8px] font-black uppercase shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[11px] font-black uppercase shrink-0">
                                 New
                               </span>
                             )}
                           </div>
-                          <p className="text-[10px] text-slate-400 truncate">{rpt.subtitle}</p>
+                          <p className="text-[11px] text-slate-400 truncate">{rpt.subtitle}</p>
                         </div>
                       </button>
                     );
@@ -1475,7 +1475,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                 type="button"
                 onClick={handleGenerate}
                 disabled={generating || selectedReports.length === 0}
-                className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+                className="w-full py-3 rounded-2xl bg-emerald-600 hover:brightness-110 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 cursor-pointer shadow-lg"
               >
                 {generating ? (
                   <>
@@ -1564,7 +1564,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     type="button"
                     onClick={handlePrintExecutivePdf}
                     disabled={sections.length === 0}
-                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:brightness-110 disabled:opacity-40 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shadow"
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5" /> Exporter PDF Pro
                   </button>
@@ -1574,7 +1574,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
               {showPdfOptions && (
                 <div className="px-5 py-3 border-b border-white/[0.08] bg-[#060b16] grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs items-center">
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Société / En-tête PDF</label>
+                    <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Société / En-tête PDF</label>
                     <input
                       value={pdfCompany}
                       onChange={(e) => {
@@ -1587,7 +1587,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Orientation A4</label>
+                    <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Orientation A4</label>
                     <select
                       value={pdfOrientation}
                       onChange={(e) => setPdfOrientation(e.target.value as 'portrait' | 'landscape')}
@@ -1631,7 +1631,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                   sections.map((sec, idx) => (
                     <div key={sec.id} className="rounded-2xl bg-[#0a1222] border border-white/[0.08] overflow-hidden">
                       <div className="px-4 py-3 border-b border-white/[0.08] bg-[#060b16] flex items-center gap-2.5">
-                        <span className="px-2 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-[10px]">
+                        <span className="px-2 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-[11px]">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
                         <h3 className="text-xs font-black text-white uppercase tracking-wider">{sec.title}</h3>
@@ -1641,7 +1641,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                           {sec.kpis.map((k) => (
                             <div key={k.label} className="p-3 rounded-xl bg-slate-950/80 border border-white/[0.06]">
-                              <span className="text-[9px] uppercase font-bold text-slate-400 block">{k.label}</span>
+                              <span className="text-[11px] uppercase font-bold text-slate-400 block">{k.label}</span>
                               <span
                                 className="text-sm font-black mt-0.5 block"
                                 style={{ color: k.tone || '#ffffff' }}
@@ -1654,7 +1654,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
 
                         {sec.chart && sec.chart.items.length > 0 && (
                           <div className="p-3 rounded-xl bg-slate-950/70 border border-white/[0.06] space-y-1.5">
-                            <span className="text-[10px] font-bold uppercase text-cyan-300 block">
+                            <span className="text-[11px] font-bold uppercase text-cyan-300 block">
                               Graphique • {sec.chart.colLabel}
                             </span>
                             <div className="space-y-1">
@@ -1662,11 +1662,11 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                                 const maxV = Math.max(1, ...sec.chart!.items.map((x) => Math.abs(x.value)));
                                 const pct = Math.min(100, Math.max(4, Math.round((Math.abs(it.value) / maxV) * 100)));
                                 return (
-                                  <div key={cIdx} className="flex items-center gap-2 text-[10px]">
+                                  <div key={cIdx} className="flex items-center gap-2 text-[11px]">
                                     <span className="w-28 truncate text-slate-300">{it.label}</span>
                                     <div className="flex-1 h-2 bg-slate-900 rounded-full overflow-hidden">
                                       <div
-                                        className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full"
+                                        className="h-full bg-emerald-600 rounded-full"
                                         style={{ width: `${pct}%` }}
                                       />
                                     </div>
@@ -1680,7 +1680,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
 
                         <div className="overflow-x-auto rounded-xl border border-white/[0.06]">
                           <table className="w-full text-left text-[11px]">
-                            <thead className="bg-slate-950 text-[10px] uppercase text-slate-400">
+                            <thead className="bg-slate-950 text-[11px] uppercase text-slate-400">
                               <tr>
                                 {sec.columns.map((c) => (
                                   <th key={c} className="px-3 py-2 font-bold">
@@ -1791,7 +1791,7 @@ export const SftmReportsCenter = React.memo(function SftmReportsCenter({
                       {s.report_type} • {s.frequency} • {s.recipients}
                     </p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold">
                     Actif
                   </span>
                 </div>

@@ -81,9 +81,9 @@ export default function ClientLogisticsPortalPage() {
 
   return (
     <div className="min-h-screen bg-[#050811] text-slate-100 p-4 md:p-8 max-w-5xl mx-auto space-y-6">
-      <header className="p-5 rounded-3xl bg-gradient-to-br from-emerald-500/15 via-slate-900/90 to-cyan-500/15 border border-emerald-400/30 flex flex-wrap items-center justify-between gap-4">
+      <header className="p-5 rounded-3xl bg-emerald-500/15 border border-emerald-400/30 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="text-[10px] font-black uppercase tracking-widest text-emerald-300">
+          <span className="text-[11px] font-black uppercase tracking-widest text-emerald-300">
             SFTMGPS Logistics Portal • {data?.tenant_name}
           </span>
           <h1 className="text-xl md:text-2xl font-black text-white mt-0.5">
@@ -123,7 +123,7 @@ export default function ClientLogisticsPortalPage() {
                       {t.vehicle_name || 'Véhicule'} {t.license_plate ? `• ${t.license_plate}` : ''}
                     </p>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black uppercase">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black uppercase">
                     {t.status || 'Assignée'}
                   </span>
                 </div>
@@ -143,7 +143,7 @@ export default function ClientLogisticsPortalPage() {
                   </div>
                 )}
                 {t.live_lat && t.live_lng && (
-                  <p className="text-[10px] text-slate-400 font-mono">
+                  <p className="text-[11px] text-slate-400 font-mono">
                     GPS Live: {Number(t.live_lat).toFixed(4)}, {Number(t.live_lng).toFixed(4)} •{' '}
                     {Math.round(Number(t.live_speed || 0))} km/h
                   </p>
@@ -178,7 +178,7 @@ export default function ClientLogisticsPortalPage() {
                     {p.vehicle_name || 'Véhicule'} •{' '}
                     {p.delivered_at ? new Date(p.delivered_at).toLocaleString('fr-FR') : ''}
                   </p>
-                  {p.notes && <p className="text-[10px] text-cyan-200 truncate">{p.notes}</p>}
+                  {p.notes && <p className="text-[11px] text-cyan-200 truncate">{p.notes}</p>}
                 </div>
                 <button
                   onClick={() => printPodPdf(p)}

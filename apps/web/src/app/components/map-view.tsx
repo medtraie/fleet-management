@@ -111,6 +111,7 @@ import {
   loadMasterSettings,
 } from './sftm-settings-center';
 import { SftmReportsCenter } from './sftm-reports-center';
+import { SftmFuelCenter, FuelCenterTab } from './sftm-fuel-center';
 
 interface TelemetryUpdate {
   vehicleId: string;
@@ -373,6 +374,8 @@ export default function MapView() {
   });
   const [showSettingsCenter, setShowSettingsCenter] = useState(false);
   const [showReportsCenter, setShowReportsCenter] = useState(false);
+  const [showFuelCenter, setShowFuelCenter] = useState(false);
+  const [fuelCenterTab, setFuelCenterTab] = useState<FuelCenterTab>('estimation');
   const [meContext, setMeContext] = useState<{
     accountType: 'super_admin' | 'reseller' | 'sub_reseller' | 'client';
     isSuperAdmin: boolean;
@@ -2730,6 +2733,17 @@ export default function MapView() {
       setShowReportsCenter(true);
       return;
     }
+    if (rawId === 'carburant' || rawId === 'ai_fuel' || rawId === 'fuel' || rawId === 'trip_pnl') {
+      const tabMap: Record<string, FuelCenterTab> = {
+        carburant: 'estimation',
+        ai_fuel: 'audit',
+        fuel: 'refills',
+        trip_pnl: 'pnl',
+      };
+      setFuelCenterTab(tabMap[rawId] || 'estimation');
+      setShowFuelCenter(true);
+      return;
+    }
     const parent = CHILD_TO_PARENT_HUB[rawId];
     if (parent) {
       setActiveTab(parent);
@@ -3156,10 +3170,15 @@ export default function MapView() {
                       setShowReportsCenter(true);
                       return;
                     }
+                    if (item.id === 'carburant') {
+                      setFuelCenterTab('estimation');
+                      setShowFuelCenter(true);
+                      return;
+                    }
                     setActiveTab(active ? null : item.id);
                   }}
                   className={`relative w-[64px] py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
-                    active
+                    active || (item.id === 'carburant' && showFuelCenter) || (item.id === 'reports' && showReportsCenter)
                       ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
                   }`}
@@ -3195,10 +3214,15 @@ export default function MapView() {
                     setShowReportsCenter(true);
                     return;
                   }
+                  if (item.id === 'carburant') {
+                    setFuelCenterTab('estimation');
+                    setShowFuelCenter(true);
+                    return;
+                  }
                   setActiveTab(active ? null : item.id);
                 }}
                 className={`relative px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium shrink-0 cursor-pointer transition-colors ${
-                  active
+                  active || (item.id === 'carburant' && showFuelCenter) || (item.id === 'reports' && showReportsCenter)
                     ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -4961,6 +4985,16 @@ export default function MapView() {
         alerts={alerts}
         radarAlerts={radarAlerts}
       />
+
+      {/* ─── SUITE CARBURANT, AUDIT VOL, PLEINS & P&L JAWAZ ─────────────── */}
+      {showFuelCenter && (
+        <SftmFuelCenter
+          apiUrl={getApiUrl()}
+          vehiclesList={vehicleList}
+          initialTab={fuelCenterTab}
+          onClose={() => setShowFuelCenter(false)}
+        />
+      )}
 
       {/* ─── 2026 COMMAND PALETTE CTRL+K ──────────────────────────────────────── */}
       <SftmCommandPalette

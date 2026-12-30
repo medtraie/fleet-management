@@ -3099,7 +3099,7 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
     const cfg = await this.getColdChainConfig(tenantId);
     const hrs = Math.min(168, Math.max(1, Number(hours) || 24));
     const { rows: vehicles } = await this.db.query<any>(
-      `SELECT id, name, plate_number, type, current_status
+      `SELECT id, name, license_plate AS plate_number, license_plate, status AS current_status
        FROM public.vehicles
        WHERE tenant_id = $1 AND deleted_at IS NULL
        ORDER BY name ASC`,

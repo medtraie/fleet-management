@@ -112,6 +112,9 @@ import {
 } from './sftm-settings-center';
 import { SftmReportsCenter } from './sftm-reports-center';
 import { SftmFuelCenter, FuelCenterTab } from './sftm-fuel-center';
+import { SftmMaintenanceCenter, MaintenanceCenterTab } from './sftm-maintenance-center';
+import { SftmMissionsCenter, MissionsCenterTab } from './sftm-missions-center';
+import { SftmAnalyticsCenter, AnalyticsCenterTab } from './sftm-analytics-center';
 
 interface TelemetryUpdate {
   vehicleId: string;
@@ -376,6 +379,12 @@ export default function MapView() {
   const [showReportsCenter, setShowReportsCenter] = useState(false);
   const [showFuelCenter, setShowFuelCenter] = useState(false);
   const [fuelCenterTab, setFuelCenterTab] = useState<FuelCenterTab>('estimation');
+  const [showMaintenanceCenter, setShowMaintenanceCenter] = useState(false);
+  const [maintenanceCenterTab, setMaintenanceCenterTab] = useState<MaintenanceCenterTab>('revision');
+  const [showMissionsCenter, setShowMissionsCenter] = useState(false);
+  const [missionsCenterTab, setMissionsCenterTab] = useState<MissionsCenterTab>('assignments');
+  const [showAnalyticsCenter, setShowAnalyticsCenter] = useState(false);
+  const [analyticsCenterTab, setAnalyticsCenterTab] = useState<AnalyticsCenterTab>('safety');
   const [meContext, setMeContext] = useState<{
     accountType: 'super_admin' | 'reseller' | 'sub_reseller' | 'client';
     isSuperAdmin: boolean;
@@ -2744,6 +2753,21 @@ export default function MapView() {
       setShowFuelCenter(true);
       return;
     }
+    if (rawId === 'revision' || rawId === 'service' || rawId === 'dvir' || rawId === 'diagnostic' || rawId === 'docs') {
+      setMaintenanceCenterTab(rawId as MaintenanceCenterTab);
+      setShowMaintenanceCenter(true);
+      return;
+    }
+    if (rawId === 'assignments' || rawId === 'epod' || rawId === 'drivers' || rawId === 'users' || rawId === 'archive') {
+      setMissionsCenterTab(rawId as MissionsCenterTab);
+      setShowMissionsCenter(true);
+      return;
+    }
+    if (rawId === 'intel' || rawId === 'cold_chain') {
+      setAnalyticsCenterTab(rawId === 'cold_chain' ? 'cold_chain' : 'safety');
+      setShowAnalyticsCenter(true);
+      return;
+    }
     const parent = CHILD_TO_PARENT_HUB[rawId];
     if (parent) {
       setActiveTab(parent);
@@ -3175,10 +3199,30 @@ export default function MapView() {
                       setShowFuelCenter(true);
                       return;
                     }
+                    if (item.id === 'revision') {
+                      setMaintenanceCenterTab('revision');
+                      setShowMaintenanceCenter(true);
+                      return;
+                    }
+                    if (item.id === 'assignments') {
+                      setMissionsCenterTab('assignments');
+                      setShowMissionsCenter(true);
+                      return;
+                    }
+                    if (item.id === 'intel') {
+                      setAnalyticsCenterTab('safety');
+                      setShowAnalyticsCenter(true);
+                      return;
+                    }
                     setActiveTab(active ? null : item.id);
                   }}
                   className={`relative w-[64px] py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
-                    active || (item.id === 'carburant' && showFuelCenter) || (item.id === 'reports' && showReportsCenter)
+                    active ||
+                    (item.id === 'carburant' && showFuelCenter) ||
+                    (item.id === 'revision' && showMaintenanceCenter) ||
+                    (item.id === 'assignments' && showMissionsCenter) ||
+                    (item.id === 'intel' && showAnalyticsCenter) ||
+                    (item.id === 'reports' && showReportsCenter)
                       ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
                   }`}
@@ -3219,10 +3263,30 @@ export default function MapView() {
                     setShowFuelCenter(true);
                     return;
                   }
+                  if (item.id === 'revision') {
+                    setMaintenanceCenterTab('revision');
+                    setShowMaintenanceCenter(true);
+                    return;
+                  }
+                  if (item.id === 'assignments') {
+                    setMissionsCenterTab('assignments');
+                    setShowMissionsCenter(true);
+                    return;
+                  }
+                  if (item.id === 'intel') {
+                    setAnalyticsCenterTab('safety');
+                    setShowAnalyticsCenter(true);
+                    return;
+                  }
                   setActiveTab(active ? null : item.id);
                 }}
                 className={`relative px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium shrink-0 cursor-pointer transition-colors ${
-                  active || (item.id === 'carburant' && showFuelCenter) || (item.id === 'reports' && showReportsCenter)
+                  active ||
+                  (item.id === 'carburant' && showFuelCenter) ||
+                  (item.id === 'revision' && showMaintenanceCenter) ||
+                  (item.id === 'assignments' && showMissionsCenter) ||
+                  (item.id === 'intel' && showAnalyticsCenter) ||
+                  (item.id === 'reports' && showReportsCenter)
                     ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -4993,6 +5057,36 @@ export default function MapView() {
           vehiclesList={vehicleList}
           initialTab={fuelCenterTab}
           onClose={() => setShowFuelCenter(false)}
+        />
+      )}
+
+      {/* ─── SUITE ENTRETIEN, RÉVISIONS, DVIR, OBD-II & DOCUMENTS ────────── */}
+      {showMaintenanceCenter && (
+        <SftmMaintenanceCenter
+          apiUrl={getApiUrl()}
+          vehiclesList={vehicleList}
+          initialTab={maintenanceCenterTab}
+          onClose={() => setShowMaintenanceCenter(false)}
+        />
+      )}
+
+      {/* ─── SUITE MISSIONS, DISPATCH, e-POD, CHAUFFEURS & ACCÈS ─────────── */}
+      {showMissionsCenter && (
+        <SftmMissionsCenter
+          apiUrl={getApiUrl()}
+          vehiclesList={vehicleList}
+          initialTab={missionsCenterTab}
+          onClose={() => setShowMissionsCenter(false)}
+        />
+      )}
+
+      {/* ─── SUITE ANALYSE, SAFETY, HOS, CARBONE CO₂ & CHAÎNE DU FROID ──── */}
+      {showAnalyticsCenter && (
+        <SftmAnalyticsCenter
+          apiUrl={getApiUrl()}
+          vehiclesList={vehicleList}
+          initialTab={analyticsCenterTab}
+          onClose={() => setShowAnalyticsCenter(false)}
         />
       )}
 

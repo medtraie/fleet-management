@@ -118,6 +118,7 @@ import { SftmAnalyticsCenter, AnalyticsCenterTab } from './sftm-analytics-center
 import { SftmAlertsSecurityCenter, AlertsSecurityTab } from './sftm-alerts-security-center';
 import { SftmMediaCommsCenter, MediaCommsTab } from './sftm-media-comms-center';
 import { SftmFleetHardwareCenter, FleetHardwareTab } from './sftm-fleet-hardware-center';
+import { SftmTrajetsCenter, TrajetsCenterTab } from './sftm-trajets-center';
 
 interface TelemetryUpdate {
   vehicleId: string;
@@ -394,6 +395,8 @@ export default function MapView() {
   const [mediaCommsTab, setMediaCommsTab] = useState<MediaCommsTab>('media');
   const [showFleetHardwareCenter, setShowFleetHardwareCenter] = useState(false);
   const [fleetHardwareTab, setFleetHardwareTab] = useState<FleetHardwareTab>('vehicles');
+  const [showTrajetsCenter, setShowTrajetsCenter] = useState(false);
+  const [trajetsCenterTab, setTrajetsCenterTab] = useState<TrajetsCenterTab>('history');
   const [meContext, setMeContext] = useState<{
     accountType: 'super_admin' | 'reseller' | 'sub_reseller' | 'client';
     isSuperAdmin: boolean;
@@ -2792,6 +2795,11 @@ export default function MapView() {
       setShowFleetHardwareCenter(true);
       return;
     }
+    if (rawId === 'history' || rawId === 'geofences' || rawId === 'traceur') {
+      setTrajetsCenterTab(rawId as TrajetsCenterTab);
+      setShowTrajetsCenter(true);
+      return;
+    }
     const parent = CHILD_TO_PARENT_HUB[rawId];
     if (parent) {
       setActiveTab(parent);
@@ -3253,6 +3261,11 @@ export default function MapView() {
                       setShowMediaCommsCenter(true);
                       return;
                     }
+                    if (item.id === 'history') {
+                      setTrajetsCenterTab('history');
+                      setShowTrajetsCenter(true);
+                      return;
+                    }
                     setActiveTab(active ? null : item.id);
                   }}
                   className={`relative w-[64px] py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
@@ -3262,6 +3275,7 @@ export default function MapView() {
                     (item.id === 'assignments' && showMissionsCenter) ||
                     (item.id === 'intel' && showAnalyticsCenter) ||
                     (item.id === 'events' && showAlertsCenter) ||
+                    (item.id === 'history' && showTrajetsCenter) ||
                     ((item.id === 'media' || item.id === 'whatsapp') && showMediaCommsCenter) ||
                     (item.id === 'reports' && showReportsCenter)
                       ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
@@ -3334,6 +3348,11 @@ export default function MapView() {
                     setShowMediaCommsCenter(true);
                     return;
                   }
+                  if (item.id === 'history') {
+                    setTrajetsCenterTab('history');
+                    setShowTrajetsCenter(true);
+                    return;
+                  }
                   setActiveTab(active ? null : item.id);
                 }}
                 className={`relative px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium shrink-0 cursor-pointer transition-colors ${
@@ -3343,6 +3362,7 @@ export default function MapView() {
                   (item.id === 'assignments' && showMissionsCenter) ||
                   (item.id === 'intel' && showAnalyticsCenter) ||
                   (item.id === 'events' && showAlertsCenter) ||
+                  (item.id === 'history' && showTrajetsCenter) ||
                   ((item.id === 'media' || item.id === 'whatsapp') && showMediaCommsCenter) ||
                   (item.id === 'reports' && showReportsCenter)
                     ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
@@ -5185,6 +5205,31 @@ export default function MapView() {
           vehiclesList={vehicleList}
           initialTab={fleetHardwareTab}
           onClose={() => setShowFleetHardwareCenter(false)}
+        />
+      )}
+
+      {/* ─── SUITE TRAJETS, HISTORIQUE REPLAY, ZONES & STUDIO TRACEUR ───── */}
+      {showTrajetsCenter && (
+        <SftmTrajetsCenter
+          apiUrl={getApiUrl()}
+          vehiclesList={vehicleList}
+          initialTab={trajetsCenterTab}
+          onClose={() => setShowTrajetsCenter(false)}
+          onLaunchReplay={(vid, rng) => {
+            setSelectedVehicleId(vid);
+            drawHistory(vid, rng);
+          }}
+          onFocusCoords={(lat, lng) => {
+            if (mapRef.current) mapRef.current.setView([lat, lng], 16);
+          }}
+          onTraceurUpdated={(nextProfiles) => {
+            traceurProfilesRef.current = nextProfiles;
+            if (LRef.current) {
+              Object.values(activeVehicles).forEach((v) =>
+                upsertVehicleMarker(LRef.current, v, showLabelsOnMap, showTailsOnMap),
+              );
+            }
+          }}
         />
       )}
 

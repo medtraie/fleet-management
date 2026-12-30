@@ -70,7 +70,7 @@ export function SftmAnalyticsCenter({
   };
 
   const authHeaders = useCallback(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : '';
+    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') || localStorage.getItem('token') || '' : '';
     return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
   }, []);
 

@@ -27,6 +27,21 @@ interface SftmTrajetsCenterProps {
   onFocusCoords: (lat: number, lng: number) => void;
   onTraceurUpdated?: (profiles: Record<string, any>) => void;
   onZonesChanged?: () => void;
+  // Route precision & camera options synced with map-view
+  roadMatch: boolean;
+  onToggleRoadMatch: () => void;
+  smoothCurves: boolean;
+  onToggleSmoothCurves: () => void;
+  filterJitter: boolean;
+  onToggleFilterJitter: () => void;
+  colorBySpeed: boolean;
+  onToggleColorBySpeed: () => void;
+  showNumbers: boolean;
+  onToggleShowNumbers: () => void;
+  cameraMode: string;
+  cameraModes: { id: string; short: string; desc: string }[];
+  onSwitchCameraMode: (mode: string) => void;
+  matchStatus?: { loading?: boolean; mode?: string; matchedPct?: number; rejectedDetours?: number } | null;
 }
 
 const POI_CATEGORIES = [
@@ -47,6 +62,20 @@ export function SftmTrajetsCenter({
   onFocusCoords,
   onTraceurUpdated,
   onZonesChanged,
+  roadMatch,
+  onToggleRoadMatch,
+  smoothCurves,
+  onToggleSmoothCurves,
+  filterJitter,
+  onToggleFilterJitter,
+  colorBySpeed,
+  onToggleColorBySpeed,
+  showNumbers,
+  onToggleShowNumbers,
+  cameraMode,
+  cameraModes,
+  onSwitchCameraMode,
+  matchStatus,
 }: SftmTrajetsCenterProps) {
   const [activeTab, setActiveTab] = useState<TrajetsCenterTab>(initialTab);
   const [loading, setLoading] = useState(false);
@@ -412,8 +441,103 @@ export function SftmTrajetsCenter({
                     className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-current" />
-                    Lancer le Replay sur la carte
+                    Tracer l’itinéraire &amp; Lancer le Replay
                   </button>
+                </div>
+
+                {/* Route Precision, Display Options & Camera Mode Strip */}
+                <div className="bg-[#0f1724] border border-white/[0.07] rounded-xl p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                  <div className="lg:col-span-7 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onToggleRoadMatch}
+                      className={`px-3 py-1.5 rounded-lg border text-[12px] font-medium cursor-pointer transition-colors ${
+                        roadMatch
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Alignement Route &amp; Ronds-points (Anti-Détour)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleSmoothCurves}
+                      className={`px-3 py-1.5 rounded-lg border text-[12px] font-medium cursor-pointer transition-colors ${
+                        smoothCurves
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Lissage Courbes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleFilterJitter}
+                      className={`px-3 py-1.5 rounded-lg border text-[12px] font-medium cursor-pointer transition-colors ${
+                        filterJitter
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Anti-Parasites
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleColorBySpeed}
+                      className={`px-3 py-1.5 rounded-lg border text-[12px] font-medium cursor-pointer transition-colors ${
+                        colorBySpeed
+                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                          : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Couleur Vitesse
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleShowNumbers}
+                      className={`px-3 py-1.5 rounded-lg border text-[12px] font-medium cursor-pointer transition-colors ${
+                        showNumbers
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                          : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Numéros 1..N
+                    </button>
+                  </div>
+
+                  <div className="lg:col-span-5 flex flex-wrap items-center justify-between lg:justify-end gap-2.5">
+                    <span className="text-[12px] text-slate-400 font-medium">Mode caméra :</span>
+                    <div className="inline-flex p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11.5px]">
+                      {cameraModes.map((cm) => (
+                        <button
+                          key={cm.id}
+                          type="button"
+                          title={cm.desc}
+                          onClick={() => onSwitchCameraMode(cm.id)}
+                          className={`px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors ${
+                            cameraMode === cm.id ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {cm.short}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {matchStatus && !matchStatus.loading && (
+                    <div className="lg:col-span-12 pt-2 border-t border-white/[0.06] flex items-center justify-between text-[12px]">
+                      <span className="text-emerald-300 font-medium">
+                        {matchStatus.mode === 'road_matched'
+                          ? `${matchStatus.matchedPct}% aligné route (OSRM Anti-Détour)`
+                          : 'Courbe GPS lissée (Catmull-Rom)'}
+                      </span>
+                      {Number(matchStatus.rejectedDetours) > 0 && (
+                        <span className="text-amber-300 font-medium tabular-nums">
+                          {matchStatus.rejectedDetours} détour(s) bloqué(s)
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* 4 KPIs */}

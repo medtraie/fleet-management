@@ -3106,18 +3106,21 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       [tenantId],
     );
 
-    let selectedVehicleId = vehicleId || '';
-    if (!selectedVehicleId && vehicles.length) {
-      const withTemp = await this.db.queryOne<{ vehicle_id: string }>(
-        `SELECT vehicle_id
-         FROM public.gps_telemetry
-         WHERE tenant_id = $1
-           AND (attributes ? 'temp' OR attributes ? 'temperature' OR attributes ? 'temp1' OR attributes ? 'ble_temp')
-         ORDER BY timestamp DESC
-         LIMIT 1`,
-        [tenantId],
-      );
-      selectedVehicleId = withTemp?.vehicle_id || vehicles[0].id;
+    const tenantVehIds = vehicles.map((v: any) => v.id);
+    let selectedVehicleId = vehicleId && tenantVehIds.includes(vehicleId) ? vehicleId : '';
+    if (!selectedVehicleId && tenantVehIds.length) {
+      const withTemp = await this.db
+        .queryOne<{ vehicle_id: string }>(
+          `SELECT vehicle_id
+           FROM public.gps_telemetry
+           WHERE vehicle_id = ANY($1::uuid[])
+             AND (attributes ? 'temp' OR attributes ? 'temperature' OR attributes ? 'temp1' OR attributes ? 'ble_temp')
+           ORDER BY timestamp DESC
+           LIMIT 1`,
+          [tenantVehIds],
+        )
+        .catch(() => null);
+      selectedVehicleId = withTemp?.vehicle_id || tenantVehIds[0];
     }
 
     let points: Array<{ time: string; tempC: number; breach: boolean }> = [];
@@ -3125,13 +3128,12 @@ export class FleetIntelService implements OnModuleInit, OnModuleDestroy {
       const { rows } = await this.db.query<any>(
         `SELECT timestamp, attributes
          FROM public.gps_telemetry
-         WHERE tenant_id = $1
-           AND vehicle_id = $2
-           AND timestamp >= now() - ($3::int * interval '1 hour')
+         WHERE vehicle_id = $1
+           AND timestamp >= now() - ($2::int * interval '1 hour')
            AND (attributes ? 'temp' OR attributes ? 'temperature' OR attributes ? 'temp1' OR attributes ? 'ble_temp')
          ORDER BY timestamp ASC
          LIMIT 600`,
-        [tenantId, selectedVehicleId, hrs],
+        [selectedVehicleId, hrs],
       );
       points = rows
         .map((r: any) => {

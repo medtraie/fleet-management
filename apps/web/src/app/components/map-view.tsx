@@ -115,6 +115,9 @@ import { SftmFuelCenter, FuelCenterTab } from './sftm-fuel-center';
 import { SftmMaintenanceCenter, MaintenanceCenterTab } from './sftm-maintenance-center';
 import { SftmMissionsCenter, MissionsCenterTab } from './sftm-missions-center';
 import { SftmAnalyticsCenter, AnalyticsCenterTab } from './sftm-analytics-center';
+import { SftmAlertsSecurityCenter, AlertsSecurityTab } from './sftm-alerts-security-center';
+import { SftmMediaCommsCenter, MediaCommsTab } from './sftm-media-comms-center';
+import { SftmFleetHardwareCenter, FleetHardwareTab } from './sftm-fleet-hardware-center';
 
 interface TelemetryUpdate {
   vehicleId: string;
@@ -385,6 +388,12 @@ export default function MapView() {
   const [missionsCenterTab, setMissionsCenterTab] = useState<MissionsCenterTab>('assignments');
   const [showAnalyticsCenter, setShowAnalyticsCenter] = useState(false);
   const [analyticsCenterTab, setAnalyticsCenterTab] = useState<AnalyticsCenterTab>('safety');
+  const [showAlertsCenter, setShowAlertsCenter] = useState(false);
+  const [alertsCenterTab, setAlertsCenterTab] = useState<AlertsSecurityTab>('events');
+  const [showMediaCommsCenter, setShowMediaCommsCenter] = useState(false);
+  const [mediaCommsTab, setMediaCommsTab] = useState<MediaCommsTab>('media');
+  const [showFleetHardwareCenter, setShowFleetHardwareCenter] = useState(false);
+  const [fleetHardwareTab, setFleetHardwareTab] = useState<FleetHardwareTab>('vehicles');
   const [meContext, setMeContext] = useState<{
     accountType: 'super_admin' | 'reseller' | 'sub_reseller' | 'client';
     isSuperAdmin: boolean;
@@ -2768,6 +2777,21 @@ export default function MapView() {
       setShowAnalyticsCenter(true);
       return;
     }
+    if (rawId === 'events' || rawId === 'radar' || rawId === 'security' || rawId === 'commands') {
+      setAlertsCenterTab(rawId as AlertsSecurityTab);
+      setShowAlertsCenter(true);
+      return;
+    }
+    if (rawId === 'media' || rawId === 'chat' || rawId === 'sharing' || rawId === 'whatsapp' || rawId === 'saas_admin') {
+      setMediaCommsTab((rawId === 'saas_admin' ? 'whatsapp' : rawId) as MediaCommsTab);
+      setShowMediaCommsCenter(true);
+      return;
+    }
+    if (rawId === 'vehicles' || rawId === 'devices' || rawId === 'activation' || rawId === 'sensors') {
+      setFleetHardwareTab(rawId as FleetHardwareTab);
+      setShowFleetHardwareCenter(true);
+      return;
+    }
     const parent = CHILD_TO_PARENT_HUB[rawId];
     if (parent) {
       setActiveTab(parent);
@@ -3214,6 +3238,21 @@ export default function MapView() {
                       setShowAnalyticsCenter(true);
                       return;
                     }
+                    if (item.id === 'events') {
+                      setAlertsCenterTab('events');
+                      setShowAlertsCenter(true);
+                      return;
+                    }
+                    if (item.id === 'media') {
+                      setMediaCommsTab('media');
+                      setShowMediaCommsCenter(true);
+                      return;
+                    }
+                    if (item.id === 'whatsapp') {
+                      setMediaCommsTab('sharing');
+                      setShowMediaCommsCenter(true);
+                      return;
+                    }
                     setActiveTab(active ? null : item.id);
                   }}
                   className={`relative w-[64px] py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer shrink-0 ${
@@ -3222,6 +3261,8 @@ export default function MapView() {
                     (item.id === 'revision' && showMaintenanceCenter) ||
                     (item.id === 'assignments' && showMissionsCenter) ||
                     (item.id === 'intel' && showAnalyticsCenter) ||
+                    (item.id === 'events' && showAlertsCenter) ||
+                    ((item.id === 'media' || item.id === 'whatsapp') && showMediaCommsCenter) ||
                     (item.id === 'reports' && showReportsCenter)
                       ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] border border-transparent'
@@ -3278,6 +3319,21 @@ export default function MapView() {
                     setShowAnalyticsCenter(true);
                     return;
                   }
+                  if (item.id === 'events') {
+                    setAlertsCenterTab('events');
+                    setShowAlertsCenter(true);
+                    return;
+                  }
+                  if (item.id === 'media') {
+                    setMediaCommsTab('media');
+                    setShowMediaCommsCenter(true);
+                    return;
+                  }
+                  if (item.id === 'whatsapp') {
+                    setMediaCommsTab('sharing');
+                    setShowMediaCommsCenter(true);
+                    return;
+                  }
                   setActiveTab(active ? null : item.id);
                 }}
                 className={`relative px-2.5 py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[11px] font-medium shrink-0 cursor-pointer transition-colors ${
@@ -3286,6 +3342,8 @@ export default function MapView() {
                   (item.id === 'revision' && showMaintenanceCenter) ||
                   (item.id === 'assignments' && showMissionsCenter) ||
                   (item.id === 'intel' && showAnalyticsCenter) ||
+                  (item.id === 'events' && showAlertsCenter) ||
+                  ((item.id === 'media' || item.id === 'whatsapp') && showMediaCommsCenter) ||
                   (item.id === 'reports' && showReportsCenter)
                     ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                     : 'text-slate-400 hover:text-slate-200'
@@ -3366,6 +3424,16 @@ export default function MapView() {
                             key={sm.id}
                             type="button"
                             onClick={() => {
+                              if (
+                                sm.id === 'vehicles' ||
+                                sm.id === 'devices' ||
+                                sm.id === 'activation' ||
+                                sm.id === 'sensors'
+                              ) {
+                                setFleetHardwareTab(sm.id as FleetHardwareTab);
+                                setShowFleetHardwareCenter(true);
+                                return;
+                              }
                               setDrawerWideOverride(null);
                               setHubSubModes((prev) => ({ ...prev, [activeTab]: sm.id }));
                             }}
@@ -5087,6 +5155,36 @@ export default function MapView() {
           vehiclesList={vehicleList}
           initialTab={analyticsCenterTab}
           onClose={() => setShowAnalyticsCenter(false)}
+        />
+      )}
+
+      {/* ─── SUITE ALERTES LIVE, RÈGLES, RADARS, ANTI-VOL & TCP ─────────── */}
+      {showAlertsCenter && (
+        <SftmAlertsSecurityCenter
+          apiUrl={getApiUrl()}
+          vehiclesList={vehicleList}
+          initialTab={alertsCenterTab}
+          onClose={() => setShowAlertsCenter(false)}
+        />
+      )}
+
+      {/* ─── SUITE CAMÉRAS DASHCAM 4-CH, CHAT, PARTAGE & WHATSAPP ───────── */}
+      {showMediaCommsCenter && (
+        <SftmMediaCommsCenter
+          apiUrl={getApiUrl()}
+          vehiclesList={vehicleList}
+          initialTab={mediaCommsTab}
+          onClose={() => setShowMediaCommsCenter(false)}
+        />
+      )}
+
+      {/* ─── SUITE PARC VÉHICULES, BOÎTIERS GPS, ACTIVATION & CAPTEURS ──── */}
+      {showFleetHardwareCenter && (
+        <SftmFleetHardwareCenter
+          apiUrl={getApiUrl()}
+          vehiclesList={vehicleList}
+          initialTab={fleetHardwareTab}
+          onClose={() => setShowFleetHardwareCenter(false)}
         />
       )}
 

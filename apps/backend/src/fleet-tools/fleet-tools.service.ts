@@ -1728,7 +1728,7 @@ export class FleetToolsService {
 
   async erpListVehicles(tenantId: string) {
     const { rows } = await this.db.query(
-      `SELECT v.id, v.name, v.license_plate, v.brand, v.model, v.year, v.status,
+      `SELECT v.id, v.name, v.license_plate, v.status,
               COALESCE(v.odometer_offset, 0)::float AS odometer_km,
               t.latitude::float AS latitude, t.longitude::float AS longitude,
               t.speed::float AS speed_kmh, t.ignition, t.fuel_level::float AS fuel_liters,

@@ -16,9 +16,18 @@ import {
   PhoneCall,
   Mail,
   Eye,
+  KeyRound,
+  BookOpen,
 } from 'lucide-react';
 
-export type MediaCommsTab = 'media' | 'chat' | 'sharing' | 'whatsapp';
+export type MediaCommsTab = 'media' | 'chat' | 'sharing' | 'whatsapp' | 'erp_api';
+
+const API_SCOPES = [
+  { id: 'vehicles:read', label: 'Lire véhicules & odomètres' },
+  { id: 'telemetry:read', label: 'Lire positions GPS & capteurs calibrés' },
+  { id: 'fuel:read', label: 'Lire synthèse carburant & frais TCO' },
+  { id: 'missions:write', label: 'Lire & dispatcher des missions' },
+];
 
 interface SftmMediaCommsCenterProps {
   apiUrl: string;
@@ -66,6 +75,15 @@ export function SftmMediaCommsCenter({
   const [testPhone, setTestPhone] = useState('');
   const [testEmail, setTestEmail] = useState('');
   const [testMessage, setTestMessage] = useState('Test SFTMGPS : passerelle opérationnelle.');
+
+  // 5. ERP API Keys (Odoo / Sage / SAP)
+  const [apiKeys, setApiKeys] = useState<any[]>([]);
+  const [newKeySecret, setNewKeySecret] = useState<string | null>(null);
+  const [apiTestResult, setApiTestResult] = useState<string | null>(null);
+  const [keyForm, setKeyForm] = useState({
+    name: '',
+    scopes: ['vehicles:read', 'telemetry:read', 'fuel:read', 'missions:write'],
+  });
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -152,15 +170,23 @@ export function SftmMediaCommsCenter({
     }
   }, [apiUrl, authHeaders]);
 
+  const loadApiKeys = useCallback(async () => {
+    const r = await fetch(`${apiUrl}/api/v1/fleet-tools/api-keys`, { headers: authHeaders() });
+    if (r.ok) {
+      const d = await r.json();
+      setApiKeys(Array.isArray(d) ? d : []);
+    }
+  }, [apiUrl, authHeaders]);
+
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
-      await Promise.all([loadMediaAndAdas(), loadChat(), loadShareLinks()]);
+      await Promise.all([loadMediaAndAdas(), loadChat(), loadShareLinks(), loadApiKeys()]);
       if (selectedVehId) await loadCameraForVehicle(selectedVehId);
     } finally {
       setLoading(false);
     }
-  }, [loadMediaAndAdas, loadChat, loadShareLinks, loadCameraForVehicle, selectedVehId]);
+  }, [loadMediaAndAdas, loadChat, loadShareLinks, loadApiKeys, loadCameraForVehicle, selectedVehId]);
 
   useEffect(() => {
     refreshAll();
@@ -283,11 +309,67 @@ export function SftmMediaCommsCenter({
     }
   };
 
+  const createApiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!keyForm.name.trim()) return showToast('Nom de clé API requis.');
+    const r = await fetch(`${apiUrl}/api/v1/fleet-tools/api-keys`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ name: keyForm.name.trim(), scopes: keyForm.scopes }),
+    });
+    if (r.ok) {
+      const created = await r.json();
+      setNewKeySecret(created.api_key || null);
+      setApiTestResult(null);
+      setKeyForm((f) => ({ ...f, name: '' }));
+      showToast('Clé API générée. Copiez-la maintenant (affichée une seule fois).');
+      await loadApiKeys();
+    } else {
+      showToast('Erreur lors de la génération de la clé API.');
+    }
+  };
+
+  const toggleApiKey = async (id: string) => {
+    const r = await fetch(`${apiUrl}/api/v1/fleet-tools/api-keys/${id}/toggle`, {
+      method: 'PUT',
+      headers: authHeaders(),
+    });
+    if (r.ok) {
+      showToast('Statut de la clé mis à jour.');
+      await loadApiKeys();
+    }
+  };
+
+  const deleteApiKey = async (id: string) => {
+    const r = await fetch(`${apiUrl}/api/v1/fleet-tools/api-keys/${id}`, {
+      method: 'DELETE',
+      headers: authHeaders(),
+    });
+    if (r.ok) {
+      showToast('Clé API révoquée.');
+      await loadApiKeys();
+    }
+  };
+
+  const testErpKeyLive = async (rawKey: string) => {
+    const r = await fetch(`${apiUrl}/api/v1/erp/vehicles`, {
+      headers: { 'X-API-Key': rawKey },
+    });
+    if (r.ok) {
+      const d = await r.json();
+      setApiTestResult(`HTTP 200 OK — ${d.count ?? 0} véhicule(s) retourné(s) par /api/v1/erp/vehicles`);
+      await loadApiKeys();
+    } else {
+      setApiTestResult(`HTTP ${r.status} — Vérifiez la clé ou les permissions.`);
+    }
+  };
+
   const navItems: { id: MediaCommsTab; label: string; desc: string; icon: any; badge?: number }[] = [
     { id: 'media', label: 'Caméras & ADAS', desc: 'Dashcam 4-CH & fatigue DMS', icon: Video, badge: adasEvents.length || undefined },
     { id: 'chat', label: 'Chat Dispatch', desc: 'Messagerie avec chauffeurs', icon: MessageSquare, badge: chatMsgs.length || undefined },
     { id: 'sharing', label: 'Liens de Partage', desc: 'Suivi GPS temporaire public', icon: Share2, badge: shareLinks.length || undefined },
     { id: 'whatsapp', label: 'WhatsApp, SMS & Mail', desc: 'Tests & passerelles d’alerte', icon: PhoneCall },
+    { id: 'erp_api', label: 'API & ERP (Odoo/SAP)', desc: 'Clés X-API-Key & Swagger', icon: KeyRound, badge: apiKeys.length || undefined },
   ];
 
   const channels = [
@@ -732,6 +814,223 @@ export function SftmMediaCommsCenter({
                     <Mail className="w-4 h-4" />
                     Envoyer un email de test
                   </button>
+                </div>
+              </div>
+            )}
+
+            {/* ── TAB 5: API & ERP (ODOO / SAGE / SAP) + SWAGGER ────────── */}
+            {activeTab === 'erp_api' && (
+              <div className="space-y-5">
+                {/* Swagger / OpenAPI Banner */}
+                <div className="bg-[#0f1724] border border-emerald-500/25 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-[14px] font-semibold text-white">
+                      API REST ERP &amp; Documentation OpenAPI 3.0 (Swagger)
+                    </h3>
+                    <p className="text-[12px] text-slate-400 mt-0.5">
+                      Connectez Odoo, Sage, SAP ou votre WMS via l’en-tête <code className="text-emerald-300">X-API-Key</code> : véhicules, télémétrie calibrée, carburant TCO et dispatch missions.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={`${apiUrl}/api/v1/erp/docs`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[12.5px] font-medium inline-flex items-center gap-1.5"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      Ouvrir Swagger UI
+                    </a>
+                    <a
+                      href={`${apiUrl}/api/v1/erp/openapi.json`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3.5 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.09] text-slate-200 text-[12.5px] font-medium inline-flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      OpenAPI JSON
+                    </a>
+                  </div>
+                </div>
+
+                {/* One-time generated secret banner */}
+                {newKeySecret && (
+                  <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/35 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12.5px] font-semibold text-emerald-300">
+                        Nouvelle clé API générée (copiez-la maintenant, elle ne sera plus réaffichée)
+                      </span>
+                      <button
+                        onClick={() => setNewKeySecret(null)}
+                        className="text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="flex-1 px-3 py-2 rounded-lg bg-[#080d15] border border-white/[0.08] font-mono text-[12.5px] text-white select-all break-all">
+                        {newKeySecret}
+                      </code>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard?.writeText(newKeySecret);
+                          showToast('Clé API copiée.');
+                        }}
+                        className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Copier
+                      </button>
+                      <button
+                        onClick={() => testErpKeyLive(newKeySecret)}
+                        className="px-3 py-2 rounded-lg bg-white/[0.07] hover:bg-white/[0.14] text-white text-[12px] font-medium cursor-pointer"
+                      >
+                        Tester en direct
+                      </button>
+                    </div>
+                    {apiTestResult && (
+                      <p className="text-[12px] font-mono text-emerald-300">{apiTestResult}</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                  {/* Keys table + Integration snippets */}
+                  <div className="xl:col-span-8 space-y-4">
+                    <div className="bg-[#0f1724] border border-white/[0.07] rounded-xl overflow-hidden">
+                      <div className="px-4 py-3 border-b border-white/[0.06] flex items-center justify-between">
+                        <h3 className="text-[13px] font-semibold text-white">Clés API actives ({apiKeys.length})</h3>
+                        <span className="text-[11.5px] text-slate-400">Stockage haché SHA-256</span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-[12.5px]">
+                          <thead className="bg-white/[0.02] text-slate-400 text-[11.5px] border-b border-white/[0.06]">
+                            <tr>
+                              <th className="px-4 py-2.5 font-medium">Nom</th>
+                              <th className="px-4 py-2.5 font-medium">Préfixe</th>
+                              <th className="px-4 py-2.5 font-medium text-right">Appels</th>
+                              <th className="px-4 py-2.5 font-medium">Statut</th>
+                              <th className="px-4 py-2.5 font-medium text-right">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/[0.05]">
+                            {apiKeys.length === 0 ? (
+                              <tr>
+                                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                                  Aucune clé API créée. Générez votre première clé ERP à droite.
+                                </td>
+                              </tr>
+                            ) : (
+                              apiKeys.map((k) => (
+                                <tr key={k.id} className="hover:bg-white/[0.02]">
+                                  <td className="px-4 py-3 font-medium text-white">
+                                    {k.name}
+                                    <div className="text-[11px] text-slate-500">
+                                      {Array.isArray(k.scopes) ? k.scopes.join(', ') : ''}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3 font-mono text-emerald-300">{k.key_prefix}</td>
+                                  <td className="px-4 py-3 text-right tabular-nums text-slate-200">{k.request_count ?? 0}</td>
+                                  <td className="px-4 py-3">
+                                    <button
+                                      onClick={() => toggleApiKey(k.id)}
+                                      className={`px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
+                                        k.is_active ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.07] text-slate-400'
+                                      }`}
+                                    >
+                                      {k.is_active ? 'Active' : 'En pause'}
+                                    </button>
+                                  </td>
+                                  <td className="px-4 py-3 text-right">
+                                    <button
+                                      onClick={() => deleteApiKey(k.id)}
+                                      className="p-1.5 rounded-md text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                                      title="Révoquer la clé"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {/* Ready-to-copy cURL / Odoo snippet */}
+                    <div className="bg-[#0f1724] border border-white/[0.07] rounded-xl p-4 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-[12.5px] font-semibold text-white">Exemple d’appel ERP (cURL / Odoo / Sage / SAP)</h4>
+                        <button
+                          onClick={() => {
+                            const snippet = `curl -H "X-API-Key: ${newKeySecret || 'sftm_live_VOTRE_CLE'}" "${apiUrl}/api/v1/erp/telemetry"`;
+                            navigator.clipboard?.writeText(snippet);
+                            showToast('Commande cURL copiée.');
+                          }}
+                          className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 text-[11.5px] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          Copier cURL
+                        </button>
+                      </div>
+                      <pre className="p-3 rounded-lg bg-[#080d15] border border-white/[0.06] font-mono text-[11.5px] text-emerald-300 overflow-x-auto">
+{`curl -H "X-API-Key: ${newKeySecret || 'sftm_live_VOTRE_CLE'}" \\
+  "${apiUrl}/api/v1/erp/telemetry"
+
+# Synthèse comptable carburant & TCO (30 jours) :
+curl -H "X-API-Key: ${newKeySecret || 'sftm_live_VOTRE_CLE'}" \\
+  "${apiUrl}/api/v1/erp/fuel-summary?days=30"`}
+                      </pre>
+                    </div>
+                  </div>
+
+                  {/* Right form: Create API Key */}
+                  <form onSubmit={createApiKey} className="xl:col-span-4 bg-[#0f1724] border border-white/[0.07] rounded-xl p-4 space-y-3.5">
+                    <h3 className="text-[13px] font-semibold text-white">Générer une clé API ERP</h3>
+                    <Field label="Nom du connecteur">
+                      <input
+                        value={keyForm.name}
+                        onChange={(e) => setKeyForm({ ...keyForm, name: e.target.value })}
+                        placeholder="Ex: Odoo Production / Sage Compta"
+                        className="sftm-input"
+                      />
+                    </Field>
+                    <div className="space-y-1.5">
+                      <span className="text-[11.5px] text-slate-400 font-medium block">Permissions autorisées</span>
+                      {API_SCOPES.map((sc) => {
+                        const checked = keyForm.scopes.includes(sc.id);
+                        return (
+                          <label
+                            key={sc.id}
+                            className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-[#080d15] border border-white/[0.06] text-[12px] text-slate-200 cursor-pointer"
+                          >
+                            <span>{sc.label}</span>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setKeyForm({
+                                  ...keyForm,
+                                  scopes: checked
+                                    ? keyForm.scopes.filter((x) => x !== sc.id)
+                                    : [...keyForm.scopes, sc.id],
+                                })
+                              }
+                              className="accent-emerald-500 w-4 h-4"
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <KeyRound className="w-4 h-4" />
+                      Générer la clé API
+                    </button>
+                  </form>
                 </div>
               </div>
             )}

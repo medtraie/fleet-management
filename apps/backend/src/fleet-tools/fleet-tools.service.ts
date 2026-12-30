@@ -4,7 +4,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { randomBytes, scryptSync } from 'crypto';
+import { randomBytes, scryptSync, createHash } from 'crypto';
 import * as os from 'os';
 import * as fs from 'fs';
 import { JwtService } from '@nestjs/jwt';
@@ -151,8 +151,156 @@ export class FleetToolsService {
     return { deleted: true, id };
   }
 
-  // ─── 4. Device Custom Sensors ──────────────────────────────────────────────
+  // ─── 4. Device Custom Sensors & Wialon-Grade Fuel Calibration Engine ───────
+  private sensorColsReady = false;
+  private async ensureSensorCalibrationColumns() {
+    if (this.sensorColsReady) return;
+    await this.db.query(`
+      ALTER TABLE public.device_sensors
+        ADD COLUMN IF NOT EXISTS calibration_table jsonb DEFAULT '[]'::jsonb,
+        ADD COLUMN IF NOT EXISTS custom_formula text DEFAULT '',
+        ADD COLUMN IF NOT EXISTS smoothing_window integer DEFAULT 3,
+        ADD COLUMN IF NOT EXISTS min_valid numeric,
+        ADD COLUMN IF NOT EXISTS max_valid numeric;
+    `);
+    this.sensorColsReady = true;
+  }
+
+  /** Safe arithmetic expression evaluator for variable x (+ - * / parentheses only, zero eval). */
+  evaluateSafeFormula(formula: string, x: number): number {
+    const clean = String(formula || '').trim();
+    if (!clean) return x;
+    if (!/^[0-9xX.+\-*/()\s]+$/.test(clean)) {
+      throw new BadRequestException('Formule invalide : utilisez uniquement x, chiffres et + - * / ( ).');
+    }
+    const tokens: string[] = [];
+    let i = 0;
+    while (i < clean.length) {
+      const ch = clean[i];
+      if (/\s/.test(ch)) {
+        i++;
+        continue;
+      }
+      if ('+-*/()'.includes(ch)) {
+        tokens.push(ch);
+        i++;
+        continue;
+      }
+      if (ch === 'x' || ch === 'X') {
+        tokens.push('x');
+        i++;
+        continue;
+      }
+      if (/[0-9.]/.test(ch)) {
+        let num = '';
+        while (i < clean.length && /[0-9.]/.test(clean[i])) num += clean[i++];
+        tokens.push(num);
+        continue;
+      }
+      throw new BadRequestException(`Caractère non supporté dans la formule : ${ch}`);
+    }
+    let pos = 0;
+    const parseExpr = (): number => {
+      let left = parseTerm();
+      while (pos < tokens.length && (tokens[pos] === '+' || tokens[pos] === '-')) {
+        const op = tokens[pos++];
+        const right = parseTerm();
+        left = op === '+' ? left + right : left - right;
+      }
+      return left;
+    };
+    const parseTerm = (): number => {
+      let left = parseFactor();
+      while (pos < tokens.length && (tokens[pos] === '*' || tokens[pos] === '/')) {
+        const op = tokens[pos++];
+        const right = parseFactor();
+        left = op === '*' ? left * right : right === 0 ? 0 : left / right;
+      }
+      return left;
+    };
+    const parseFactor = (): number => {
+      if (tokens[pos] === '+') {
+        pos++;
+        return parseFactor();
+      }
+      if (tokens[pos] === '-') {
+        pos++;
+        return -parseFactor();
+      }
+      if (tokens[pos] === '(') {
+        pos++;
+        const v = parseExpr();
+        if (tokens[pos] === ')') pos++;
+        return v;
+      }
+      const tok = tokens[pos++];
+      if (tok === 'x') return x;
+      const n = Number(tok);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const out = parseExpr();
+    return Number.isFinite(out) ? out : x;
+  }
+
+  /** Piecewise-linear interpolation over sorted (raw -> calibrated value) table. */
+  interpolateCalibrationTable(raw: number, table: { raw: number; value: number }[]): number {
+    if (!Array.isArray(table) || table.length === 0) return raw;
+    const pts = table
+      .map((p) => ({ raw: Number(p.raw), value: Number(p.value) }))
+      .filter((p) => Number.isFinite(p.raw) && Number.isFinite(p.value))
+      .sort((a, b) => a.raw - b.raw);
+    if (pts.length === 0) return raw;
+    if (pts.length === 1 || raw <= pts[0].raw) return pts[0].value;
+    if (raw >= pts[pts.length - 1].raw) return pts[pts.length - 1].value;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      if (raw >= a.raw && raw <= b.raw) {
+        const span = b.raw - a.raw;
+        if (span === 0) return b.value;
+        const t = (raw - a.raw) / span;
+        return a.value + t * (b.value - a.value);
+      }
+    }
+    return pts[pts.length - 1].value;
+  }
+
+  applySensorCalibration(
+    rawInput: number | number[],
+    cfg: {
+      calibration_table?: { raw: number; value: number }[];
+      custom_formula?: string;
+      calibration_factor?: number;
+      smoothing_window?: number;
+      min_valid?: number | null;
+      max_valid?: number | null;
+    },
+  ): number {
+    const samples = Array.isArray(rawInput) ? rawInput : [rawInput];
+    const win = Math.max(1, Math.min(15, Number(cfg.smoothing_window) || 1));
+    const slice = samples.slice(-win).filter((v) => Number.isFinite(Number(v))).map(Number);
+    const avgRaw = slice.length ? slice.reduce((a, b) => a + b, 0) / slice.length : 0;
+
+    let val = avgRaw;
+    if (cfg.custom_formula && cfg.custom_formula.trim()) {
+      val = this.evaluateSafeFormula(cfg.custom_formula, val);
+    } else if (cfg.calibration_factor !== undefined && cfg.calibration_factor !== null && Number(cfg.calibration_factor) !== 1 && (!cfg.calibration_table || cfg.calibration_table.length < 2)) {
+      val = val * Number(cfg.calibration_factor);
+    }
+    if (Array.isArray(cfg.calibration_table) && cfg.calibration_table.length >= 2) {
+      val = this.interpolateCalibrationTable(val, cfg.calibration_table);
+    }
+    if (cfg.min_valid !== undefined && cfg.min_valid !== null && String(cfg.min_valid) !== '') {
+      val = Math.max(Number(cfg.min_valid), val);
+    }
+    if (cfg.max_valid !== undefined && cfg.max_valid !== null && String(cfg.max_valid) !== '') {
+      val = Math.min(Number(cfg.max_valid), val);
+    }
+    return Number(val.toFixed(2));
+  }
+
   async listSensors(tenantId: string, vehicleId?: string) {
+    await this.ensureSensorCalibrationColumns();
     const params: any[] = [tenantId];
     let sql = `SELECT s.*, v.name AS vehicle_name
                FROM public.device_sensors s
@@ -168,25 +316,80 @@ export class FleetToolsService {
   }
 
   async createSensor(tenantId: string, dto: any) {
+    await this.ensureSensorCalibrationColumns();
     if (!dto.vehicle_id || !dto.name) {
       throw new BadRequestException('Véhicule et nom du capteur requis.');
     }
+    const table = Array.isArray(dto.calibration_table) ? dto.calibration_table : [];
     return this.db.queryOne(
       `INSERT INTO public.device_sensors
-         (tenant_id, vehicle_id, name, sensor_type, io_param, unit, calibration_factor, last_value)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         (tenant_id, vehicle_id, name, sensor_type, io_param, unit, calibration_factor, last_value, calibration_table, custom_formula, smoothing_window, min_valid, max_valid)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13)
        RETURNING *`,
       [
         tenantId,
         dto.vehicle_id,
         dto.name,
-        dto.sensor_type || 'custom',
-        dto.io_param || 'io1',
+        dto.sensor_type || dto.type || 'custom',
+        dto.io_param || dto.io_key || 'io1',
         dto.unit || '',
         dto.calibration_factor ?? 1,
         dto.last_value || null,
+        JSON.stringify(table),
+        dto.custom_formula || '',
+        Number(dto.smoothing_window) || 3,
+        dto.min_valid !== undefined && dto.min_valid !== '' ? Number(dto.min_valid) : null,
+        dto.max_valid !== undefined && dto.max_valid !== '' ? Number(dto.max_valid) : null,
       ],
     );
+  }
+
+  async updateSensorCalibration(tenantId: string, id: string, dto: any) {
+    await this.ensureSensorCalibrationColumns();
+    const table = Array.isArray(dto.calibration_table)
+      ? dto.calibration_table
+          .map((p: any) => ({ raw: Number(p.raw), value: Number(p.value) }))
+          .filter((p: any) => Number.isFinite(p.raw) && Number.isFinite(p.value))
+          .sort((a: any, b: any) => a.raw - b.raw)
+      : [];
+    if (dto.custom_formula) {
+      // Validate formula syntax before saving
+      this.evaluateSafeFormula(dto.custom_formula, 1);
+    }
+    const row = await this.db.queryOne(
+      `UPDATE public.device_sensors
+       SET calibration_table = $3::jsonb,
+           custom_formula = $4,
+           smoothing_window = $5,
+           min_valid = $6,
+           max_valid = $7
+       WHERE id = $1 AND tenant_id = $2
+       RETURNING *`,
+      [
+        id,
+        tenantId,
+        JSON.stringify(table),
+        String(dto.custom_formula || '').trim(),
+        Math.max(1, Math.min(15, Number(dto.smoothing_window) || 3)),
+        dto.min_valid !== undefined && dto.min_valid !== null && String(dto.min_valid) !== '' ? Number(dto.min_valid) : null,
+        dto.max_valid !== undefined && dto.max_valid !== null && String(dto.max_valid) !== '' ? Number(dto.max_valid) : null,
+      ],
+    );
+    if (!row) throw new NotFoundException('Capteur introuvable.');
+    return row;
+  }
+
+  testSensorCalibration(dto: any) {
+    const raw = Number(dto.raw ?? 0);
+    const calibrated = this.applySensorCalibration(raw, {
+      calibration_table: Array.isArray(dto.calibration_table) ? dto.calibration_table : [],
+      custom_formula: dto.custom_formula || '',
+      calibration_factor: dto.calibration_factor ?? 1,
+      smoothing_window: Number(dto.smoothing_window) || 1,
+      min_valid: dto.min_valid,
+      max_valid: dto.max_valid,
+    });
+    return { raw, calibrated };
   }
 
   async deleteSensor(tenantId: string, id: string) {
@@ -1434,5 +1637,212 @@ export class FleetToolsService {
       last_login_at: r.last_login_at,
       created_at: r.created_at,
     }));
+  }
+
+  // ─── 15. ERP Integration API Keys (Odoo / Sage / SAP) ──────────────────────
+  private apiKeysTableReady = false;
+  private async ensureApiKeysTable() {
+    if (this.apiKeysTableReady) return;
+    await this.db.query(`
+      CREATE TABLE IF NOT EXISTS public.api_keys (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid NOT NULL,
+        name text NOT NULL,
+        key_prefix text NOT NULL,
+        key_hash text NOT NULL UNIQUE,
+        scopes jsonb NOT NULL DEFAULT '["vehicles:read","telemetry:read","fuel:read","missions:write"]'::jsonb,
+        is_active boolean NOT NULL DEFAULT true,
+        request_count integer NOT NULL DEFAULT 0,
+        last_used_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS idx_api_keys_tenant ON public.api_keys(tenant_id);
+      CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON public.api_keys(key_hash);
+    `);
+    this.apiKeysTableReady = true;
+  }
+
+  async listApiKeys(tenantId: string) {
+    await this.ensureApiKeysTable();
+    const { rows } = await this.db.query(
+      `SELECT id, name, key_prefix, scopes, is_active, request_count, last_used_at, created_at
+       FROM public.api_keys
+       WHERE tenant_id = $1
+       ORDER BY created_at DESC`,
+      [tenantId],
+    );
+    return rows;
+  }
+
+  async createApiKey(tenantId: string, dto: any) {
+    await this.ensureApiKeysTable();
+    const name = String(dto?.name || '').trim();
+    if (!name) throw new BadRequestException('Nom de clé API requis.');
+    const rawKey = `sftm_live_${randomBytes(20).toString('hex')}`;
+    const keyPrefix = rawKey.slice(0, 16) + '...';
+    const keyHash = createHash('sha256').update(rawKey).digest('hex');
+    const scopes =
+      Array.isArray(dto?.scopes) && dto.scopes.length
+        ? dto.scopes
+        : ['vehicles:read', 'telemetry:read', 'fuel:read', 'missions:write'];
+    const row = await this.db.queryOne(
+      `INSERT INTO public.api_keys (tenant_id, name, key_prefix, key_hash, scopes)
+       VALUES ($1, $2, $3, $4, $5::jsonb)
+       RETURNING id, name, key_prefix, scopes, is_active, request_count, last_used_at, created_at`,
+      [tenantId, name, keyPrefix, keyHash, JSON.stringify(scopes)],
+    );
+    return { ...row, api_key: rawKey };
+  }
+
+  async toggleApiKey(tenantId: string, id: string) {
+    await this.ensureApiKeysTable();
+    const row = await this.db.queryOne(
+      `UPDATE public.api_keys SET is_active = NOT is_active
+       WHERE id = $1 AND tenant_id = $2
+       RETURNING id, name, key_prefix, scopes, is_active, request_count, last_used_at, created_at`,
+      [id, tenantId],
+    );
+    if (!row) throw new NotFoundException('Clé API introuvable.');
+    return row;
+  }
+
+  async deleteApiKey(tenantId: string, id: string) {
+    await this.ensureApiKeysTable();
+    await this.db.query(`DELETE FROM public.api_keys WHERE id = $1 AND tenant_id = $2`, [id, tenantId]);
+    return { deleted: true, id };
+  }
+
+  async authenticateApiKey(rawKey: string) {
+    await this.ensureApiKeysTable();
+    if (!rawKey || !rawKey.startsWith('sftm_live_')) return null;
+    const hash = createHash('sha256').update(rawKey.trim()).digest('hex');
+    const row = await this.db.queryOne<any>(
+      `UPDATE public.api_keys
+       SET request_count = request_count + 1, last_used_at = now()
+       WHERE key_hash = $1 AND is_active = true
+       RETURNING id, tenant_id, name, scopes`,
+      [hash],
+    );
+    return row || null;
+  }
+
+  async erpListVehicles(tenantId: string) {
+    const { rows } = await this.db.query(
+      `SELECT v.id, v.name, v.license_plate, v.brand, v.model, v.year, v.status,
+              COALESCE(v.odometer_offset, 0)::float AS odometer_km,
+              t.latitude::float AS latitude, t.longitude::float AS longitude,
+              t.speed::float AS speed_kmh, t.ignition, t.fuel_level::float AS fuel_liters,
+              t.timestamp AS last_seen
+       FROM public.vehicles v
+       LEFT JOIN LATERAL (
+         SELECT latitude, longitude, speed, ignition, fuel_level, timestamp
+         FROM public.gps_telemetry
+         WHERE vehicle_id = v.id
+         ORDER BY timestamp DESC
+         LIMIT 1
+       ) t ON true
+       WHERE v.tenant_id = $1 AND v.deleted_at IS NULL
+       ORDER BY v.name ASC`,
+      [tenantId],
+    );
+    return { count: rows.length, vehicles: rows };
+  }
+
+  async erpListTelemetry(tenantId: string) {
+    await this.ensureSensorCalibrationColumns();
+    const [{ rows: positions }, { rows: sensors }] = await Promise.all([
+      this.db.query(
+        `SELECT v.id AS vehicle_id, v.name, v.license_plate,
+                t.latitude::float AS latitude, t.longitude::float AS longitude,
+                t.speed::float AS speed_kmh, t.course::float AS heading,
+                t.ignition, t.fuel_level::float AS raw_fuel_liters,
+                t.attributes, t.timestamp
+         FROM public.vehicles v
+         LEFT JOIN LATERAL (
+           SELECT latitude, longitude, speed, course, ignition, fuel_level, attributes, timestamp
+           FROM public.gps_telemetry
+           WHERE vehicle_id = v.id
+           ORDER BY timestamp DESC
+           LIMIT 1
+         ) t ON true
+         WHERE v.tenant_id = $1 AND v.deleted_at IS NULL`,
+        [tenantId],
+      ),
+      this.db.query(
+        `SELECT * FROM public.device_sensors WHERE tenant_id = $1`,
+        [tenantId],
+      ),
+    ]);
+
+    const sensorsByVeh = new Map<string, any[]>();
+    for (const s of sensors) {
+      const list = sensorsByVeh.get(s.vehicle_id) || [];
+      list.push(s);
+      sensorsByVeh.set(s.vehicle_id, list);
+    }
+
+    const items = positions.map((p: any) => {
+      const vSensors = sensorsByVeh.get(p.vehicle_id) || [];
+      const calibratedSensors: Record<string, { value: number; unit: string }> = {};
+      for (const s of vSensors) {
+        const attrs = p.attributes && typeof p.attributes === 'object' ? p.attributes : {};
+        const rawCandidate =
+          attrs[s.io_param] !== undefined
+            ? Number(attrs[s.io_param])
+            : s.sensor_type === 'fuel' && p.raw_fuel_liters !== null
+              ? Number(p.raw_fuel_liters)
+              : null;
+        if (rawCandidate !== null && Number.isFinite(rawCandidate)) {
+          calibratedSensors[s.name] = {
+            value: this.applySensorCalibration(rawCandidate, s),
+            unit: s.unit || '',
+          };
+        }
+      }
+      return {
+        vehicle_id: p.vehicle_id,
+        name: p.name,
+        license_plate: p.license_plate,
+        latitude: p.latitude,
+        longitude: p.longitude,
+        speed_kmh: p.speed_kmh,
+        heading: p.heading,
+        ignition: p.ignition,
+        fuel_liters: p.raw_fuel_liters,
+        calibrated_sensors: calibratedSensors,
+        timestamp: p.timestamp,
+      };
+    });
+
+    return { count: items.length, telemetry: items };
+  }
+
+  async erpFuelSummary(tenantId: string, days = 30) {
+    const d = Math.min(365, Math.max(1, Number(days) || 30));
+    const [{ rows: refills }, { rows: expenses }] = await Promise.all([
+      this.db
+        .query(
+          `SELECT f.vehicle_id, v.name AS vehicle_name, v.license_plate,
+                  COUNT(*)::int AS refill_count,
+                  COALESCE(SUM(f.amount_liters), 0)::float AS total_liters,
+                  COALESCE(SUM(f.cost), 0)::float AS total_fuel_cost_mad
+           FROM public.fuel_logs f
+           LEFT JOIN public.vehicles v ON v.id = f.vehicle_id
+           WHERE f.tenant_id = $1 AND f.timestamp >= now() - ($2::int * interval '1 day')
+           GROUP BY f.vehicle_id, v.name, v.license_plate`,
+          [tenantId, d],
+        )
+        .catch(() => ({ rows: [] })),
+      this.db
+        .query(
+          `SELECT category, COALESCE(SUM(amount), 0)::float AS total_mad, COUNT(*)::int AS entries
+           FROM public.fleet_expenses
+           WHERE tenant_id = $1 AND created_at >= now() - ($2::int * interval '1 day')
+           GROUP BY category`,
+          [tenantId, d],
+        )
+        .catch(() => ({ rows: [] })),
+    ]);
+    return { period_days: d, currency: 'MAD', refills_by_vehicle: refills, expenses_by_category: expenses };
   }
 }

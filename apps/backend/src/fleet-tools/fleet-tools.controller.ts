@@ -123,6 +123,20 @@ export class FleetToolsController {
     return this.service.deleteSensor(req.user.tenant_id, id);
   }
 
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Put('sensors/:id/calibration')
+  async updateSensorCalibration(@Req() req: any, @Param('id') id: string, @Body() body: any) {
+    return this.service.updateSensorCalibration(req.user.tenant_id, id, body);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('sensors/test-calibration')
+  async testSensorCalibration(@Body() body: any) {
+    return this.service.testSensorCalibration(body);
+  }
+
   // ─── Fleet Tasks ───────────────────────────────────────────────────────────
   @UseGuards(AuthGuard)
   @ApiBearerAuth('JWT-auth')
@@ -416,5 +430,34 @@ export class FleetToolsController {
   @Get('admin/logs')
   async getAdminLogs(@Req() req: any) {
     return this.service.getAdminLogs(req.user.tenant_id);
+  }
+
+  // ─── ERP API Keys Management (Odoo / Sage / SAP) ───────────────────────────
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Get('api-keys')
+  async listApiKeys(@Req() req: any) {
+    return this.service.listApiKeys(req.user.tenant_id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Post('api-keys')
+  async createApiKey(@Req() req: any, @Body() body: any) {
+    return this.service.createApiKey(req.user.tenant_id, body);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Put('api-keys/:id/toggle')
+  async toggleApiKey(@Req() req: any, @Param('id') id: string) {
+    return this.service.toggleApiKey(req.user.tenant_id, id);
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @Delete('api-keys/:id')
+  async deleteApiKey(@Req() req: any, @Param('id') id: string) {
+    return this.service.deleteApiKey(req.user.tenant_id, id);
   }
 }

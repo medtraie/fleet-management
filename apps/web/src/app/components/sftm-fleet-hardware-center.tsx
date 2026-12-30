@@ -10,9 +10,8 @@ import {
   X,
   Plus,
   Trash2,
-  Copy,
-  Search,
 } from 'lucide-react';
+import { SftmIntelPanel } from './sftm-intel-panel';
 
 export type FleetHardwareTab = 'vehicles' | 'devices' | 'activation' | 'sensors';
 
@@ -545,93 +544,12 @@ export function SftmFleetHardwareCenter({
 
             {/* ── TAB 3: ACTIVATION SMS & 268 PROTOCOLES ────────────────── */}
             {activeTab === 'activation' && (
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                <div className="xl:col-span-7 bg-[#0f1724] border border-white/[0.07] rounded-xl overflow-hidden">
-                  <div className="px-4 py-3 border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-[13px] font-semibold text-white">
-                      Annuaire des 268 protocoles dédiés (IP : {serverIp})
-                    </h3>
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        value={protoSearch}
-                        onChange={(e) => setProtoSearch(e.target.value)}
-                        placeholder="Rechercher Teltonika, Ruptela, 7050..."
-                        className="pl-8 pr-3 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[12px] text-white outline-none"
-                      />
-                    </div>
-                  </div>
-                  <div className="overflow-x-auto max-h-[58vh]">
-                    <table className="w-full text-left text-[12.5px]">
-                      <thead className="bg-[#0f1724] text-slate-400 text-[11.5px] border-b border-white/[0.06] sticky top-0">
-                        <tr>
-                          <th className="px-4 py-2.5 font-medium">Protocole / Constructeur</th>
-                          <th className="px-4 py-2.5 font-medium text-right">Port TCP/UDP</th>
-                          <th className="px-4 py-2.5 font-medium text-right">Copier</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/[0.05]">
-                        {filteredProtocols.map((p) => (
-                          <tr key={p.protocol} className="hover:bg-white/[0.02]">
-                            <td className="px-4 py-2.5">
-                              <span className="font-medium text-white">{p.displayName || p.protocol}</span>
-                              <span className="ml-2 text-[11px] font-mono text-slate-500">{p.protocol}</span>
-                            </td>
-                            <td className="px-4 py-2.5 text-right font-mono text-emerald-300 tabular-nums">
-                              {p.port}
-                            </td>
-                            <td className="px-4 py-2.5 text-right">
-                              <button
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(`${serverIp}:${p.port}`);
-                                  showToast(`Copié : ${serverIp}:${p.port}`);
-                                }}
-                                className="px-2 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Copy className="w-3 h-3" />
-                                IP:Port
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <div className="xl:col-span-5 bg-[#0f1724] border border-white/[0.07] rounded-xl p-4 space-y-3.5">
-                  <h3 className="text-[13px] font-semibold text-white">Générateur de commandes SMS (Maroc)</h3>
-                  <Field label="Marque du boîtier">
-                    <select value={smsBrand} onChange={(e) => setSmsBrand(e.target.value)} className="sftm-input">
-                      {SMS_BRANDS.map((b) => (
-                        <option key={b.id} value={b.id} className="bg-[#0f1724]">{b.label} (Port {b.port})</option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Opérateur SIM (APN)">
-                    <select value={smsApn} onChange={(e) => setSmsApn(e.target.value)} className="sftm-input">
-                      {MOROCCO_APNS.map((a) => (
-                        <option key={a.id} value={a.apn} className="bg-[#0f1724]">{a.label} — {a.apn}</option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Commandes SMS prêtes à envoyer">
-                    <pre className="p-3 rounded-lg bg-[#080d15] border border-white/[0.08] font-mono text-[12px] text-emerald-300 whitespace-pre-wrap select-all">
-                      {smsText}
-                    </pre>
-                  </Field>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard?.writeText(smsText);
-                      showToast('Commandes SMS copiées.');
-                    }}
-                    className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Copy className="w-4 h-4" />
-                    Copier les commandes SMS
-                  </button>
-                </div>
-              </div>
+              <SftmIntelPanel
+                apiUrl={apiUrl}
+                vehiclesList={vehiclesList}
+                onFocusCoords={() => {}}
+                forcedSub="activation"
+              />
             )}
 
             {/* ── TAB 4: CAPTEURS I/O ───────────────────────────────────── */}

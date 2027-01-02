@@ -177,7 +177,10 @@ export function SftmReplayDock({
 
   return (
     <div
-      className={`fixed bottom-[70px] md:bottom-3 left-2.5 ${leftOffsetClass} right-3 md:right-14 z-[1050] bg-[#0b111b]/95 backdrop-blur-md border border-white/[0.1] rounded-2xl shadow-2xl text-slate-100 overflow-hidden`}
+      onMouseDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      className={`fixed bottom-[70px] md:bottom-3 left-2.5 ${leftOffsetClass} right-3 md:right-14 z-[1250] bg-[#0b111b]/95 backdrop-blur-md border border-white/[0.1] rounded-2xl shadow-2xl text-slate-100 overflow-hidden`}
     >
       {/* ─── TOP EXECUTIVE CONTROL BAR ──────────────────────────────────── */}
       <div className="px-3.5 py-2 border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2 bg-[#080d15]/90">

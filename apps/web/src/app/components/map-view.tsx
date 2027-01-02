@@ -2095,6 +2095,10 @@ export default function MapView() {
       mapRef.current.invalidateSize?.();
       mapRef.current.fitBounds(polyline.getBounds(), { padding: [60, 60], maxZoom: 16 });
       setTimeout(() => mapRef.current?.invalidateSize?.(), 200);
+      // Auto-start smooth Replay right after route finishes drawing
+      if (latlngs.length >= 2) {
+        setIsPlayingHistory(true);
+      }
     } catch (err) {
       setHistoryMatchStatus(null);
       console.error('Erreur historique:', err);
@@ -2107,6 +2111,9 @@ export default function MapView() {
     setHistoryStopsList([]);
     setHistoryMatchStatus(null);
     setPlaybackIndex(0);
+    routePathRef.current = [];
+    replaySegIdxRef.current = 0;
+    replaySegProgressRef.current = 0;
     if (historyPolylineRef.current && mapRef.current) {
       mapRef.current.removeLayer(historyPolylineRef.current);
       historyPolylineRef.current = null;
@@ -2122,7 +2129,14 @@ export default function MapView() {
   };
 
   const startPlayback = () => {
-    if (historyPoints.length > 0) setIsPlayingHistory(true);
+    const pathLen = routePathRef.current.length >= 2 ? routePathRef.current.length : historyPoints.length;
+    if (pathLen < 2) return;
+    if (replaySegIdxRef.current >= pathLen - 2) {
+      replaySegIdxRef.current = 0;
+      replaySegProgressRef.current = 0;
+      setPlaybackIndex(0);
+    }
+    setIsPlayingHistory(true);
   };
 
   const stopPlayback = () => {
@@ -2149,7 +2163,7 @@ export default function MapView() {
     if (!mapRef.current) return;
     if (!playbackMarkerRef.current) {
       const icon = buildCarIcon(L, true, speed, bearing, undefined, selectedVehicleId || undefined);
-      playbackMarkerRef.current = L.marker([lat, lng], { icon, zIndexOffset: 900 }).addTo(mapRef.current);
+      playbackMarkerRef.current = L.marker([lat, lng], { icon, zIndexOffset: 2000 }).addTo(mapRef.current);
       const elInit = playbackMarkerRef.current.getElement?.();
       if (elInit) elInit.style.transition = 'none';
     } else {
@@ -2221,8 +2235,8 @@ export default function MapView() {
           : 0;
       const rawKmh = Number(historyPoints[curMapped]?.speed || 0);
 
-      // Realistic GPS-coupled arc-length velocity (0.5x..10x works smoothly without racing through roundabouts)
-      const baseMs = Math.max(10, Math.min(30, rawKmh > 3 ? (rawKmh / 3.6) * 1.3 : 13));
+      // Realistic GPS-coupled arc-length velocity (immediately visible at 1x, smooth 0.5x..10x scaling)
+      const baseMs = Math.max(22, Math.min(48, rawKmh > 3 ? (rawKmh / 3.6) * 2.2 : 24));
       let progressM = replaySegProgressRef.current + baseMs * spdMult * dtSec;
 
       while (segIdx < livePath.length - 2) {
@@ -3793,7 +3807,9 @@ export default function MapView() {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setSelectedVehicleId(vehicle.vehicleId);
-                                    setActiveTab('history');
+                                    setActiveTab(null);
+                                    setTrajetsCenterTab('history');
+                                    setShowTrajetsCenter(true);
                                   }}
                                   className="px-2.5 py-1 bg-white/[0.04] hover:bg-emerald-500/20 text-slate-300 hover:text-slate-200 border border-white/[0.08] hover:border-emerald-500/40 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-all"
                                 >
@@ -5352,6 +5368,7 @@ export default function MapView() {
           apiUrl={getApiUrl()}
           vehiclesList={vehicleList}
           initialTab={trajetsCenterTab}
+          initialVehicleId={selectedVehicleId}
           onClose={() => setShowTrajetsCenter(false)}
           onLaunchReplay={(vid, rng) => {
             setSelectedVehicleId(vid);

@@ -22,6 +22,7 @@ interface SftmTrajetsCenterProps {
   apiUrl: string;
   vehiclesList: { vehicleId: string; name: string; license_plate?: string }[];
   initialTab?: TrajetsCenterTab;
+  initialVehicleId?: string | null;
   onClose: () => void;
   onLaunchReplay: (vehicleId: string, range: string) => void;
   onFocusCoords: (lat: number, lng: number) => void;
@@ -57,6 +58,7 @@ export function SftmTrajetsCenter({
   apiUrl,
   vehiclesList,
   initialTab = 'history',
+  initialVehicleId,
   onClose,
   onLaunchReplay,
   onFocusCoords,
@@ -82,7 +84,7 @@ export function SftmTrajetsCenter({
   const [toast, setToast] = useState<string | null>(null);
 
   // 1. History & Trips
-  const [selectedVehId, setSelectedVehId] = useState('');
+  const [selectedVehId, setSelectedVehId] = useState(initialVehicleId || '');
   const [range, setRange] = useState<'today' | 'yesterday' | '24h' | '7d'>('today');
   const [tripsData, setTripsData] = useState<any>(null);
 
@@ -127,10 +129,12 @@ export function SftmTrajetsCenter({
   );
 
   useEffect(() => {
-    if (vehiclesList.length > 0 && !selectedVehId) {
+    if (initialVehicleId) {
+      setSelectedVehId(initialVehicleId);
+    } else if (vehiclesList.length > 0 && !selectedVehId) {
       setSelectedVehId(vehiclesList[0].vehicleId);
     }
-  }, [vehiclesList, selectedVehId]);
+  }, [vehiclesList, selectedVehId, initialVehicleId]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -93,6 +93,8 @@ import {
   classifyLivePacket,
   computeBearingDeg,
   computeLookAheadBearing,
+  computeSymmetricTangentBearing,
+  smoothHeadingUnwrapped,
   haversineDistanceMeters,
   lerpAngleDeg,
   nextAdaptiveDuration,
@@ -608,6 +610,11 @@ export default function MapView() {
       try {
         const token = localStorage.getItem('access_token');
         if (!token || cancelled) return;
+        // Skip HTTP poll if WebSocket already delivered a live packet within the last 5 seconds
+        const existingMotion = liveMotionRef.current[followOnlyVehicleId];
+        if (existingMotion && performance.now() - existingMotion.lastPacketTimeMs < 5000 && socket?.connected) {
+          return;
+        }
         const res = await fetch(`${getApiUrl()}/api/v1/telemetry/latest`, {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -687,7 +694,22 @@ export default function MapView() {
         upsertVehicleMarker(L, vehicle, showLabelsOnMap, true);
       }
       const m = markersRef.current[vehicle.vehicleId];
-      if (m) m.setZIndexOffset?.(1200);
+      if (m) {
+        m.setZIndexOffset?.(1200);
+        const curM = liveMotionRef.current[vehicle.vehicleId];
+        const liveCourse = Number(vehicle.course || 0);
+        if (curM && liveCourse > 0 && Math.abs(curM.curBearing % 360) < 0.5) {
+          curM.curBearing = liveCourse;
+          curM.startBearing = liveCourse;
+          curM.targetBearing = liveCourse;
+        }
+        const el = m.getElement?.();
+        const rot = el?.querySelector?.('.sftm-car-rotator') as HTMLElement | null;
+        if (rot && curM) {
+          rot.style.transition = 'none';
+          rot.style.transform = `rotate(${curM.curBearing}deg)`;
+        }
+      }
       const cur = liveMotionRef.current[vehicle.vehicleId];
       const focusLat = cur?.curLat ?? vehicle.latitude;
       const focusLng = cur?.curLng ?? vehicle.longitude;
@@ -862,7 +884,7 @@ export default function MapView() {
           </style>
           ${labelBadge}
           ${prof.showPulse !== false ? `<div class="sftm-pulse-ring" style="position:absolute;width:30px;height:30px;border-radius:50%;background:${glowColor};animation:${uid}-pulse 2.2s infinite ease-out;pointer-events:none;"></div>` : ''}
-          <div class="sftm-car-rotator" style="position:relative;z-index:10;width:${px}px;height:${px}px;transform:rotate(${rotation}deg);transition:transform 0.35s ease-out;display:flex;align-items:center;justify-content:center;pointer-events:none;">
+          <div class="sftm-car-rotator" style="position:relative;z-index:10;width:${px}px;height:${px}px;transform:rotate(${rotation}deg);transform-origin:center center;display:flex;align-items:center;justify-content:center;pointer-events:none;">
             ${svgHtml}
           </div>
         </div>
@@ -1016,18 +1038,40 @@ export default function MapView() {
     const packetTsMs = parsedData.timestamp ? Date.parse(parsedData.timestamp) || 0 : 0;
     const prevMotion = liveMotionRef.current[markerKey];
 
-    // Guard against out-of-order (stale) or identical duplicate packets from polling vs WebSocket
+    // Guard against out-of-order (stale), GPS multipath spikes, or identical duplicate packets from polling vs WebSocket
     if (existingMarker && prevMotion) {
-      const verdict = classifyLivePacket(prevMotion, parsedData.latitude, parsedData.longitude, packetTsMs);
+      const verdict = classifyLivePacket(
+        prevMotion,
+        parsedData.latitude,
+        parsedData.longitude,
+        packetTsMs,
+        parsedData.speed,
+      );
       if (verdict === 'stale') {
-        return; // Never jump backward or draw a backward tail loop on stale packets!
+        return; // Never jump backward or draw a backward tail loop on stale/glitch packets!
       }
       if (verdict === 'duplicate') {
-        // Refresh label speed & popup only; DO NOT reset animation timer or corrupt measuredDelta!
+        // Refresh label speed, heading & popup only; DO NOT reset animation timer or corrupt measuredDelta!
         const el = existingMarker.getElement?.();
         const badge = el?.querySelector?.('.sftm-label-badge') as HTMLElement | null;
         if (showLabel && badge) {
           badge.innerHTML = `${parsedData.name} • <span style="color:#34d399">${parsedData.speed.toFixed(0)} km/h</span>`;
+        }
+        // If GPS reports a valid non-zero course while moving and current heading was still 0°, align immediately!
+        if (
+          parsedData.speed > 2 &&
+          Number.isFinite(parsedData.course) &&
+          Number(parsedData.course) > 0 &&
+          Math.abs(prevMotion.curBearing % 360) < 0.5
+        ) {
+          prevMotion.curBearing = Number(parsedData.course);
+          prevMotion.targetBearing = Number(parsedData.course);
+          prevMotion.startBearing = Number(parsedData.course);
+        }
+        const rot = el?.querySelector?.('.sftm-car-rotator') as HTMLElement | null;
+        if (rot && prof.rotateHeading !== false) {
+          rot.style.transition = 'none';
+          rot.style.transform = `rotate(${prevMotion.curBearing}deg)`;
         }
         if (cachedAddress) existingMarker.setPopupContent(buildPopupHtml(parsedData, cachedAddress));
         if (isFocusedLive || (autoFollowRef.current && selectedVehicleIdRef.current === markerKey)) {
@@ -1039,29 +1083,41 @@ export default function MapView() {
 
     const startLat = prevMotion ? prevMotion.curLat : parsedData.latitude;
     const startLng = prevMotion ? prevMotion.curLng : parsedData.longitude;
-    const startBearing = prevMotion ? prevMotion.curBearing : parsedData.course || 0;
+    const prevRawLat = prevMotion?.lastRawLat ?? startLat;
+    const prevRawLng = prevMotion?.lastRawLng ?? startLng;
     const distM = L.latLng(startLat, startLng).distanceTo(L.latLng(parsedData.latitude, parsedData.longitude));
+    const rawStepM = L.latLng(prevRawLat, prevRawLng).distanceTo(L.latLng(parsedData.latitude, parsedData.longitude));
 
-    // Stationary/slow GPS deadband (configurable in Traceur Studio, default 8m while speed <= 3 km/h)
-    const deadbandM = Math.max(4, Number(prof.deadbandMeters ?? 8));
-    const isStationaryDrift = Boolean(prevMotion) && distM < deadbandM && parsedData.speed <= 3;
+    // Stationary/slow GPS deadband (default 10m while speed <= 3 km/h so parked vehicles never jitter)
+    const deadbandM = Math.max(6, Number(prof.deadbandMeters ?? 10));
+    const isStationaryDrift = Boolean(prevMotion) && rawStepM < deadbandM && parsedData.speed <= 3;
     const targetLat = isStationaryDrift ? startLat : parsedData.latitude;
     const targetLng = isStationaryDrift ? startLng : parsedData.longitude;
-    const targetBearing = isStationaryDrift
-      ? startBearing
-      : distM >= 6 && parsedData.speed > 2
-        ? computeBearingDeg(startLat, startLng, targetLat, targetLng, startBearing)
-        : parsedData.speed > 5 && Number.isFinite(parsedData.course) && Number(parsedData.course) > 0
-          ? Number(parsedData.course)
-          : startBearing;
 
-    // True GPS packet cadence (now uncorrupted by 3s duplicate polls!)
-    const measuredDelta = prevMotion ? nowMs - prevMotion.lastPacketTimeMs : 9000;
-    const { avgMs, durationMs } = nextAdaptiveDuration(prevMotion?.avgIntervalMs || 9000, measuredDelta);
-    const physicalMs = parsedData.speed > 3 ? (distM / (parsedData.speed / 3.6)) * 1000 : distM * 120;
+    // Clean heading fusion: prefer real displacement bearing over >= 5m steps, else valid GPS course
+    const rawCourse = Number(parsedData.course);
+    const hasValidCourse = Number.isFinite(rawCourse) && (rawCourse > 0 || parsedData.speed > 4);
+    const prevBearing = prevMotion ? prevMotion.curBearing : hasValidCourse ? rawCourse : 0;
+    const targetBearing = isStationaryDrift
+      ? prevBearing
+      : rawStepM >= 5 && parsedData.speed > 2
+        ? computeBearingDeg(prevRawLat, prevRawLng, targetLat, targetLng, hasValidCourse ? rawCourse : prevBearing)
+        : hasValidCourse && parsedData.speed > 2
+          ? rawCourse
+          : prevBearing;
+    // If vehicle was previously uninitialized at 0°, immediately face targetBearing instead of sweeping from North
+    const startBearing =
+      prevMotion && Math.abs(prevMotion.curBearing % 360) < 0.5 && Math.abs(targetBearing) > 5
+        ? targetBearing
+        : prevBearing;
+
+    // Responsive GPS packet cadence (1.2s .. 10s) so the marker stays right on the road without cutting corners
+    const measuredDelta = prevMotion ? nowMs - prevMotion.lastPacketTimeMs : 4500;
+    const { avgMs, durationMs } = nextAdaptiveDuration(prevMotion?.avgIntervalMs || 4500, measuredDelta);
+    const physicalMs = parsedData.speed > 3 ? (distM / (parsedData.speed / 3.6)) * 1000 : distM * 90;
     const safeDurationMs = Math.min(
-      20000,
-      Math.max(1500, durationMs, physicalMs > 800 && physicalMs < 18000 ? physicalMs : 0),
+      10000,
+      Math.max(1200, Math.min(durationMs, physicalMs > 600 ? physicalMs * 1.15 : durationMs)),
     );
 
     const carIcon = buildCarIcon(
@@ -1169,18 +1225,16 @@ export default function MapView() {
       };
     }
 
-    // Record ONLY confirmed reached position into tailsDataRef (never shoot ahead of the marker!)
+    // Record ONLY clean confirmed GPS coordinates into tailsDataRef (never lagging diagonal shortcuts!)
     const prevTail = tailsDataRef.current[markerKey] || [];
-    const anchorLat = prevMotion ? startLat : parsedData.latitude;
-    const anchorLng = prevMotion ? startLng : parsedData.longitude;
     const lastPt = prevTail[prevTail.length - 1];
     const distFromLastM = lastPt
-      ? L.latLng(lastPt[0], lastPt[1]).distanceTo(L.latLng(anchorLat, anchorLng))
+      ? L.latLng(lastPt[0], lastPt[1]).distanceTo(L.latLng(targetLat, targetLng))
       : 999;
-    const passJitter = !(parsedData.speed <= 3 && distFromLastM < 10);
+    const passJitter = !isStationaryDrift && !(parsedData.speed <= 3 && distFromLastM < 12);
 
-    if (passJitter && (!lastPt || distFromLastM >= 4)) {
-      tailsDataRef.current[markerKey] = [...prevTail.slice(-39), [anchorLat, anchorLng] as [number, number]];
+    if (passJitter && (!lastPt || distFromLastM >= 6)) {
+      tailsDataRef.current[markerKey] = [...prevTail.slice(-39), [targetLat, targetLng] as [number, number]];
     }
     updateLiveTailTip(markerKey, startLat, startLng, showTail || isFocusedLive);
 
@@ -2098,6 +2152,11 @@ export default function MapView() {
     }
   };
 
+  const playbackSpeedRef = useRef<number>(playbackSpeed);
+  useEffect(() => {
+    playbackSpeedRef.current = playbackSpeed;
+  }, [playbackSpeed]);
+
   const snapScrubToRoute = (idx: number) => {
     const L = LRef.current;
     if (!L || !mapRef.current) return;
@@ -2108,7 +2167,7 @@ export default function MapView() {
     replaySegIdxRef.current = rIdx;
     replaySegProgressRef.current = 0;
     const ptA = path[rIdx];
-    const brg = computeLookAheadBearing(path, rIdx, ptA[0], ptA[1], 16, 8, playbackBearingRef.current);
+    const brg = computeSymmetricTangentBearing(path, rIdx, ptA[0], ptA[1], playbackBearingRef.current);
     playbackBearingRef.current = brg;
     movePlaybackMarkerSmooth(L, ptA[0], ptA[1], brg, historyPoints[idx]?.speed || 30);
     mapRef.current.panTo([ptA[0], ptA[1]], { animate: false, noMoveStart: true });
@@ -2133,24 +2192,32 @@ export default function MapView() {
     let prevFrameTs = performance.now();
     const initIdx = replaySegIdxRef.current;
     const initA = routePath[initIdx];
-    playbackBearingRef.current = computeLookAheadBearing(routePath, initIdx, initA[0], initA[1], 16, 8, playbackBearingRef.current);
+    playbackBearingRef.current = computeSymmetricTangentBearing(routePath, initIdx, initA[0], initA[1], playbackBearingRef.current);
     movePlaybackMarkerSmooth(L, initA[0], initA[1], playbackBearingRef.current, 35);
 
     const stepFrame = (now: number) => {
       const livePath = routePathRef.current.length >= 2 ? routePathRef.current : routePath;
-      const dtMs = Math.min(100, Math.max(1, now - prevFrameTs));
+      const dtMs = Math.min(60, Math.max(1, now - prevFrameTs));
       prevFrameTs = now;
       const dtSec = dtMs / 1000;
+      const spdMult = Math.max(0.25, playbackSpeedRef.current || 1);
 
-      // Constant smooth arc-length velocity along route (36 m/s * playbackSpeed) so short curves & long streets match smoothly
       let segIdx = replaySegIdxRef.current;
-      let progressM = replaySegProgressRef.current + 36 * Math.max(1, playbackSpeed) * dtSec;
+      const curMapped =
+        historyPoints.length > 1
+          ? Math.min(historyPoints.length - 1, Math.round((segIdx / Math.max(1, livePath.length - 1)) * (historyPoints.length - 1)))
+          : 0;
+      const rawKmh = Number(historyPoints[curMapped]?.speed || 0);
+
+      // Realistic GPS-coupled arc-length velocity (0.5x..10x works smoothly without racing through roundabouts)
+      const baseMs = Math.max(10, Math.min(30, rawKmh > 3 ? (rawKmh / 3.6) * 1.3 : 13));
+      let progressM = replaySegProgressRef.current + baseMs * spdMult * dtSec;
 
       while (segIdx < livePath.length - 2) {
         const a = livePath[segIdx];
         const b = livePath[segIdx + 1];
         const dM = haversineDistanceMeters(a[0], a[1], b[0], b[1]);
-        if (dM < 0.25) {
+        if (dM < 0.2) {
           segIdx += 1;
           continue;
         }
@@ -2173,7 +2240,7 @@ export default function MapView() {
       replaySegIdxRef.current = segIdx;
       const ptA = livePath[segIdx];
       const ptB = livePath[segIdx + 1];
-      const segDistM = Math.max(0.25, haversineDistanceMeters(ptA[0], ptA[1], ptB[0], ptB[1]));
+      const segDistM = Math.max(0.2, haversineDistanceMeters(ptA[0], ptA[1], ptB[0], ptB[1]));
       const t = Math.min(1, progressM / segDistM);
 
       if (t >= 1 && segIdx >= livePath.length - 2) {
@@ -2188,10 +2255,15 @@ export default function MapView() {
       const lat = ptA[0] + (ptB[0] - ptA[0]) * t;
       const lng = ptA[1] + (ptB[1] - ptA[1]) * t;
 
-      // Look ahead >= 16m along route so roundabout curves turn smoothly and < 8m noise never spins
-      const targetBrg = computeLookAheadBearing(livePath, segIdx, lat, lng, 16, 8, playbackBearingRef.current);
-      const rotAlpha = 1 - Math.exp(-dtSec * 8);
-      playbackBearingRef.current = lerpAngleDeg(playbackBearingRef.current, targetBrg, rotAlpha);
+      // Symmetric road-tangent heading + continuous unwrapped rate-limited steering
+      const targetBrg = computeSymmetricTangentBearing(livePath, segIdx, lat, lng, playbackBearingRef.current);
+      playbackBearingRef.current = smoothHeadingUnwrapped(
+        playbackBearingRef.current,
+        targetBrg,
+        dtSec,
+        135 * Math.max(0.75, Math.min(4, spdMult)),
+        7.5 * Math.max(0.75, Math.min(2.5, spdMult)),
+      );
 
       const mappedIdx =
         historyPoints.length > 1
@@ -2212,7 +2284,7 @@ export default function MapView() {
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [isPlayingHistory, playbackSpeed, historyPoints, selectedVehicleId]);
+  }, [isPlayingHistory, historyPoints, selectedVehicleId]);
 
   // ─── Initialisation Leaflet & Map Click Handlers ───────────────────────────
   useEffect(() => {

@@ -538,4 +538,50 @@ export class SmartTraceReasoner {
     const res = await this.matchRouteWithGuardrails(filtered, { enableRoadMatch: true });
     return res.coords;
   }
+
+  /**
+   * Fast road-snapping for a single Suivi Live segment [pA -> pB] (15m..2500m).
+   * Uses public OSRM /route/v1/driving with strict detour guardrail (validateMatchedLeg) + 1.8s timeout.
+   * Returns road-aligned polyline coords or null if direct line is safer.
+   */
+  static async matchLiveSegment(
+    pA: [number, number],
+    pB: [number, number],
+  ): Promise<[number, number][] | null> {
+    const directM = haversineMeters(pA[0], pA[1], pB[0], pB[1]);
+    if (directM < 18 || directM > 2500) return null;
+
+    const key = `live:${pA[0].toFixed(5)},${pA[1].toFixed(5)}->${pB[0].toFixed(5)},${pB[1].toFixed(5)}`;
+    const cached = MATCH_LRU_CACHE.get(key);
+    if (cached) return cached.coords;
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1800);
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${pA[1].toFixed(6)},${pA[0].toFixed(6)};${pB[1].toFixed(6)},${pB[0].toFixed(6)}?overview=full&geometries=geojson`;
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const rawCoords: [number, number][] | undefined = data?.routes?.[0]?.geometry?.coordinates;
+      if (!Array.isArray(rawCoords) || rawCoords.length < 2) return null;
+      const latLngs: [number, number][] = rawCoords.map(([lng, lat]: [number, number]) => [lat, lng]);
+      const check = validateMatchedLeg(pA, pB, latLngs);
+      if (!check.valid) return null;
+      // Anchor exact start & end to GPS points so there is zero jump
+      latLngs[0] = pA;
+      latLngs[latLngs.length - 1] = pB;
+      MATCH_LRU_CACHE.set(key, {
+        coords: latLngs,
+        matchedLegs: 1,
+        rejectedDetours: 0,
+        totalLegs: 1,
+        mode: 'road_matched',
+      });
+      return latLngs;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 }

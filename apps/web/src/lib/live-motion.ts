@@ -211,13 +211,13 @@ export function computeLookAheadBearing(
 }
 
 /**
- * Measures adaptive packet interval with fast EMA smoothing (clamp 1.2s .. 14s)
- * so the vehicle glides briskly onto its true road position without lagging behind turns.
+ * Measures adaptive packet interval with EMA smoothing (clamp 1.5s .. 32s)
+ * so 20-30s GPS box reporting intervals glide continuously without racing & freezing!
  */
 export function nextAdaptiveDuration(prevAvgMs: number, measuredDeltaMs: number): { avgMs: number; durationMs: number } {
-  const clampedDelta = Math.max(1200, Math.min(14000, measuredDeltaMs));
-  const avgMs = prevAvgMs > 0 ? prevAvgMs * 0.5 + clampedDelta * 0.5 : clampedDelta;
-  const durationMs = Math.round(Math.min(12000, Math.max(1200, avgMs * 0.96)));
+  const clampedDelta = Math.max(1500, Math.min(32000, measuredDeltaMs));
+  const avgMs = prevAvgMs > 0 ? prevAvgMs * 0.55 + clampedDelta * 0.45 : clampedDelta;
+  const durationMs = Math.round(Math.min(32000, Math.max(1500, avgMs * 1.02)));
   return { avgMs, durationMs };
 }
 
@@ -246,20 +246,51 @@ export function projectPoint(lat: number, lng: number, bearingDeg: number, dista
 
 /**
  * Evaluates a vehicle's continuous 60fps position & unwrapped bearing at `nowMs`:
- * - Uses smoothstep-blended linear glide from start -> target along the real GPS segment.
- * - Uses continuous unwrapped shortest-arc bearing so the car never snaps or spins 350°.
+ * - If `state.path` (>=2 road-snapped vertices) is present, glides smoothly along the real road curve
+ *   by arc-length and steers tangentially around roundabouts & corners!
+ * - Otherwise glides smoothly from start -> target along the real GPS segment.
  */
 export function stepLiveVehicleMotion(
   state: LiveVehicleMotionState,
   nowMs: number,
 ): { lat: number; lng: number; bearing: number; active: boolean } {
   const elapsed = Math.max(0, nowMs - state.startTimeMs);
-  const dur = Math.max(600, state.durationMs);
-  const rawT = Math.min(1, elapsed / dur);
-  // Subtle ease-in-out on short steps, linear on continuous road motion
-  const t = rawT < 1 ? rawT : 1;
+  const dur = Math.max(800, state.durationMs);
+  const t = Math.min(1, elapsed / dur);
 
   if (t < 1) {
+    if (state.path && state.path.length >= 2) {
+      // Arc-length interpolation along road-snapped polyline
+      const pts = state.path;
+      let totalLen = 0;
+      const segLens: number[] = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = haversineDistanceMeters(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+        segLens.push(d);
+        totalLen += d;
+      }
+      if (totalLen > 0.5) {
+        let targetDist = totalLen * t;
+        let segIdx = 0;
+        while (segIdx < segLens.length - 1 && targetDist > segLens[segIdx]) {
+          targetDist -= segLens[segIdx];
+          segIdx++;
+        }
+        const segLen = Math.max(0.01, segLens[segIdx]);
+        const frac = Math.min(1, Math.max(0, targetDist / segLen));
+        const a = pts[segIdx];
+        const b = pts[segIdx + 1];
+        const lat = a[0] + (b[0] - a[0]) * frac;
+        const lng = a[1] + (b[1] - a[1]) * frac;
+        const tanBrg = computeSymmetricTangentBearing(pts, segIdx, lat, lng, state.curBearing);
+        const bearing = smoothHeadingUnwrapped(state.curBearing, tanBrg, 0.016, 130, 8);
+        state.curLat = lat;
+        state.curLng = lng;
+        state.curBearing = bearing;
+        return { lat, lng, bearing, active: true };
+      }
+    }
+
     const lat = state.startLat + (state.targetLat - state.startLat) * t;
     const lng = state.startLng + (state.targetLng - state.startLng) * t;
     const bearing = lerpAngleDeg(state.startBearing, state.targetBearing, Math.min(1, t * 1.8));

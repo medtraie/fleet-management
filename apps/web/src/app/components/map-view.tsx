@@ -995,7 +995,7 @@ export default function MapView() {
           updateLiveTailTip(vid, res.lat, res.lng, true);
         }
 
-        if (isFollowed && mapRef.current) {
+        if (isFollowed && mapRef.current && routePathRef.current.length < 2) {
           applyCameraFollow(res.lat, res.lng, false);
         }
       }
@@ -1111,13 +1111,13 @@ export default function MapView() {
         ? targetBearing
         : prevBearing;
 
-    // Responsive GPS packet cadence (1.2s .. 10s) so the marker stays right on the road without cutting corners
-    const measuredDelta = prevMotion ? nowMs - prevMotion.lastPacketTimeMs : 4500;
-    const { avgMs, durationMs } = nextAdaptiveDuration(prevMotion?.avgIntervalMs || 4500, measuredDelta);
+    // True real-time GPS cadence (1.5s .. 32s): matches 20-30s GPS box reporting without racing & freezing!
+    const measuredDelta = prevMotion ? nowMs - prevMotion.lastPacketTimeMs : 8000;
+    const { avgMs, durationMs } = nextAdaptiveDuration(prevMotion?.avgIntervalMs || 8000, measuredDelta);
     const physicalMs = parsedData.speed > 3 ? (distM / (parsedData.speed / 3.6)) * 1000 : distM * 90;
     const safeDurationMs = Math.min(
-      10000,
-      Math.max(1200, Math.min(durationMs, physicalMs > 600 ? physicalMs * 1.15 : durationMs)),
+      32000,
+      Math.max(1500, physicalMs > 1200 && physicalMs < 32000 ? Math.round(physicalMs * 1.05) : durationMs),
     );
 
     const carIcon = buildCarIcon(
@@ -1196,6 +1196,18 @@ export default function MapView() {
         };
         liveMotionRef.current[markerKey] = nextState;
         ensureLiveAnimatorRunning();
+
+        // Non-blocking OSRM road-snapping for live segments >= 18m (curves & roundabouts stay on real asphalt!)
+        if (!isStationaryDrift && distM >= 18 && distM <= 2500 && parsedData.speed > 3) {
+          const snapStart: [number, number] = [effectiveStartLat, effectiveStartLng];
+          const snapEnd: [number, number] = [targetLat, targetLng];
+          const stateRef = nextState;
+          SmartTraceReasoner.matchLiveSegment(snapStart, snapEnd).then((roadPts) => {
+            if (roadPts && roadPts.length >= 2 && liveMotionRef.current[markerKey] === stateRef) {
+              stateRef.path = roadPts;
+            }
+          });
+        }
       }
       if (cachedAddress) existingMarker.setPopupContent(buildPopupHtml(parsedData, cachedAddress));
     } else if (showObjectsOnMap) {
@@ -5128,7 +5140,10 @@ export default function MapView() {
               bearing={playbackBearingRef.current}
               cameraMode={cameraMode}
               cameraModes={CAMERA_MODES}
-              checkpoints={historyStopsList as any[]}
+              checkpoints={(historyStopsList as any[]).map((cp) => ({
+                ...cp,
+                kind: cp.kind || (cp.type === 'point' ? 'waypoint' : cp.type || 'waypoint'),
+              }))}
               matchStatus={historyMatchStatus}
               leftOffsetClass={activeTab ? 'md:left-[472px]' : 'md:left-[88px]'}
               onPlay={startPlayback}
